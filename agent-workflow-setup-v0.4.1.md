@@ -2426,7 +2426,9 @@ def publish_heartbeat(cfg: dict[str, Any], paused: bool) -> None:
     ok_t, tree_sha, _ = run(["git", "-C", str(REPO_ROOT), "mktree"], timeout=30, input_text="")
     if not ok_t or not tree_sha.strip():
         return
-    ok_c, commit_sha, _ = run(["git", "-C", str(REPO_ROOT), "commit-tree", tree_sha.strip(), "-m", payload], timeout=30)
+    ok_c, commit_sha, _ = run(["git", "-C", str(REPO_ROOT), "-c", "user.name=orca-heartbeat",
+                               "-c", "user.email=orca@local", "commit-tree", tree_sha.strip(),
+                               "-m", payload], timeout=30)
     if not ok_c or not commit_sha.strip():
         return
     ok_p, _, err = run(["git", "-C", str(REPO_ROOT), "push", "-q", "--force", "origin",
