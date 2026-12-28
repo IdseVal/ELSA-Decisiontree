@@ -1,3 +1,5 @@
+__pycache__/
+*.py[cod]
 mail/__pycache__/
 .orca/dispatcher/__pycache__/
 .orca/dispatcher/state.json
