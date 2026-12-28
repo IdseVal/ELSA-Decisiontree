@@ -1,0 +1,134 @@
+name: Run headless CI agent (multi-harness)
+description: >-
+  Model- and harness-agnostic runner for Verifier and Reviewer jobs (v0.3.0).
+  Supports `antigravity` (`agy`), `claude`, `gemini`, and `codex`.
+
+inputs:
+  provider:
+    description: "Agent CLI provider: antigravity | claude | gemini | codex"
+    required: false
+    default: "antigravity"
+  model:
+    description: "Model id or alias (e.g. gemini-4-neon-high, gemini-4-neon-medium, sonnet, opus, gpt-5-codex)"
+    required: true
+  prompt:
+    description: "Full prompt text for the CI agent"
+    required: true
+  max_turns:
+    description: "Maximum agent turns (used where supported by the provider)"
+    required: false
+    default: "100"
+  print_timeout:
+    description: "Optional wall-clock timeout for Antigravity print mode (e.g. 55m, 85m)"
+    required: false
+    default: "55m"
+  allowed_tools:
+    description: "Comma-separated Claude tool allow-list (used when provider=claude)"
+    required: false
+    default: "Bash,Read,Glob,Grep,Skill"
+  claude_settings:
+    description: "Optional Claude Code JSON settings string (used when provider=claude)"
+    required: false
+    default: ""
+  github_token:
+    description: "GitHub token for gh CLI calls"
+    required: true
+  anthropic_api_key:
+    description: "Anthropic API key (when provider=claude)"
+    required: false
+    default: ""
+  claude_code_oauth_token:
+    description: "Claude subscription OAuth token (when provider=claude)"
+    required: false
+    default: ""
+  gemini_api_key:
+    description: "Gemini API key from Google AI Studio (when provider=antigravity or provider=gemini)"
+    required: false
+    default: ""
+  openai_api_key:
+    description: "OpenAI API key (when provider=codex)"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Run Antigravity CLI (agy)
+      if: ${{ inputs.provider == 'antigravity' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        GEMINI_API_KEY: ${{ inputs.gemini_api_key }}
+        AGENT_MODEL: ${{ inputs.model }}
+        AGENT_PROMPT: ${{ inputs.prompt }}
+        PRINT_TIMEOUT: ${{ inputs.print_timeout }}
+      run: |
+        set -euo pipefail
+        if [ -z "${GEMINI_API_KEY:-}" ]; then
+          echo "::error::Missing GEMINI_API_KEY secret. Create a Gemini API key in Google AI Studio (https://aistudio.google.com/app/api-keys) and save it under Settings -> Secrets and variables -> Actions -> GEMINI_API_KEY."
+          exit 1
+        fi
+        if ! command -v agy >/dev/null 2>&1; then
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          export PATH="$HOME/.local/bin:$HOME/.antigravity/bin:$PATH"
+        fi
+        agy --settings '{"modelProvider":"gemini"}' \
+          --output-format stream-json \
+          --dangerously-skip-permissions \
+          --model "$AGENT_MODEL" \
+          --print-timeout "$PRINT_TIMEOUT" \
+          -p "$AGENT_PROMPT"
+
+    - name: Run Claude Code action
+      if: ${{ inputs.provider == 'claude' }}
+      uses: anthropics/claude-code-action@v1
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+      with:
+        anthropic_api_key: ${{ inputs.anthropic_api_key }}
+        claude_code_oauth_token: ${{ inputs.claude_code_oauth_token }}
+        github_token: ${{ inputs.github_token }}
+        claude_args: "--max-turns ${{ inputs.max_turns }} --allowedTools ${{ inputs.allowed_tools }} --model ${{ inputs.model }}"
+        settings: ${{ inputs.claude_settings }}
+        show_full_output: true
+        prompt: ${{ inputs.prompt }}
+
+    - name: Run Gemini CLI
+      if: ${{ inputs.provider == 'gemini' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        GEMINI_API_KEY: ${{ inputs.gemini_api_key }}
+        AGENT_MODEL: ${{ inputs.model }}
+        AGENT_PROMPT: ${{ inputs.prompt }}
+      run: |
+        set -euo pipefail
+        if [ -z "${GEMINI_API_KEY:-}" ]; then
+          echo "::error::Missing GEMINI_API_KEY secret."
+          exit 1
+        fi
+        npx -y @google/gemini-cli@latest \
+          --output-format stream-json \
+          --yolo \
+          --model "$AGENT_MODEL" \
+          -p "$AGENT_PROMPT"
+
+    - name: Run OpenAI Codex CLI
+      if: ${{ inputs.provider == 'codex' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        OPENAI_API_KEY: ${{ inputs.openai_api_key }}
+        AGENT_MODEL: ${{ inputs.model }}
+        AGENT_PROMPT: ${{ inputs.prompt }}
+      run: |
+        set -euo pipefail
+        if [ -z "${OPENAI_API_KEY:-}" ]; then
+          echo "::error::Missing OPENAI_API_KEY secret."
+          exit 1
+        fi
+        npx -y @openai/codex@latest exec \
+          --json \
+          --dangerously-bypass-approvals-and-sandbox \
+          --model "$AGENT_MODEL" \
+          "$AGENT_PROMPT"

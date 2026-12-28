@@ -8,27 +8,22 @@ THE TWO IDEAS
        difference. Every action is idempotent: crashes, restarts and double runs are
        harmless.
     2. GitHub is the memory; a run is disposable. An agent run is a headless
-       `claude -p` process that starts, does one job, and exits. Nothing waits. A blocked
+       agent CLI process (e.g. `claude -p`, `agy -p`, `gemini -p`, `codex exec`) that
+       starts, does one job, and exits. Nothing waits. A blocked
        PR gets a FRESH run whose brief contains the blocker's comments. A run that needs
        the human says so on the issue/PR, labels it `needs-human`, and ends; the human
        answers in the comments and removes the label, and a fresh run reads them.
 
-A TICK THAT OVERRUNS (v0.2.13)
-    A tick is a few dozen `gh` calls, each with a timeout -- and still one tick stalled
-    for an hour (a killed child's grandchild holding a pipe is the likely class; nothing
-    was logged). A watchdog thread exits the process when a tick has run longer than
-    `dispatcher.tick_deadline_minutes` (10); the scheduled task restarts it within a
-    minute, and the lock is by pid, so the restart is clean. The hour cost a page that
-    was answered while the dispatcher was not looking, which left the PR `blocked` with
-    its fix record gone and nothing to re-dispatch it: that state is now repaired.
-
 WHERE IT RUNS
-    On the HOST, because it drives the `orca` CLI (worktrees) and spawns local `claude`
-    processes. Orca is a desktop app: GitHub webhooks have nowhere to land, so the
+    On the HOST, because it drives the `orca` CLI (worktrees) and spawns local headless
+    agent CLI processes (configured by `dispatcher.agent_harness` / `agent_cmd` and
+    `dispatcher.harness_cmds`). Orca is a desktop app: GitHub webhooks have nowhere to land, so the
     dispatcher POLLS `gh` (60s tick). Install it as a scheduled task (install-task.ps1)
     so it survives reboots and is independent of any chat session.
 
 WHAT IT DOES EACH TICK
+    A tick whose `gh` issue or PR list fails does nothing but log a WARNING (v0.2.13):
+    a snapshot missing the PRs would dispatch issues past them.
     Issues
       - Gate: no issue is dispatched while `docs/CORE_DOCUMENT.md` on `dev` carries the
         EMPTY marker (the Planner's onboarding PR opens the gate) or the ACHIEVED marker
@@ -36,31 +31,38 @@ WHAT IT DOES EACH TICK
       - An open issue labelled `ready`, with none of `escalated`/`needs-human`, whose
         `Depends on: #a, #b` issues are all closed, with no PR yet and no live run, is
         dispatched (up to `max_active_issues` live runs at a time): an Orca worktree off
-        `dev` with NO terminal, a brief file, and a headless `claude -p` process in that
+        `dev` with NO terminal, a brief file, and a headless agent CLI process in that
         directory whose stdout goes to `.orca/dispatcher/runs/`. The issue's labels pick
         the role the run loads: `architecture` -> the Architect, `research` -> the
-        Planner, otherwise the Implementer -- and the MODEL (v0.2.5, `models:` in
-        dispatch.yml): `models.default` (alias `opus` = the newest Opus) for every run,
-        `models.complex` (alias `fable` = the most capable model) for every run of an
-        issue labelled `complex`. Passed as `--model`; never the CLI's floating default.
+        Planner, otherwise the Implementer -- and the MODEL / HARNESS (v0.2.5, v0.3.0,
+        `models:` in dispatch.yml): an explicit GitHub model label in `models.by_label`
+        (e.g. `model:opus-5.5`, `model:fable-5.2`, `model:neon-4`) wins first, else
+        `models.complex` (alias `fable`) for an issue labelled `complex`, else
+        `models.default` (alias `opus`, Opus 5.5). Each target may be a model id on
+        `dispatcher.agent_harness`, a `<harness>:<model>` pair (e.g.
+        `antigravity:gemini-4-neon-high`), or a `{harness, model}` mapping. Always passed
+        explicitly; never the CLI's floating default.
       - A run past `max_run_minutes` is killed (process tree; `max_run_minutes_complex`
         for an issue labelled `complex`, v0.2.10). A run that exits without a
-        PR gets one fresh retry, then the issue is labelled `needs-human`. Every start
+        PR gets one fresh retry, then the issue is labelled `needs-human` -- unless a
+        re-read of the issue's labels and newest PRs finds that the run labelled it or
+        opened a PR after the tick's snapshot (v0.2.13). Every start
         spends a breaker cycle -- EXCEPT a run whose log is the subscription's "hit your
         session limit ... resets HH:MM" line (v0.2.5): that cycle is refunded, and no new
         run of any kind starts until the stated reset (+2 min; 60 min if unreadable).
         Fix runs and backlog audits get the same treatment. The hold lives in
         `state.json` under `limit` and lifts by itself.
-      - Every run is measured (v0.2.11): headless runs print a JSON result
-        (`--output-format json`) whose turns, tokens and cost are recorded per run in
-        `state.json` under `usage`; CI job logs are parsed the same way once a run
-        completes. `status` prints the totals by kind and the most expensive items.
+      - Every run is measured (v0.2.11): headless runs print JSON as they go
+        (`--output-format stream-json --verbose`) and a result object at the end, whose
+        turns, tokens and cost are recorded per run in `state.json` under `usage`; CI
+        job logs are parsed the same way once a run completes. `status` prints the
+        totals by kind and the most expensive items.
       - A run that dies with "You're out of usage credits" (v0.2.9) hit the MODEL's
         usage cap -- Fable's weekly allowance, typically -- not the session limit. The
         cycle is refunded and only the runs that would use that model are held
         (`state.json` under `model_holds`, re-tried every `models.capped_hold_minutes`);
-        issues on the default model keep flowing. To run a held issue on the default
-        model now, remove its `complex` label.
+        runs on every other model keep flowing. When it is `models.complex` that is
+        capped, removing an issue's `complex` label runs it on the default model now.
       - `proposed` issues are invisible to dispatch: promoting them to `ready` is the
         human's move (or the Planner's, in `auto` mode). Since v0.2.4 that rule is
         ENFORCED: in manual/propose mode the dispatcher asks GitHub's timeline who last
@@ -70,7 +72,9 @@ WHAT IT DOES EACH TICK
       - `state:blocked` -> spend a cycle; under the breaker, spawn a fresh headless fix
         run in the PR's worktree whose brief embeds the blocker's comments -- but not
         while the CI run for the PR's head is still going (v0.2.11): the Reviewer now
-        posts its list even when the Verifier failed, so one fix run answers both; over it,
+        posts its list even when the Verifier failed, so one fix run answers both. That
+        wait is bounded by `CI_WAIT_MINUTES`; past it the fix run goes out on the
+        Verifier's list alone and the PR says so. Over the breaker,
         label the issue `escalated` and page the human. The fix run pushes and removes
         the label; the push re-triggers CI. A fix run that ends with the label back on
         AFTER IT PUSHED is not a failed run (v0.2.8): CI cleared the label on the push
@@ -84,9 +88,7 @@ WHAT IT DOES EACH TICK
         run for its current head has COMPLETED was dropped by CI: a Reviewer that ended
         its turn without merging or sending back (observed repeatedly: a green job, 30-40
         turns, nothing posted), a Verifier that ended without a label, or a job that died
-        on the session limit -- CI agents share the subscription, and since v0.2.12 a CI job's own
-        log is read for the limit line, so the hold is set even when no local run
-        died at the same minute, and the re-run is not counted. CI re-runs only on a
+        on the session limit -- CI agents share the subscription. CI re-runs only on a
         push, so the dispatcher re-runs the job that owes the verdict (`gh run rerun`),
         up to `circuit_breaker.max_ci_reruns` times per finished run (v0.2.8; a re-run
         after a limit death is not counted), then escalates. A re-run does not spend the
@@ -105,8 +107,10 @@ WHAT IT DOES EACH TICK
         a comment). Removing `escalated` from an issue resets the breaker the same way
         (and the dispatcher's own escalation earlier in the same tick is not mistaken
         for that removal, v0.2.8).
-      - Merged -> close the linked issue (merges into `dev` do NOT auto-close; only the
-        default branch does), remove the worktree (never an INTERVIEW worktree: the
+      - Merged (read newest-updated as well as newest-created, v0.2.13, so a PR that
+        stayed open long is seen; the updated order is read from the `pullRequests`
+        connection, never through the lagging search index) -> close the linked issue (merges into `dev` do NOT
+        auto-close; only the default branch does), remove the worktree (never an INTERVIEW worktree: the
         Planner keeps working there until `finish-interview`), kill any lingering run.
     Backlog (closing the loop; honours the autonomy dial)
       - Drained (no open issues, no open PRs into `dev`, no live runs, no worktrees the
@@ -137,6 +141,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -161,12 +166,83 @@ PAUSE_FILE = HERE / "paused.json"
 LOG_FILE = HERE / "dispatcher.log"
 PROMPTS_DIR = HERE / "prompts"
 RUNS_DIR = HERE / "runs"
+REVIEW_WT_DIR = HERE / "review-worktrees"
 
-# Roles and skills travel WITH the repository in v0.2 (CI needs them too).
+# Roles and skills travel WITH the repository in v0.2+ (CI and local workers read the same set).
+# v0.3.0: `.agents/skills/` is the cross-agent directory (Antigravity, Codex, Gemini CLI);
+# `.claude/skills/` is mirrored alongside it for Claude Code and CI.
 ROLES_DIR = REPO_ROOT / ".orca" / "roles"
-ROLE_FILES = ["planner", "architect", "implementer"]
+ROLE_FILES = ["planner", "architect", "implementer", "verifier", "reviewer"]
 SKILLS_DIR = REPO_ROOT / ".claude" / "skills"
+AGENTS_SKILLS_DIR = REPO_ROOT / ".agents" / "skills"
 PIPELINE_FILE = REPO_ROOT / ".github" / "workflows" / "agent-pipeline.yml"
+
+# v0.3.0: built-in agent CLI harness presets. Each preset captures the verified CLI syntax
+# for headless runs, interactive interviews, permission bypass, and Orca agent IDs.
+HARNESS_PRESETS: dict[str, dict[str, Any]] = {
+    "claude": {
+        "cmd": "claude",
+        "interactive_agent": "claude",
+        "permission_args": ["--dangerously-skip-permissions"],
+        "output_format": "stream-json",
+        "version_args": ["--version"],
+        "example_models": [
+            ("opus", "the newest Opus (Opus 5.5) -- strong everyday default"),
+            ("fable", "the newest Fable (Fable 5.2) -- most capable, drains limit fastest"),
+            ("sonnet", "the newest Sonnet -- fast and frugal"),
+        ],
+    },
+    "antigravity": {
+        "cmd": "agy",
+        "interactive_agent": "antigravity",
+        "permission_args": ["--dangerously-skip-permissions"],
+        "output_format": "stream-json",
+        "version_args": ["--version"],
+        "example_models": [
+            ("gemini-4-neon-high", "Gemini 4 Neon (High) -- strong coding & research model"),
+            ("gemini-4-neon-xhigh", "Gemini 4 Neon (XHigh) -- deepest reasoning"),
+            ("gemini-4-carbon-high", "Gemini 4 Carbon (High) -- fast everyday model"),
+        ],
+    },
+    "gemini": {
+        "cmd": "gemini",
+        "interactive_agent": "gemini",
+        "permission_args": ["--yolo"],
+        "output_format": "stream-json",
+        "version_args": ["--version"],
+        "example_models": [
+            ("gemini-2.5-pro", "Gemini 2.5 Pro -- strong default"),
+            ("gemini-2.5-flash", "Gemini 2.5 Flash -- fast and frugal"),
+        ],
+    },
+    "codex": {
+        "cmd": "codex",
+        "interactive_agent": "codex",
+        "permission_args": ["--dangerously-bypass-approvals-and-sandbox"],
+        "output_format": "json",
+        "version_args": ["--version"],
+        "example_models": [
+            ("gpt-5-codex", "GPT-5 Codex -- coding specialist"),
+            ("o3", "o3 -- deep reasoning"),
+        ],
+    },
+    "custom": {
+        "cmd": "agent",
+        "interactive_agent": "claude",
+        "permission_args": [],
+        "output_format": "text",
+        "version_args": ["--version"],
+        "example_models": [],
+    },
+}
+
+# Default GitHub label metadata for the standard v0.3.0 model-routing labels when they
+# appear in `models.by_label` (`doctor --fix` creates every configured `by_label` entry).
+MODEL_LABEL_DEFAULTS: dict[str, tuple[str, str]] = {
+    "model:opus-5.5": ("Model override: run this issue on Claude Opus 5.5", "1D76DB"),
+    "model:fable-5.2": ("Model override: run this issue on Claude Fable 5.2", "6F42C1"),
+    "model:neon-4": ("Model override: run this issue on Gemini 4 Neon (via Antigravity)", "006B75"),
+}
 
 LABEL_READY = "ready"
 LABEL_PROPOSED = "proposed"
@@ -193,6 +269,8 @@ REQUIRED_LABELS: dict[str, tuple[str, str]] = {
     "scraper": ("External data acquisition; brief points at just-scrape", "E99695"),
     "bug": ("Defect; brief points at diagnosing-bugs", "D73A4A"),
     "data": ("Data or pipeline; evidence gate applies", "C5DEF5"),
+    "hardening": ("Make a recurring mistake impossible via architecture, types, lint, or formal model", "0052CC"),
+    "state-machine": ("Concurrency, retries, or state-machine work; formal-verification skill applies", "5319E7"),
     LABEL_COMPLEX: ("Highly complex: every run for this issue uses models.complex (the most capable model)", "8B0000"),
 }
 
@@ -200,24 +278,40 @@ REQUIRED_LABELS: dict[str, tuple[str, str]] = {
 # limit prints exactly one line and exits within a second; that is not the issue's
 # fault, so it must not spend a breaker cycle, and starting another run before the
 # limit resets would only produce the same line again.
-_LIMIT_RE = re.compile(r"(?i)hit your (?:session|usage|weekly|rate)? ?limit")
+_LIMIT_RE = re.compile(
+    r"(?i)(?:hit your (?:session|usage|weekly|rate)? ?limit"
+    r"|rate[ _-]?limit(?:ed| exceeded)"
+    r"|RESOURCE_EXHAUSTED"
+    r"|too many requests"
+    r"|quota (?:exceeded|reached))"
+)
 _LIMIT_RESET_RE = re.compile(
     r"(?i)resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]m)?(?:\s*\(([^)]+)\))?")
+_LIMIT_REL_RESET_RE = re.compile(
+    r"(?i)resets?\s+in\s+(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?")
 LIMIT_FALLBACK_MINUTES = 60   # hold this long when the reset time cannot be read
 LIMIT_MARGIN_MINUTES = 2      # start a little after the stated reset, not on it
-_CREDITS_RE = re.compile(r"(?i)out of usage credits")   # v0.2.9: a MODEL's cap, not the session limit
+_CREDITS_RE = re.compile(
+    r"(?i)(?:out of (?:usage|ai) credits"
+    r"|insufficient_quota"
+    r"|model quota exhausted"
+    r"|billing (?:hard )?limit)"
+)   # v0.2.9 / v0.3.0: a MODEL's cap, not the session limit
 USAGE_TAIL_BYTES = 65536      # v0.2.11: a run's JSON result is its last line; this much tail finds it
-_CI_RESULT_RE = re.compile(r'^([^\t]+)\t[^\t]*\t\S+\s+"(?:result|error|summary)":\s*"(.*)",?$', re.M)
 _CI_USAGE_RE = re.compile(r'^([^\t]+)\t[^\t]*\t\S+\s+"(num_turns|total_cost_usd|input_tokens|output_tokens|'
-                          r'cache_read_input_tokens|cache_creation_input_tokens)":\s*([\d.]+)', re.M)
+                          r'cache_read_input_tokens|cache_creation_input_tokens|cache_read_tokens|'
+                          r'cached_input_tokens|thinking_tokens)":\s*([\d.]+)', re.M)
 MODEL_HOLD_MINUTES = 360      # ... re-try a capped model this often (models.capped_hold_minutes)
 
 SUBPROCESS_TIMEOUT = 180
-TICK_DEADLINE_MINUTES = 10    # v0.2.13: a tick longer than this exits the process (the task restarts it)
+TICK_DEADLINE_MINUTES = 10    # v0.2.13: exit if a tick stalls past this so the scheduled task restarts us
 STILL_ACTIVE = 259
 PR_GRACE_MINUTES = 5          # a run whose PR already exists gets this long to finish talking
 CI_VERDICT_GRACE_MINUTES = 3  # v0.2.7: a finished CI run gets this long before "no verdict" counts
 CI_RERUN_SETTLE_MINUTES = 10  # ... and a re-run this long to show up as in progress
+CI_WAIT_MINUTES = 165         # v0.2.11: how long a fix run waits for the advisory Reviewer's
+                              # list before going out with the Verifier's alone. This repo's pipeline
+                              # timeout-minutes sum to 160 (classify 10 + verify 60 + review 90)
 
 _ISSUE_RE = re.compile(r"issue-(\d+)")
 # v0.2.16: only a line that STARTS with the phrase is a dependency list. A mention in
@@ -290,6 +384,23 @@ def gh_json(args: list[str]) -> Any:
     except json.JSONDecodeError as exc:
         log.warning("gh returned bad JSON: %s", exc)
         return None
+
+
+def gh_read(args: list[str]) -> Any:
+    """A `gh ... --json` read whose failure is never mistaken for an empty answer (v0.2.13).
+
+    `gh_json(...) or []` turned a failed list -- a GraphQL 504, a timeout -- into "no PRs",
+    and the dispatcher dispatched issues past their open PR (#326, #379; issue #543).
+    Returns the parsed JSON, or None after a WARNING that names the command and gh's error."""
+    ok, out, err = run(["gh", *args])
+    if ok:
+        try:
+            return json.loads(out)
+        except json.JSONDecodeError as exc:
+            err = f"bad JSON: {exc}"
+    # One log line, even for the multi-line GraphQL query of merged_by_update.
+    log.warning("gh %s failed: %s", " ".join(" ".join(args).split()), err.strip()[:400] or "no output")
+    return None
 
 
 def orca_json(args: list[str]) -> Optional[dict[str, Any]]:
@@ -460,15 +571,35 @@ def load_config() -> dict[str, Any]:
     d = cfg.setdefault("dispatcher", {})
     d.setdefault("poll_interval_seconds", 60)
     d.setdefault("max_active_issues", 3)
+    d.setdefault("max_active_reviews", 2)                         # v0.4.0: concurrent local Verifier/Reviewer runs
     d.setdefault("max_run_minutes", 30)
     d.setdefault("max_run_minutes_complex", 60)   # v0.2.10
-    d.setdefault("tick_deadline_minutes", TICK_DEADLINE_MINUTES)   # v0.2.13
+    d.setdefault("max_run_minutes_review", 60)                    # v0.4.0: ceiling for local Verifier/Reviewer runs
+    d.setdefault("review_mode", "local")                          # v0.4.0: `local` (subscription) | `ci` (cloud action)
     d.setdefault("retry_empty_run", True)
+    d.setdefault("tick_deadline_minutes", TICK_DEADLINE_MINUTES)  # v0.2.13
+    d.setdefault("bash_timeout_minutes", 40)                      # v0.2.17
     d.setdefault("cleanup_worktrees_on_merge", True)
-    d.setdefault("claude_cmd", "claude")
-    d.setdefault("permission_args", ["--dangerously-skip-permissions"])
+    # v0.3.0: harness-agnostic config; defaults to Claude Code + Opus 5.5 and stays
+    # fully backwards-compatible with pre-v0.3.0 `claude_cmd`-only configs.
+    if not d.get("agent_harness"):
+        d["agent_harness"] = "claude"
+    harness = str(d["agent_harness"]).strip().lower()
+    preset = HARNESS_PRESETS.get(harness, HARNESS_PRESETS["custom"])
+    if not d.get("agent_cmd"):
+        d["agent_cmd"] = d.get("claude_cmd") or preset["cmd"]
+    d.setdefault("claude_cmd", d["agent_cmd"])
+    if "permission_args" not in d or d["permission_args"] is None:
+        d["permission_args"] = list(preset["permission_args"])
+    if not d.get("output_format"):
+        d["output_format"] = preset["output_format"]
     d.setdefault("extra_args", [])
-    d.setdefault("interactive_agent", "claude")
+    d.setdefault("harness_cmds", {})        # per-harness absolute paths (e.g. antigravity: ...\agy.exe)
+    d.setdefault("harness_extra_args", {})  # optional per-harness extra flags
+    d.setdefault("headless_template", [])
+    d.setdefault("interactive_template", "")
+    if not d.get("interactive_agent"):
+        d["interactive_agent"] = preset["interactive_agent"]
     d.setdefault("notify", {})
     g = cfg.setdefault("gates", {}).setdefault("core_document", {})
     g.setdefault("path", "docs/CORE_DOCUMENT.md")
@@ -478,12 +609,16 @@ def load_config() -> dict[str, Any]:
     cfg.setdefault("circuit_breaker", {}).setdefault("max_cycles", 3)
     cfg["circuit_breaker"].setdefault("max_ci_reruns", 2)   # v0.2.8
     cfg.setdefault("promotion", {}).setdefault("trusted_promoters", [])
+    cfg["promotion"].setdefault("auto_labels", [])   # v0.2.12
     m = cfg.setdefault("models", {}) or {}
     cfg["models"] = m
     m.setdefault("default", "opus")
     m.setdefault("complex", "fable")
+    m.setdefault("verifier", "")   # v0.4.0: local Verifier model (empty -> models.default)
+    m.setdefault("reviewer", "")   # v0.4.0: local Reviewer model (empty -> models.default)
     m.setdefault("effort", {})   # v0.2.20: model name -> CLI effort level; absent = the model's default
     m.setdefault("complex_label", LABEL_COMPLEX)
+    m.setdefault("by_label", {})   # v0.3.0: GitHub label -> model (or <harness>:<model>)
     m.setdefault("capped_hold_minutes", MODEL_HOLD_MINUTES)   # v0.2.9
     # `models.interview` deliberately has NO default: absence means "ask the owner at onboard".
     cfg.setdefault("labels", {})
@@ -501,32 +636,228 @@ def autonomy_of(cfg: dict[str, Any]) -> Optional[str]:
     return mode if mode in AUTONOMY_MODES else None
 
 
+def auto_labels(cfg: dict[str, Any]) -> set[str]:
+    """AUTONOMOUS LABELS (v0.2.12). The labels in `promotion.auto_labels`, lower-cased.
+    An issue carrying one of them is released without a human: the dial stays
+    `propose` for everything else. Empty = the feature is off."""
+    return {str(l).lower() for l in ((cfg.get("promotion", {}) or {}).get("auto_labels") or [])}
+
+
+def auto_released(labels: set[str], cfg: dict[str, Any]) -> Optional[str]:
+    """The first of the issue's labels that is autonomous, or None. The owner chose
+    (2026-10-21) to let one KIND of work run continuously -- collecting the sources into
+    the store, which needs no decision from them -- while every other kind keeps the
+    propose-and-release rhythm. The kind is named by a label, so the answer is per issue,
+    not per project."""
+    hits = sorted(auto_labels(cfg) & {str(l).lower() for l in labels})
+    return hits[0] if hits else None
+
+
 def complex_label(cfg: dict[str, Any]) -> str:
     return str(cfg["models"].get("complex_label") or LABEL_COMPLEX)
 
 
-def model_for(labels: set[str], cfg: dict[str, Any]) -> str:
-    """THE MODEL POLICY (v0.2.5). Every headless run gets `models.default` -- meant to be
-    the alias `opus`, i.e. the newest Opus at launch time -- unless the issue carries the
-    complex label, which routes ALL of its runs (dispatch, retry, fix) to `models.complex`
-    (alias `fable`, the most capable model at its price). An empty value means "no --model
-    flag": whatever the CLI defaults to on this machine, which is the pre-v0.2.5 behaviour
-    and the thing this policy exists to stop, since that default follows whatever the
-    human last picked in their own interactive session."""
+@dataclass
+class AgentSlot:
+    """Resolved (harness, model, cmd, extra_args) for a single run (v0.3.0)."""
+
+    harness: str
+    model: str
+    cmd: str
+    extra_args: list[str] = field(default_factory=list)
+
+    @property
+    def label(self) -> str:
+        if self.model:
+            return f"{self.harness}:{self.model}"
+        return f"{self.harness}:(CLI default)"
+
+
+def _default_harness(cfg: dict[str, Any]) -> str:
+    d = cfg.get("dispatcher") or {}
+    return str(d.get("agent_harness") or "claude").strip().lower()
+
+
+def _slot_key(slot: AgentSlot, cfg: dict[str, Any]) -> str:
+    """Canonical string key for logs, comments, and `model_holds`: plain `model` on the
+    default harness, `<harness>:<model>` when overriding the harness."""
+    if slot.harness != _default_harness(cfg):
+        return slot.label
+    return slot.model
+
+
+def resolve_cmd(cmd: str, harness: str, is_default: bool = False) -> str:
+    """Resolve an agent executable cross-platform (Windows monster PC + Linux VPS, v0.4.0).
+
+    Checks env overrides (`ORCA_HARNESS_CMD_<HARNESS>`, `ORCA_AGENT_CMD`), existing file
+    paths, PATH via `shutil.which`, and standard per-OS user install locations (so minimal
+    Task Scheduler or systemd PATHs still find `agy` / `claude` without hardcoding a
+    machine-specific username in a public repository).
+    """
+    env_override = os.environ.get(f"ORCA_HARNESS_CMD_{harness.upper()}") or (
+        os.environ.get("ORCA_AGENT_CMD") if is_default else ""
+    )
+    if env_override:
+        return env_override
+    preset_cmd = str(HARNESS_PRESETS.get(harness, HARNESS_PRESETS["custom"])["cmd"])
+    if cmd and Path(cmd).is_file():
+        return cmd
+    for candidate in (cmd, preset_cmd):
+        if not candidate:
+            continue
+        found = shutil.which(candidate)
+        if found:
+            return found
+    home = Path.home()
+    well_known: dict[str, list[Path]] = {
+        "antigravity": [
+            Path(os.environ.get("LOCALAPPDATA", "")) / "agy" / "bin" / "agy.exe",
+            home / ".local" / "bin" / "agy",
+            home / ".antigravity" / "bin" / "agy",
+        ],
+        "claude": [
+            home / ".npm-global" / "claude.cmd",
+            home / ".local" / "bin" / "claude",
+            Path("/usr/local/bin/claude"),
+        ],
+        "gemini": [home / ".local" / "bin" / "gemini", Path("/usr/local/bin/gemini")],
+        "codex": [home / ".local" / "bin" / "codex", Path("/usr/local/bin/codex")],
+    }
+    for p in well_known.get(harness, []):
+        if p.is_file():
+            return str(p)
+    return cmd or preset_cmd
+
+
+def resolve_slot(spec: Any, cfg: dict[str, Any]) -> AgentSlot:
+    """Resolve a `models.*` entry into an AgentSlot (v0.3.0).
+
+    Accepts:
+      - plain string `"opus"` -> uses `dispatcher.agent_harness` (default `claude`)
+      - prefixed string `"antigravity:gemini-4-neon-high"` (only when the prefix is a
+        known harness in HARNESS_PRESETS, so colon-bearing model ids like `"qwen3:32b"`
+        stay intact)
+      - mapping `{"harness": "antigravity", "model": "gemini-4-neon-high", "cmd": ..., "extra_args": [...]}`
+      - an existing `AgentSlot` (returned as-is)
+    """
+    if isinstance(spec, AgentSlot):
+        return spec
+    d = cfg.get("dispatcher") or {}
+    default_harness = _default_harness(cfg)
+    harness = default_harness
+    model = ""
+    cmd_override = ""
+    slot_extra: list[str] = []
+
+    if isinstance(spec, dict):
+        harness = str(spec.get("harness") or default_harness).strip().lower()
+        model = str(spec.get("model") or "").strip()
+        cmd_override = str(spec.get("cmd") or "").strip()
+        slot_extra = [str(x) for x in (spec.get("extra_args") or [])]
+    elif spec is not None:
+        raw = str(spec).strip()
+        if ":" in raw:
+            prefix, rest = raw.split(":", 1)
+            if prefix.lower() in HARNESS_PRESETS:
+                harness = prefix.lower()
+                model = rest.strip()
+            else:
+                model = raw
+        else:
+            model = raw
+
+    preset = HARNESS_PRESETS.get(harness, HARNESS_PRESETS["custom"])
+    harness_cmds = d.get("harness_cmds") or {}
+    if cmd_override:
+        cmd = cmd_override
+    elif harness in harness_cmds and harness_cmds[harness]:
+        cmd = str(harness_cmds[harness])
+    elif harness == default_harness:
+        cmd = str(d.get("agent_cmd") or d.get("claude_cmd") or preset["cmd"])
+    else:
+        cmd = str(preset["cmd"])
+    cmd = resolve_cmd(cmd, harness, is_default=(harness == default_harness))
+
+    # Only the default harness inherits `dispatcher.extra_args` (so Claude-specific flags
+    # like `--effort high` never leak into `agy`, `gemini`, or `codex`). Secondary harnesses
+    # may still declare their own flags via `dispatcher.harness_extra_args.<harness>`.
+    harness_extra = d.get("harness_extra_args") or {}
+    if harness == default_harness:
+        extra = list(d.get("extra_args") or [])
+    else:
+        extra = [str(x) for x in (harness_extra.get(harness) or [])]
+    extra.extend(slot_extra)
+    return AgentSlot(harness=harness, model=model, cmd=cmd, extra_args=extra)
+
+
+def label_model_spec(labels: set[str], cfg: dict[str, Any]) -> tuple[Optional[str], Any]:
+    """Return `(matched_label, spec)` from `models.by_label` (v0.3.0), or `(None, None)`.
+
+    Case-insensitive on GitHub label names, deterministic in `models.by_label` config
+    order. If an issue carries more than one configured model label, logs a warning and
+    uses the first match in config order.
+    """
+    by_label = (cfg.get("models") or {}).get("by_label") or {}
+    if not isinstance(by_label, dict):
+        return None, None
+    lower_labels = {str(l).lower() for l in labels}
+    matches = [(str(k), v) for k, v in by_label.items() if str(k).lower() in lower_labels]
+    if len(matches) > 1:
+        log.warning("multiple model labels present (%s); using `%s`",
+                    ", ".join(k for k, _ in matches), matches[0][0])
+    return matches[0] if matches else (None, None)
+
+
+def slot_for(labels: set[str], cfg: dict[str, Any]) -> AgentSlot:
+    """Resolve the harness and model for an issue's labels (v0.3.0).
+
+    Precedence:
+      1. Explicit GitHub model label in `models.by_label` (e.g. `model:neon-4`,
+         `model:fable-5.2`, `model:opus-5.5`)
+      2. `models.complex_label` (`complex`) -> `models.complex`
+      3. `models.default` (`opus` / Opus 5.5)
+    """
+    _, spec = label_model_spec(labels, cfg)
+    if spec is not None:
+        return resolve_slot(spec, cfg)
     m = cfg["models"]
     if complex_label(cfg) in labels:
-        return str(m.get("complex") or "")
-    return str(m.get("default") or "")
+        return resolve_slot(m.get("complex"), cfg)
+    return resolve_slot(m.get("default"), cfg)
+
+
+def model_for(labels: set[str], cfg: dict[str, Any]) -> str:
+    """THE MODEL POLICY (v0.2.5, v0.3.0). Returns the canonical model key (`model` on the
+    default harness, `<harness>:<model>` when overriding the harness) chosen from
+    `models.by_label`, `models.complex_label`, or `models.default`."""
+    return _slot_key(slot_for(labels, cfg), cfg)
 
 
 def effort_for(model: str, cfg: dict[str, Any]) -> str:
-    """THE EFFORT POLICY (v0.2.20). `models.effort` maps a model, named as `models:` names
-    it (`opus`, `fable`, a full id), to the CLI's `--effort` level. Opus 5.5 runs at
-    `medium` unless told otherwise, and `max` cannot be a saved default -- the CLI takes it
-    only per session -- so the flag goes on every launch. A model with no entry gets no
-    flag: its own default."""
+    """THE EFFORT POLICY (v0.2.20). `models.effort` maps a model name to the CLI's
+    `--effort` level. A model with no entry gets no flag (its own default)."""
     e = cfg["models"].get("effort")
     return str(e.get(model) or "") if isinstance(e, dict) and model else ""
+
+
+def required_labels_for(cfg: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    """Every workflow label that `doctor --fix` ensures on GitHub, including `complex_label`
+    and every model-routing label declared in `models.by_label` (v0.3.0)."""
+    required = dict(REQUIRED_LABELS)
+    if complex_label(cfg) != LABEL_COMPLEX:
+        required[complex_label(cfg)] = required.pop(LABEL_COMPLEX)
+    by_label = (cfg.get("models") or {}).get("by_label") or {}
+    if isinstance(by_label, dict):
+        for name, spec in by_label.items():
+            key = str(name)
+            if key in required:
+                continue
+            if key in MODEL_LABEL_DEFAULTS:
+                required[key] = MODEL_LABEL_DEFAULTS[key]
+            else:
+                slot = resolve_slot(spec, cfg)
+                required[key] = (f"Model override: run this issue on {slot.label}", "5319E7")
+    return required
 
 
 def run_ceiling_minutes(labels: set[str], cfg: dict[str, Any]) -> float:
@@ -556,17 +887,56 @@ def run_hit_limit(log_name: Optional[str]) -> Optional[str]:
     reset phrase (possibly empty); None when the run ended for any other reason. Only
     the tail is read: a run that worked for twenty minutes and THEN hit the limit still
     counts as a limit death, but the file may be large. The message must be the run's
-    LAST output (the final non-empty lines): an agent that merely mentions the phrase
-    while working -- say, editing this file -- prints more afterwards."""
+    LAST output (the final non-empty lines), and it must be the CLI speaking rather than
+    the agent: see `_death_text` for what counts as the run's own voice. This is read on
+    LIVE runs every tick, so "it prints more afterwards" is not a defence -- the phrase
+    only has to sit at the end of the log at one tick."""
     last_lines = _death_text(log_name)
     if not last_lines or not _LIMIT_RE.search(last_lines):
         return None
+    m = _LIMIT_REL_RESET_RE.search(last_lines)
+    if m and any(m.groups()):
+        return m.group(0).strip()
     m = _LIMIT_RESET_RE.search(last_lines)
     return m.group(0) if m else ""
 
 
-def _log_last_lines(log_name: Optional[str], n: int = 3) -> str:
-    """The last `n` non-empty lines of a run log (from its 4 KB tail); "" if unreadable."""
+def _stream_message(line: str) -> bool:
+    """True for one non-terminal `stream-json` message line (Claude `system`/`assistant`/
+    `user`, Antigravity `status`/`step`/`text`/`tool_*`, etc.). What it carries is
+    whatever the agent read, wrote, or got back from a tool, so it is never evidence of
+    how the run ENDED. Terminal `result` and explicit `error` frames return False so
+    `_death_text` and `_log_last_lines` still see CLI errors."""
+    line = line.strip()
+    if not line.startswith("{"):
+        return False
+    try:
+        data = json.loads(line)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(data, dict):
+        return False
+    if data.get("type") in ("result", "error", "turn.failed"):
+        return False
+    if data.get("event") in ("result", "error"):
+        return False
+    if "conversation_id" in data and "status" in data and "usage" in data:
+        return False
+    return True
+
+
+def _log_last_lines(log_name: Optional[str]) -> str:
+    """The last three non-empty lines of a run log that are not `stream-json` messages,
+    read from its `USAGE_TAIL_BYTES` tail; "" if unreadable. That window is large because
+    one `stream-json` line -- a single message of a live run -- is routinely tens of
+    kilobytes, and a smaller one would hand the detectors the middle of a line instead of
+    the end of the log. The first line of the window is dropped when there is more file
+    before it, for the same reason `_stream_message` exists: the window starts mid-message
+    and half a tool result is not evidence either. So these are the last three lines the
+    run wrote OUTSIDE the stream, not its last three lines: a plain line from early in the
+    window surfaces here even if the run worked for an hour afterwards. Since v0.2.11 the
+    only plain lines are the CLI's own, which is what the detectors want; before it, the
+    whole log was plain and this was the tail of everything."""
     if not log_name:
         return ""
     path = run_log_path(log_name)
@@ -574,11 +944,12 @@ def _log_last_lines(log_name: Optional[str], n: int = 3) -> str:
         with path.open("rb") as fh:
             fh.seek(0, os.SEEK_END)
             size = fh.tell()
-            fh.seek(max(0, size - 4096))
+            fh.seek(max(0, size - USAGE_TAIL_BYTES))
             tail = fh.read().decode("utf-8", errors="replace")
     except OSError:
         return ""
-    return "\n".join([ln for ln in tail.splitlines() if ln.strip()][-n:])
+    lines = tail.splitlines()[1:] if size > USAGE_TAIL_BYTES else tail.splitlines()
+    return "\n".join([ln for ln in lines if ln.strip() and not _stream_message(ln)][-3:])
 
 
 def run_out_of_credits(log_name: Optional[str]) -> bool:
@@ -590,11 +961,109 @@ def run_out_of_credits(log_name: Optional[str]) -> bool:
     return bool(_CREDITS_RE.search(_death_text(log_name)))
 
 
+def _normalize_result(data: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """Normalize a terminal JSON event from any supported agent CLI (v0.3.0).
+
+    Supports:
+      - Claude Code (`json` / `stream-json`): `{"type": "result", ...}`
+      - Antigravity (`agy --output-format stream-json`): `{"event": "result", "result": {...}}`
+      - Antigravity (`agy --output-format json`): `{"conversation_id": ..., "status": ..., "usage": ...}`
+      - Gemini CLI (`stream-json` / `json`): `{"type": "result", "status": ..., "stats": ...}`
+      - Codex CLI (`exec --json`): `{"type": "turn.completed" | "turn.failed" | "error", ...}`
+    """
+    if not isinstance(data, dict):
+        return None
+    # Antigravity stream-json envelope
+    if data.get("event") == "result" and isinstance(data.get("result"), dict):
+        inner = data["result"]
+        u = inner.get("usage") or {}
+        status = str(inner.get("status") or "").upper()
+        is_err = bool(inner.get("error")) or (status not in ("", "SUCCESS", "OK"))
+        return {
+            "type": "result",
+            "is_error": is_err,
+            "num_turns": int(inner.get("num_turns") or 0),
+            "duration_ms": float(inner.get("duration_seconds") or 0.0) * 1000.0,
+            "total_cost_usd": float(inner.get("total_cost_usd") or 0.0),
+            "usage": {
+                "input_tokens": int(u.get("input_tokens") or 0),
+                "output_tokens": int(u.get("output_tokens") or 0),
+                "cache_read_input_tokens": int(u.get("cache_read_tokens") or u.get("cache_read_input_tokens") or 0),
+                "cache_creation_input_tokens": int(u.get("cache_creation_input_tokens") or 0),
+                "thinking_tokens": int(u.get("thinking_tokens") or 0),
+            },
+            "result": str(inner.get("error") or inner.get("response") or ""),
+        }
+    # Antigravity single-object json envelope
+    if "conversation_id" in data and "status" in data and "usage" in data:
+        u = data.get("usage") or {}
+        status = str(data.get("status") or "").upper()
+        is_err = bool(data.get("error")) or (status not in ("", "SUCCESS", "OK"))
+        return {
+            "type": "result",
+            "is_error": is_err,
+            "num_turns": int(data.get("num_turns") or 0),
+            "duration_ms": float(data.get("duration_seconds") or 0.0) * 1000.0,
+            "total_cost_usd": float(data.get("total_cost_usd") or 0.0),
+            "usage": {
+                "input_tokens": int(u.get("input_tokens") or 0),
+                "output_tokens": int(u.get("output_tokens") or 0),
+                "cache_read_input_tokens": int(u.get("cache_read_tokens") or u.get("cache_read_input_tokens") or 0),
+                "cache_creation_input_tokens": int(u.get("cache_creation_input_tokens") or 0),
+                "thinking_tokens": int(u.get("thinking_tokens") or 0),
+            },
+            "result": str(data.get("error") or data.get("response") or ""),
+        }
+    # Claude Code (`type == "result"`) and Gemini CLI (`type == "result"`)
+    if data.get("type") == "result":
+        u = data.get("usage") or data.get("stats") or {}
+        status = str(data.get("status") or "").lower()
+        is_err = bool(data.get("is_error")) or bool(data.get("error")) or (status == "error")
+        dur_ms = float(data.get("duration_ms") or (float(data.get("duration_seconds") or 0.0) * 1000.0))
+        return {
+            "type": "result",
+            "is_error": is_err,
+            "num_turns": int(data.get("num_turns") or u.get("turns") or 0),
+            "duration_ms": dur_ms,
+            "total_cost_usd": float(data.get("total_cost_usd") or 0.0),
+            "usage": {
+                "input_tokens": int(u.get("input_tokens") or 0),
+                "output_tokens": int(u.get("output_tokens") or 0),
+                "cache_read_input_tokens": int(u.get("cache_read_input_tokens") or u.get("cache_read_tokens") or u.get("cached") or 0),
+                "cache_creation_input_tokens": int(u.get("cache_creation_input_tokens") or 0),
+                "thinking_tokens": int(u.get("thinking_tokens") or 0),
+            },
+            "result": str(data.get("error") or data.get("result") or data.get("response") or ""),
+        }
+    # Codex CLI (`turn.completed` / `turn.failed` / `error`)
+    if data.get("type") in ("turn.completed", "turn.failed", "error"):
+        u = data.get("usage") or {}
+        is_err = data.get("type") != "turn.completed"
+        err_obj = data.get("error")
+        err_msg = err_obj.get("message", "") if isinstance(err_obj, dict) else str(err_obj or data.get("message") or "")
+        return {
+            "type": "result",
+            "is_error": is_err,
+            "num_turns": 1,
+            "duration_ms": 0.0,
+            "total_cost_usd": 0.0,
+            "usage": {
+                "input_tokens": int(u.get("input_tokens") or 0),
+                "output_tokens": int(u.get("output_tokens") or 0),
+                "cache_read_input_tokens": int(u.get("cached_input_tokens") or 0),
+                "cache_creation_input_tokens": 0,
+                "thinking_tokens": 0,
+            },
+            "result": err_msg,
+        }
+    return None
+
+
 def run_result(log_name: Optional[str]) -> Optional[dict[str, Any]]:
-    """The JSON result a v0.2.11 run prints as its last line (`--output-format json`):
-    {"type": "result", "is_error", "num_turns", "duration_ms", "total_cost_usd",
-    "usage": {...}, "result": <final text>}. None for a run still going (empty log), a
-    pre-v0.2.11 plain-text log, or anything unparseable."""
+    """The normalized JSON result a v0.2.11+ run prints as its last line (Claude,
+    Antigravity, Gemini CLI, or Codex `stream-json` / `json`). None for a plain-text log,
+    anything unparseable, and -- the case the live paths depend on -- a run still going,
+    whose last line is an intermediate stream message, not a terminal result."""
     if not log_name:
         return None
     path = run_log_path(log_name)
@@ -616,15 +1085,17 @@ def run_result(log_name: Optional[str]) -> Optional[dict[str, Any]]:
             data = json.loads(line)
         except json.JSONDecodeError:
             return None
-        return data if isinstance(data, dict) and data.get("type") == "result" else None
+        return _normalize_result(data)
     return None
 
 
 def _death_text(log_name: Optional[str]) -> str:
-    """What the limit / credits detectors look at. For a JSON result (v0.2.11), the
-    `result` text -- and only when the run errored or made at most one turn: a healthy
-    thirty-turn run whose final message merely mentions the limit (an agent editing this
-    file, say) is not a death. For a plain log, the last three non-empty lines."""
+    """What the limit / credits detectors look at: the CLI's own voice, never the
+    agent's. For a JSON result (a finished v0.2.11 run), the `result` text -- and only
+    when the run errored or made at most one turn: a healthy thirty-turn run whose final
+    message merely mentions the limit (an agent editing this file, say) is not a death.
+    Otherwise -- a live run, or a pre-v0.2.11 plain log -- the last three non-empty lines
+    that are not `stream-json` messages, which is the same guard for the live path."""
     res = run_result(log_name)
     if res is not None:
         if res.get("is_error") or int(res.get("num_turns") or 0) <= 1:
@@ -634,9 +1105,16 @@ def _death_text(log_name: Optional[str]) -> str:
 
 
 def limit_until_ms(reset_phrase: str) -> int:
-    """Turn "resets 7:10pm (Europe/Amsterdam)" into an epoch-ms hold deadline, in that
-    zone if it can be resolved, else the machine's local zone; anything unreadable
-    holds LIMIT_FALLBACK_MINUTES. The reset is assumed to be within the next 24 h."""
+    """Turn "resets 7:10pm (Europe/Amsterdam)" or "Resets in 3h0m13s" into an epoch-ms
+    hold deadline (adding LIMIT_MARGIN_MINUTES); anything unreadable holds
+    LIMIT_FALLBACK_MINUTES."""
+    rel = _LIMIT_REL_RESET_RE.search(reset_phrase or "")
+    if rel and any(rel.groups()):
+        hours = int(rel.group(1) or 0)
+        mins = int(rel.group(2) or 0)
+        secs = int(rel.group(3) or 0)
+        total_ms = ((hours * 3600) + (mins * 60) + secs + LIMIT_MARGIN_MINUTES * 60) * 1000
+        return now_ms() + total_ms
     now = datetime.now().astimezone()
     m = _LIMIT_RESET_RE.search(reset_phrase or "")
     if not m:
@@ -710,27 +1188,134 @@ def set_model_hold(state: "State", model: str, cfg: dict[str, Any], seen_in: str
 
 
 def capped_comment(model: str, hold: str, cfg: dict[str, Any]) -> str:
+    """What a capped model's death says on the item. The way out -- drop the override
+    label and fall back to the default model -- only exists when it is a NON-default
+    model (`complex` or a `models.by_label` target) that is capped: model_for() gives
+    every plain issue the default one already, so offering it there names a label the
+    issue does not carry and a model that is the one out of credits."""
     m = cfg["models"]
-    default = str(m.get("default") or "the CLI default")
+    default = model_for(set(), cfg) or "the CLI default"
+    complex_model = model_for({complex_label(cfg)}, cfg)
+    way_out = ""
+    if model and model != default:
+        by_label = m.get("by_label") or {}
+        override_labels = [
+            str(k) for k, v in (by_label.items() if isinstance(by_label, dict) else ())
+            if _slot_key(resolve_slot(v, cfg), cfg) == model
+        ]
+        if model == complex_model:
+            extra = f" (or `{'`, `'.join(override_labels)}`)" if override_labels else ""
+            way_out = f" To run this on `{default}` now, remove the `{complex_label(cfg)}` label{extra}."
+        elif override_labels:
+            names = "` / `".join(override_labels)
+            way_out = f" To run this on `{default}` now, remove the `{names}` label."
     return (f"The headless run died because the `{model or 'CLI default'}` model is out of usage "
             f"credits (the subscription's cap for that model, which resets on its own schedule), "
             f"not on this issue. Not counted against the circuit breaker. The dispatcher holds "
             f"every run that would use `{model}` and re-tries every "
             f"{int(m.get('capped_hold_minutes') or MODEL_HOLD_MINUTES)} minutes until it is back "
-            f"({hold}); runs on `{default}` continue. To run this on `{default}` now, remove the "
-            f"`{complex_label(cfg)}` label.")
+            f"({hold}); runs on other models continue.{way_out}")
+
+
+def capped_run(state: "State", cfg: dict[str, Any], model: str, log_name: str, what: str,
+               kind: str = "", number: Optional[int] = None) -> None:
+    """A run died on `model`'s usage cap (v0.2.9): hold that model and say so ONCE per
+    cap episode -- on the item, if there is one, and in the log for the re-holds within
+    an episode and for the backlog audit, which has no item to comment on. `what` is the
+    caller's own description of the death. The caller refunds its own cycle first: a
+    refund means something different at each of the three sites."""
+    hold, first = set_model_hold(state, model, cfg, log_name)
+    if first and number:
+        act(f"{what}; {hold}", lambda: gh_comment(kind, number, capped_comment(model, hold, cfg)))
+    else:
+        log.info("%s; %s", what, hold)
+
+
+def run_held(state: "State", model: str, what: str) -> bool:
+    """True when no new run for `what` may start: the subscription's session limit holds
+    every model, a usage cap holds only its own (v0.2.9). The reason is logged; the
+    caller just skips the item and comes back on a later tick."""
+    hold = limit_hold(state) or model_hold(state, model)
+    if hold:
+        log.debug("%s held: %s", what, hold)
+    return bool(hold)
 
 
 # --------------------------------------------------------------------------- usage (v0.2.11)
 
-_RUN_KIND_RE = re.compile(r"^(?:(issue)-(\d+)-(?:cycle|retry-c)\d+|(pr)-(\d+)-fix-c\d+|(backlog)-audit)")
+_RUN_KIND_RE = re.compile(
+    r"^(?:(issue)-(\d+)-(?:cycle|retry-c)\d+|(pr)-(\d+)-(fix|verify|review|advisory)-c?\d+|(backlog)-audit)"
+)
+_RUN_STAMP_RE = re.compile(r"-(\d{8}T\d{6})$")   # what `stamped()` appends to a log name
+
+
+def _kind_and_ref(name: str) -> tuple[str, Optional[int]]:
+    """A run log's kind (`issue`, `fix`, `verify`, `review`, `advisory`, `audit`, `other`) and ref."""
+    m = _RUN_KIND_RE.match(name)
+    if not m:
+        return "other", None
+    if m.group(6):
+        return "audit", None
+    if m.group(3):
+        return m.group(5) or "fix", int(m.group(4))
+    return "issue", int(m.group(2))
+
+
+def _run_started_ms(name: str) -> Optional[int]:
+    """When the run was spawned, read back from the stamp `stamped()` puts on its log
+    name. The state entry that knew it is popped when the run is reaped, and a killed run
+    is measured after that; the name outlives it."""
+    m = _RUN_STAMP_RE.search(name)
+    if not m:
+        return None
+    try:
+        return int(datetime.strptime(m.group(1), "%Y%m%dT%H%M%S").timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def _live_run_logs(state: "State") -> set[str]:
+    """Every log a run may still be writing to, from the dispatcher's own bookkeeping. It
+    pops `run` / `fix` / `audit` in the same tick it reaps a run, so a log named by none
+    of them belongs to a run that is over -- however it ended."""
+    names = {(s.get("run") or {}).get("log") for s in state.issues.values()}
+    names |= {(s.get("fix") or {}).get("log") for s in state.prs.values()}
+    names |= {(s.get("verify") or {}).get("log") for s in state.prs.values()}
+    names |= {(s.get("review") or {}).get("log") for s in state.prs.values()}
+    names.add(((state.backlog or {}).get("audit") or {}).get("name"))
+    return {n for n in names if n}
+
+
+def _killed_record(name: str, path: Path) -> dict[str, Any]:
+    """A partial usage record for a finished run that left no result line: killed at its
+    ceiling (SIGKILL writes nothing) or crashed. Without it the USAGE block understates
+    by exactly the most expensive class of run there is -- the ones that ran to the wall
+    -- and, worse, silently: the log is never added to `runs`, so every tick for ever
+    re-opens and re-parses it. Turns come from the `assistant` messages the stream did
+    write; tokens and cost cannot be recovered, so they are zero and `killed` says why."""
+    turns = 0
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:                     # a run killed at the wall can leave a big log
+                if ('"type":"assistant"' in line or '"type": "assistant"' in line
+                        or '"event":"turn"' in line or '"event": "turn"' in line):
+                    turns += 1
+        ended = int(path.stat().st_mtime * 1000)
+    except OSError:
+        ended = now_ms()
+    started = _run_started_ms(name)
+    kind, ref = _kind_and_ref(name)
+    return {"kind": kind, "ref": ref, "at": now_ms(), "killed": True, "turns": turns,
+            "cost": 0.0, "in": 0, "out": 0, "cache_read": 0, "cache_create": 0,
+            "minutes": round((ended - started) / 60_000, 1) if started else 0.0,
+            "error": True}
 
 
 def _usage_fields(res: dict[str, Any]) -> dict[str, Any]:
     u = res.get("usage") or {}
     return {"turns": int(res.get("num_turns") or 0), "cost": float(res.get("total_cost_usd") or 0.0),
             "in": int(u.get("input_tokens") or 0), "out": int(u.get("output_tokens") or 0),
-            "cache_read": int(u.get("cache_read_input_tokens") or 0),
+            "cache_read": int(u.get("cache_read_input_tokens") or u.get("cache_read_tokens") or 0),
             "cache_create": int(u.get("cache_creation_input_tokens") or 0),
             "minutes": round(float(res.get("duration_ms") or 0) / 60_000, 1),
             "error": bool(res.get("is_error"))}
@@ -738,8 +1323,11 @@ def _usage_fields(res: dict[str, Any]) -> dict[str, Any]:
 
 def collect_run_usage(state: "State") -> None:
     """Record every finished headless run's turns, tokens and cost (v0.2.11), from the
-    JSON result at the end of its log. Idempotent: a log is read once; a run still going
-    (empty log) or a pre-v0.2.11 plain log is skipped. `usage.since` bounds the scan."""
+    JSON result at the end of its log. A run that left no result line -- killed at its
+    ceiling, or crashed -- is recorded from what its log does show, so that the costliest
+    class of run is not missing from the totals without saying so. Idempotent: a log is
+    read once; a run still going is skipped. `usage.since` bounds the scan, which is what
+    keeps pre-v0.2.11 plain logs out of it."""
     u = state.usage
     runs = u.setdefault("runs", {})
     since = int(u.setdefault("since", now_ms()))
@@ -747,6 +1335,7 @@ def collect_run_usage(state: "State") -> None:
         paths = list(RUNS_DIR.glob("*.log"))
     except OSError:
         return
+    live = _live_run_logs(state)
     changed = False
     for path in paths:
         name = path.stem
@@ -759,40 +1348,63 @@ def collect_run_usage(state: "State") -> None:
             continue
         res = run_result(name)
         if res is None:
-            continue
-        m = _RUN_KIND_RE.match(name)
-        kind = "audit" if m and m.group(5) else "fix" if m and m.group(3) else "issue" if m else "other"
-        ref = (m.group(2) or m.group(4)) if m else None
-        rec = {"kind": kind, "ref": int(ref) if ref else None, "at": now_ms(), **_usage_fields(res)}
+            if name in live:
+                continue            # still going: the result line is its last, at exit
+            rec = _killed_record(name, path)
+        else:
+            kind, ref = _kind_and_ref(name)
+            rec = {"kind": kind, "ref": ref, "at": now_ms(), **_usage_fields(res)}
         runs[name] = rec
         changed = True
         log.info("usage: %s -> %s turns, %s in / %s out (+%s cached), $%.2f, %s min%s", name, rec["turns"],
                  rec["in"], rec["out"], rec["cache_read"], rec["cost"], rec["minutes"],
-                 " (error)" if rec["error"] else "")
+                 " (killed, no result line)" if rec.get("killed") else " (error)" if rec["error"] else "")
     if changed:
         state.save()
 
 
 def parse_ci_log(text: str) -> dict[str, dict[str, Any]]:
-    """Per-job usage from a `gh run view --log` dump: the action prints the agent's JSON
-    result into the job log, one field per line. The last value per job wins."""
+    """Per-job usage from a `gh run view --log` dump (v0.2.11, v0.3.0): supports both
+    pretty-printed JSON (`claude-code-action`) and single-line JSON/NDJSON envelopes
+    (`agy`, `gemini`, `codex`). The last value per job wins."""
     jobs: dict[str, dict[str, Any]] = {}
-    key = {"num_turns": "turns", "total_cost_usd": "cost", "input_tokens": "in", "output_tokens": "out",
-           "cache_read_input_tokens": "cache_read", "cache_creation_input_tokens": "cache_create"}
+    key = {
+        "num_turns": "turns",
+        "total_cost_usd": "cost",
+        "input_tokens": "in",
+        "output_tokens": "out",
+        "cache_read_input_tokens": "cache_read",
+        "cache_read_tokens": "cache_read",
+        "cached_input_tokens": "cache_read",
+        "cache_creation_input_tokens": "cache_create",
+        "thinking_tokens": "thinking",
+    }
     for m in _CI_USAGE_RE.finditer(text):
         job, field_, val = m.group(1).strip(), m.group(2), m.group(3)
         rec = jobs.setdefault(job, {})
         rec[key[field_]] = float(val) if field_ == "total_cost_usd" else int(float(val))
-    # v0.2.12: the agent's result/error text names a limit death -- the same lines the
-    # local detectors read, in the action's JSON dump ("result": "You've hit your ...").
-    for m in _CI_RESULT_RE.finditer(text):
-        job, msg = m.group(1).strip(), m.group(2)
+    for line in text.splitlines():
+        if "\t" not in line or "{" not in line:
+            continue
+        parts = line.split("\t", 2)
+        if len(parts) < 3:
+            continue
+        job = parts[0].strip()
+        brace = parts[2].find("{")
+        if brace < 0:
+            continue
+        try:
+            obj = json.loads(parts[2][brace:])
+        except json.JSONDecodeError:
+            continue
+        norm = _normalize_result(obj)
+        if norm is None:
+            continue
         rec = jobs.setdefault(job, {})
-        if _LIMIT_RE.search(msg):
-            r = _LIMIT_RESET_RE.search(msg)
-            rec["limit"] = r.group(0) if r else ""
-        elif _CREDITS_RE.search(msg):
-            rec["credits"] = True
+        fields = _usage_fields(norm)
+        for k in ("turns", "cost", "in", "out", "cache_read", "cache_create"):
+            if fields.get(k):
+                rec[k] = fields[k]
     return jobs
 
 
@@ -803,43 +1415,23 @@ def collect_ci_usage(state: "State") -> None:
     ci = u.setdefault("ci", {})
     since = int(u.setdefault("since", now_ms()))
     runs = gh_json(["run", "list", "--workflow", PIPELINE_FILE.name, "--limit", "10",
-                    "--json", "databaseId,status,conclusion,createdAt,updatedAt,headBranch"]) or []
+                    "--json", "databaseId,status,conclusion,createdAt,headBranch"]) or []
     changed = False
     for raw in runs:
         rid = str(raw.get("databaseId"))
-        if raw.get("status") != "completed" or iso_ms(raw.get("createdAt")) < since:
-            continue
-        # a re-run attempt updates the run in place: read the log again when it did
-        updated = iso_ms(raw.get("updatedAt"))
-        prev = ci.get(rid) or {}
-        if prev and int(prev.get("updated", 0)) >= updated:
+        if rid in ci or raw.get("status") != "completed" or iso_ms(raw.get("createdAt")) < since:
             continue
         ok, out, _ = run(["gh", "run", "view", rid, "--log"], timeout=SUBPROCESS_TIMEOUT)
         if not ok:
             continue
         jobs = parse_ci_log(out)
         ci[rid] = {"branch": raw.get("headBranch"), "conclusion": raw.get("conclusion"), "at": now_ms(),
-                   "updated": updated, "jobs": jobs}
+                   "jobs": jobs}
         changed = True
         for job, rec in jobs.items():
-            log.info("usage: CI run %s job %s -> %s turns, $%.2f%s", rid, job, rec.get("turns", 0),
-                     rec.get("cost", 0.0),
-                     " -- died on the session limit" if "limit" in rec else
-                     " -- out of usage credits" if rec.get("credits") else "")
-            # v0.2.12: a CI job that died on the limit sets the hold like a local run --
-            # but only a RECENT death, since the message names a clock time and an old
-            # log would hold the fleet until tomorrow's 2:50pm.
-            if "limit" in rec and minutes_since(updated) <= 30:
-                set_limit_hold(state, rec["limit"], f"ci-run-{rid}-{job}")
+            log.info("usage: CI run %s job %s -> %s turns, $%.2f", rid, job, rec.get("turns", 0), rec.get("cost", 0.0))
     if changed:
         state.save()
-
-
-def ci_died_on_limit(state: "State", run_id: int) -> bool:
-    """v0.2.12: did any job of this CI run end on the session limit or a model's
-    credits, per its own log (recorded by collect_ci_usage)?"""
-    rec = ((state.usage or {}).get("ci") or {}).get(str(run_id)) or {}
-    return any("limit" in j or j.get("credits") for j in (rec.get("jobs") or {}).values())
 
 
 def usage_summary(state: "State") -> str:
@@ -869,9 +1461,15 @@ def usage_summary(state: "State") -> str:
             add(by_ref, f"CI {rec.get('branch') or rid}", jr)
     since = datetime.fromtimestamp(int(u.get("since", 0)) / 1000).strftime("%Y-%m-%d %H:%M")
     lines = [f"USAGE since {since} (turns, tokens incl. cache reads, cost at API prices)"]
-    for k, b in sorted(by_kind.items(), key=lambda kv: -kv[1]["cost"]):
+    for k, b in sorted(by_kind.items(), key=lambda kv: (-kv[1]["cost"], -kv[1]["tokens"])):
         lines.append(f"  {k:<12} runs={int(b['runs']):<3} turns={int(b['turns']):<5} tokens={int(b['tokens']):>10,}  ${b['cost']:.2f}")
-    top = sorted(by_ref.items(), key=lambda kv: -kv[1]["cost"])[:5]
+    killed = sum(1 for rec in runs.values() if rec.get("killed"))
+    if killed:
+        # these are the ceiling kills and the crashes: a SIGKILLed run writes no result
+        # line, so its turns are what the stream got as far as and its cost is lost
+        lines.append(f"  ({killed} run{'s' if killed > 1 else ''} left no result line: "
+                     f"turns are partial, cost is not counted)")
+    top = sorted(by_ref.items(), key=lambda kv: (-kv[1]["cost"], -kv[1]["tokens"]))[:5]
     if top:
         lines.append("  costliest:")
         for k, b in top:
@@ -1017,6 +1615,7 @@ class PR:
     merged_at: Optional[str] = None
     mergeable: str = ""       # GitHub's verdict: MERGEABLE / CONFLICTING / UNKNOWN (v0.2.6)
     head_oid: str = ""        # the branch tip, to tell "answered" from "pushed" (v0.2.6)
+    is_cross_repo: bool = False  # v0.4.0: fork PR guard (never run local agents on untrusted forks)
 
     @property
     def conflicting(self) -> bool:
@@ -1072,34 +1671,73 @@ class Observed:
     pause: Optional[Pause]
 
 
-def observe(cfg: dict[str, Any]) -> Observed:
+def pr_from(raw: dict[str, Any], state: str) -> PR:
+    """A PR from `gh`'s JSON; `state` is the fallback when the answer leaves it out."""
+    return PR(
+        number=int(raw["number"]), title=raw.get("title", ""), body=raw.get("body") or "",
+        labels={l["name"] for l in raw.get("labels", [])}, url=raw.get("url", ""),
+        head=raw.get("headRefName", ""), is_draft=bool(raw.get("isDraft")),
+        state=raw.get("state", state.upper()), merged_at=raw.get("mergedAt"),
+        mergeable=raw.get("mergeable") or "", head_oid=raw.get("headRefOid") or "",
+        is_cross_repo=bool(raw.get("isCrossRepository")),
+    )
+
+
+def list_prs(base: str, state: str, limit: int) -> Optional[list[PR]]:
+    """The newest-created PRs into `base` in `state` (open / merged / all); None when gh failed."""
+    raws = gh_read(["pr", "list", "--base", base, "--state", state, "--limit", str(limit),
+                    "--json", "number,title,body,labels,url,headRefName,isDraft,state,"
+                              "mergedAt,mergeable,headRefOid,isCrossRepository"])
+    return None if raws is None else [pr_from(raw, state) for raw in raws]
+
+
+# The `pullRequests` connection, not `gh pr list --search`: search reads GitHub's search
+# index, which lags, and a merge it has not indexed yet read as "no PR" (review of PR #553).
+MERGED_BY_UPDATE_QUERY = """query($owner: String!, $name: String!, $base: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(baseRefName: $base, states: MERGED, first: 100,
+                 orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes { number title body url headRefName isDraft state mergedAt mergeable headRefOid
+              labels(first: 100) { nodes { name } } }
+    }
+  }
+}"""
+
+
+def merged_by_update(base: str) -> Optional[list[PR]]:
+    """The 100 newest-UPDATED merged PRs into `base`; None when gh failed (v0.2.13)."""
+    raws = gh_read(["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}",
+                    "-f", f"base={base}", "-f", f"query={MERGED_BY_UPDATE_QUERY}",
+                    "--jq", ".data.repository.pullRequests.nodes | map(.labels = .labels.nodes)"])
+    return None if raws is None else [pr_from(raw, "merged") for raw in raws]
+
+
+def observe(cfg: dict[str, Any]) -> Optional[Observed]:
+    """One tick's snapshot, or None when a GitHub list failed (v0.2.13): an incomplete
+    snapshot shows issues without the PRs that hold them, so nothing may act on it."""
     base = cfg["branches"]["base"]
 
+    raw_issues = gh_read(["issue", "list", "--state", "all", "--limit", "500",
+                          "--json", "number,title,body,labels,url,state"])
+    prs = list_prs(base, "open", 200)
+    # `gh pr list` returns the newest-CREATED first, so a PR that stayed open while 100
+    # newer ones were created merged unseen (#290 / PR #354): its issue was dispatched
+    # again. A merge updates the PR, so the newest-UPDATED window holds every merge since
+    # the last tick; the creation window is kept so nothing seen before goes unseen.
+    merged_created = list_prs(base, "merged", 100)
+    merged_updated = merged_by_update(base)
+    if raw_issues is None or prs is None or merged_created is None or merged_updated is None:
+        return None
+
     issues: dict[int, Issue] = {}
-    for raw in gh_json(["issue", "list", "--state", "all", "--limit", "500",
-                        "--json", "number,title,body,labels,url,state"]) or []:
+    for raw in raw_issues:
         issues[int(raw["number"])] = Issue(
             number=int(raw["number"]), title=raw.get("title", ""), body=raw.get("body") or "",
             labels={l["name"] for l in raw.get("labels", [])}, url=raw.get("url", ""),
             state=raw.get("state", "OPEN"),
         )
-
-    def _prs(state: str, limit: int) -> list[PR]:
-        out: list[PR] = []
-        for raw in gh_json(["pr", "list", "--base", base, "--state", state, "--limit", str(limit),
-                            "--json", "number,title,body,labels,url,headRefName,isDraft,state,mergedAt,"
-                                      "mergeable,headRefOid"]) or []:
-            out.append(PR(
-                number=int(raw["number"]), title=raw.get("title", ""), body=raw.get("body") or "",
-                labels={l["name"] for l in raw.get("labels", [])}, url=raw.get("url", ""),
-                head=raw.get("headRefName", ""), is_draft=bool(raw.get("isDraft")),
-                state=raw.get("state", state.upper()), merged_at=raw.get("mergedAt"),
-                mergeable=raw.get("mergeable") or "", head_oid=raw.get("headRefOid") or "",
-            ))
-        return out
-
-    prs = _prs("open", 200)
-    merged = _prs("merged", 100)
+    seen = {p.number for p in merged_created}
+    merged = merged_created + [p for p in merged_updated if p.number not in seen]
 
     repo_id: Optional[str] = None
     res = orca_json(["repo", "show", "--repo", f"path:{REPO_ROOT}"])
@@ -1185,7 +1823,7 @@ Rules that apply to every run:
 - You are STRICTLY FORBIDDEN from merging anything into `main`. Only the CI Reviewer merges, and only into `dev`.
 - You run headless. Nothing you print reaches anyone. Anything a human or a later run must know goes on GitHub (`gh issue comment` / `gh pr comment`).
 - If you need the human (a decision, a credential, a missing skill): comment on the issue or PR with exactly what you need and what you will do with the answer, add the label `needs-human`, push any work worth keeping, and END YOUR RUN. A fresh run will later read those comments -- write for that reader.
-- Skills live in `.claude/skills/` of this repository. If one your brief names is missing, say so in a comment and continue with plain tools if you can; otherwise use `needs-human`.
+- Skills live in `.agents/skills/` and `.claude/skills/` of this repository. If one your brief names is missing, say so in a comment and continue with plain tools if you can; otherwise use `needs-human`.
 - Never leave work uncommitted when you end. Never force-push. Never wait for anything.
 - Commit after every logical step, not at the end: a run can be killed at any minute (a time ceiling, a usage limit), and only committed work survives to the next run, which is told to continue from `git log`.
 - Read what you need, not everything: the issue's `Read:` line names the spec sections and ADRs the work depends on -- read those by heading, `grep` the rest of `docs/` for the terms you meet, and do not read the specs end to end.
@@ -1259,9 +1897,31 @@ committed work -- inspect `git log` and `git status` first.
 """
 
 
+_REVIEW_HEAD_RE = re.compile(r"^(?:Advisory|Reviewed) head ([0-9a-f]{7,40})", re.M)
+
+
+def reviewer_reported(comments: str, head_oid: str) -> bool:
+    """True when the Reviewer's list for THIS head is among the comments the brief
+    carries. The CI briefs open every Reviewer comment with `Reviewed head <sha>` or,
+    for an advisory round, `Advisory head <sha>`, abbreviated to seven characters."""
+    return any(head_oid.startswith(m.group(1)) for m in _REVIEW_HEAD_RE.finditer(comments or ""))
+
+
 def fix_brief(pr: PR, issue: Optional[Issue], role: str, cycle: int, max_cycles: int,
               comments: str, base: str) -> str:
     n = pr.number
+    # The Reviewer posts its list even when the Verifier failed, and the whole point of
+    # v0.2.11 is that ONE fix run answers both -- but there are four ways to arrive here
+    # with only one list: the bounded CI wait expired, the advisory round was silent, the
+    # PR is conflicting (no CI round at all), or `state:blocked` was re-applied by hand.
+    # Telling a run that a list exists when it does not sends it hunting for the missing
+    # one, or reading the pull request as if it had mis-read it.
+    lists = ("The Verifier's AND the Reviewer's lists are both on the PR (the Reviewer posts\n"
+             "   its list even when the Verifier failed): address both in this one run."
+             if reviewer_reported(comments, pr.head_oid) else
+             "The Reviewer's list for this head is NOT on the PR (its round was silent, was\n"
+             "   still going when this run was dispatched, or never happened): answer every\n"
+             "   list that IS there and do not go hunting for one that is not.")
     conflict_note = (f"\nGitHub reports this PR as CONFLICTING with `{base}`: no CI run can start for it "
                      f"and nothing would ever merge it. Step 0 below is NOT optional here.\n"
                      if pr.conflicting else "")
@@ -1281,8 +1941,7 @@ Do this, in this worktree (the PR's branch is checked out here):
 1. `gh pr view {n} --comments` and `git diff origin/{base}...HEAD` for full context, plus
    `cat .orca/roles/{role}.md`. Then `git log origin/{base}..HEAD --oneline` and
    `git status`: a previous fix run may have left committed work here -- continue from
-   it. The Verifier's AND the Reviewer's lists are both on the PR (the Reviewer posts
-   its list even when the Verifier failed): address both in this one run.
+   it. {lists}
 2. Address EVERY point. A point about the PR BODY is fixed BEFORE the push
    (`gh pr edit {n} --body-file <file>`): the push starts CI, and the Verifier reads the
    body as it is at that moment. Then commit and `git push` on this branch. If the human
@@ -1492,6 +2151,36 @@ def ready_label_actor(issue_number: int) -> Optional[str]:
     return actor
 
 
+def run_left_word(issue_number: int, base: str) -> Optional[str]:
+    """Why a run that ended without a PR in this tick's snapshot must not be retried, or
+    None when nothing on GitHub says otherwise (v0.2.13).
+
+    The snapshot was taken before the run ended, so a run that added `needs-human` or
+    opened a PR in its last seconds still looked PR-less and was retried (#290: the label
+    at 18:04:58, the retry at 18:05:09). This re-reads the issue's labels and the
+    newest-created PRs -- a PR the run opened is first among them, and a plain list does
+    not wait for GitHub's search index. A failed read holds too: the next tick decides on
+    a snapshot of its own."""
+    raw = gh_read(["issue", "view", str(issue_number), "--json", "labels,state"])
+    if raw is None:
+        return "the issue could not be re-read"
+    labels = {l["name"] for l in raw.get("labels", [])}
+    if raw.get("state") != "OPEN":
+        return "the issue is closed"
+    for label in (LABEL_NEEDS_HUMAN, LABEL_ESCALATED):
+        if label in labels:
+            return f"the issue now carries `{label}`"
+    if LABEL_READY not in labels:
+        return "the issue is no longer `ready`"
+    prs = list_prs(base, "all", 100)
+    if prs is None:
+        return "its PRs could not be re-read"
+    for pr in prs:
+        if pr.issue_number == issue_number and pr.state in ("OPEN", "MERGED"):
+            return f"PR #{pr.number} is {pr.state.lower()}"
+    return None
+
+
 def notify_human(cfg: dict[str, Any], state: State, key: str, subject: str, body: str,
                  kind: str, number: Optional[int]) -> None:
     """Flag the item on GitHub, once per key. The dispatcher itself NEVER e-mails: the
@@ -1568,13 +2257,126 @@ def worktree_path(name: str, res: Optional[dict[str, Any]]) -> Optional[str]:
     return None
 
 
+def build_headless_cmd(brief: Path, cfg: dict[str, Any], slot: AgentSlot) -> list[str]:
+    """Build the headless CLI argv for `slot` (v0.3.0).
+
+    Verified per-harness CLI shapes:
+      - `claude`: `claude -p <prompt> --output-format stream-json --verbose <perm> [--model <m>] <extra>`
+        (stream-json --verbose streams every line live; plain json buffers until exit).
+      - `antigravity` (`agy`): `agy --output-format stream-json <perm> [--model <m>] <extra> -p <prompt>`
+        (`-p` consumes the immediately following argument as the prompt, so flags MUST
+        precede `-p <prompt>`, and `agy` takes no `--verbose`).
+      - `gemini`: `gemini --output-format stream-json <perm> [--model <m>] <extra> -p <prompt>`
+      - `codex`: `codex exec --json <perm> [--model <m>] <extra> <prompt>`
+      - `custom`: expands `dispatcher.headless_template`.
+    """
+    d = cfg.get("dispatcher") or {}
+    prompt = one_liner(brief)
+    preset = HARNESS_PRESETS.get(slot.harness, HARNESS_PRESETS["custom"])
+    default_harness = _default_harness(cfg)
+    if slot.harness == default_harness and "permission_args" in d and d["permission_args"] is not None:
+        perm_args = list(d["permission_args"])
+    else:
+        perm_args = list(preset["permission_args"])
+    if slot.harness == default_harness and d.get("output_format"):
+        out_fmt = str(d["output_format"])
+    else:
+        out_fmt = str(preset["output_format"])
+
+    if slot.harness == "claude":
+        cmd = [slot.cmd, "-p", prompt]
+        if out_fmt == "stream-json":
+            cmd += ["--output-format", "stream-json", "--verbose"]
+        elif out_fmt == "json":
+            cmd += ["--output-format", "json"]
+        cmd += perm_args
+        if slot.model:
+            cmd += ["--model", slot.model]
+        effort = effort_for(slot.model, cfg)
+        if effort:
+            cmd += ["--effort", effort]   # v0.2.20, before extra_args like --model: the last one wins
+        cmd += list(slot.extra_args)
+        return cmd
+
+    if slot.harness == "antigravity":
+        cmd = [slot.cmd]
+        if out_fmt in ("json", "stream-json"):
+            cmd += ["--output-format", out_fmt]
+        cmd += perm_args
+        if slot.model:
+            cmd += ["--model", slot.model]
+        effort = effort_for(slot.model, cfg)
+        if effort:
+            cmd += ["--effort", effort]
+        cmd += list(slot.extra_args)
+        cmd += ["-p", prompt]
+        return cmd
+
+    if slot.harness == "gemini":
+        cmd = [slot.cmd]
+        if out_fmt in ("json", "stream-json"):
+            cmd += ["--output-format", out_fmt]
+        cmd += perm_args
+        if slot.model:
+            cmd += ["--model", slot.model]
+        cmd += list(slot.extra_args)
+        cmd += ["-p", prompt]
+        return cmd
+
+    if slot.harness == "codex":
+        cmd = [slot.cmd, "exec"]
+        if out_fmt in ("json", "stream-json"):
+            cmd += ["--json"]
+        cmd += perm_args
+        if slot.model:
+            cmd += ["--model", slot.model]
+        cmd += list(slot.extra_args)
+        cmd += [prompt]
+        return cmd
+
+    tpl = list(d.get("headless_template") or [])
+    if not tpl:
+        tpl = ["{cmd}", "-p", "{prompt}", "{model_args}", "{permission_args}", "{extra_args}"]
+    model_args = ["--model", slot.model] if slot.model else []
+    out: list[str] = []
+    for tok in tpl:
+        if tok == "{permission_args}":
+            out.extend(perm_args)
+        elif tok == "{extra_args}":
+            out.extend(slot.extra_args)
+        elif tok == "{model_args}":
+            out.extend(model_args)
+        else:
+            out.append(str(tok).format(cmd=slot.cmd, prompt=prompt, model=slot.model,
+                                       brief_path=brief.as_posix()))
+    return out
+
+
+def build_interactive_cmd(brief: Path, cfg: dict[str, Any], slot: AgentSlot) -> str:
+    """Build the interactive terminal command for Planner interviews (v0.3.0)."""
+    d = cfg.get("dispatcher") or {}
+    prompt = one_liner(brief)
+    q_cmd = f'"{slot.cmd}"' if " " in slot.cmd else slot.cmd
+    model_part = f"--model {slot.model} " if slot.model else ""
+    effort = effort_for(slot.model, cfg)
+    effort_part = f"--effort {effort} " if effort and slot.harness in ("claude", "antigravity") else ""
+    if slot.harness in ("antigravity", "gemini"):
+        return f'{q_cmd} {model_part}{effort_part}-i "{prompt}"'.strip()
+    if slot.harness in ("claude", "codex"):
+        return f'{q_cmd} {model_part}{effort_part}"{prompt}"'.strip()
+    tpl = str(d.get("interactive_template") or "").strip()
+    if tpl:
+        return tpl.format(cmd=q_cmd, model=slot.model, model_args=model_part.strip(),
+                          prompt=prompt, brief_path=brief.as_posix())
+    return f'{q_cmd} {model_part}{effort_part}"{prompt}"'.strip()
+
+
 def headless_env(d: dict[str, Any]) -> dict[str, str]:
     """The environment of a headless run (v0.2.17).
 
     A run that backgrounds a command and ends its turn to wait for it is a failed run at
-    full cost (the CI Verifier on PR #149 did exactly that): the CLI is told to refuse
-    background tasks altogether, and the foreground Bash ceiling is raised so a 20-minute
-    suite fits without one. `bash_timeout_minutes` (config, default 40) sets the ceiling."""
+    full cost (the CI Verifier on PR #149 did exactly that): CLIs that honour these env
+    vars refuse background tasks and allow foreground commands up to `bash_timeout_minutes`."""
     env = dict(os.environ)
     ms = str(int(float(d.get("bash_timeout_minutes", 40)) * 60_000))
     env.setdefault("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1")
@@ -1584,21 +2386,15 @@ def headless_env(d: dict[str, Any]) -> dict[str, str]:
 
 
 def spawn_headless(workdir: str, brief: Path, log_name: str, cfg: dict[str, Any],
-                   model: str = "") -> Optional[int]:
-    """Start a run-to-completion `claude -p` process in the worktree. Returns the PID.
+                   model: Any = "") -> Optional[int]:
+    """Start a run-to-completion headless agent process in the worktree (v0.3.0).
 
     The process is its own group/tree so kill_tree() can take everything with it, and its
     output goes to a per-run log -- the human's window into a headless run. `model` comes
-    from model_for() (v0.2.5): the policy's flag goes BEFORE `extra_args`, so a deliberate
-    `--model` in extra_args still wins (the CLI takes the last one)."""
-    d = cfg["dispatcher"]
-    cmd = [d["claude_cmd"], "-p", one_liner(brief), "--output-format", "json", *d["permission_args"]]
-    if model:
-        cmd += ["--model", model]
-    effort = effort_for(model, cfg)
-    if effort:
-        cmd += ["--effort", effort]   # v0.2.20, before extra_args like --model: the last one wins
-    cmd += list(d["extra_args"])
+    from model_for() (a model id on the default harness, or `<harness>:<model>`);
+    resolve_slot() + build_headless_cmd() produce the exact argv for that harness."""
+    slot = resolve_slot(model, cfg)
+    cmd = build_headless_cmd(brief, cfg, slot)
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     log_path = run_log_path(log_name)
     try:
@@ -1614,10 +2410,11 @@ def spawn_headless(workdir: str, brief: Path, log_name: str, cfg: dict[str, Any]
     try:
         proc = subprocess.Popen(
             cmd, cwd=workdir, stdin=subprocess.DEVNULL,
-            stdout=logf, stderr=subprocess.STDOUT, env=headless_env(d), **kwargs,
+            stdout=logf, stderr=subprocess.STDOUT, env=headless_env(cfg.get("dispatcher") or {}), **kwargs,
         )
     except (FileNotFoundError, OSError) as exc:
-        log.error("cannot start %s: %s (set dispatcher.claude_cmd to an absolute path?)", cmd[0], exc)
+        log.error("cannot start %s (%s): %s (set dispatcher.agent_cmd / dispatcher.harness_cmds.%s to an absolute path?)",
+                  cmd[0], slot.harness, exc, slot.harness)
         logf.close()
         return None
     finally:
@@ -1637,7 +2434,6 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
     d = cfg["dispatcher"]
     base = cfg["branches"]["base"]
     max_cycles = int(cfg["circuit_breaker"]["max_cycles"])
-    max_minutes = float(d["max_run_minutes"])
 
     wt_by_issue: dict[int, Worktree] = {}
     for wt in obs.worktrees:
@@ -1714,6 +2510,27 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
             continue
         s.pop("pr_seen", None)
 
+        # AUTONOMOUS LABELS (v0.2.12): a `proposed` issue carrying one of
+        # `promotion.auto_labels` is released by the dispatcher itself, with a comment
+        # that says which label did it. The issue is dispatched on the next tick like any
+        # other `ready` issue (depends-on, breaker, slots all still apply); the promoter
+        # check below is waived for it, because the signature here is the label, not a
+        # person. `needs-human` and `escalated` issues never reach this line, and a pause
+        # holds the release too: nothing is labelled while the owner has stopped the board.
+        auto = auto_released(issue.labels, cfg)
+        if (auto and not obs.pause and LABEL_READY not in issue.labels
+                and LABEL_ESCALATED not in issue.labels and LABEL_PROPOSED in issue.labels):
+            act(f"issue #{issue.number}: `{auto}` is autonomous -> promote to ready",
+                lambda n=issue.number, l=auto: (
+                    gh_label("issue", n, add=[LABEL_READY], remove=[LABEL_PROPOSED]),
+                    gh_comment("issue", n,
+                               f"Released by the dispatcher: `{l}` is an autonomous label "
+                               "(`promotion.auto_labels` in `.orca/dispatch.yml`), so this issue "
+                               "runs without a human promoting it. Add `needs-human` to hold it.")))
+            s["promoter_ok"] = True
+            state.save()
+            continue
+
         if LABEL_ESCALATED in issue.labels or LABEL_READY not in issue.labels:
             continue
 
@@ -1753,7 +2570,7 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 hold = set_limit_hold(state, reset, str(r.get("log") or ""))
                 act(f"issue #{issue.number}: run died on the session limit -> cycle refunded; {hold}",
                     lambda n=issue.number, h=hold: gh_comment("issue", n,
-                        f"The headless run died on the Claude session limit, not on this issue: "
+                        f"The headless run died on the session limit, not on this issue: "
                         f"{h}. The attempt is not counted against the circuit breaker; the "
                         f"dispatcher restarts it by itself when the limit lifts."))
                 continue
@@ -1765,20 +2582,22 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 s["cycle"] = max(0, int(s.get("cycle", 0)) - 1)
                 s.pop("retried", None)
                 state.save()
-                hold, first = set_model_hold(state, model, cfg, str(r.get("log") or ""))
-                if first:
-                    act(f"issue #{issue.number}: run died on the `{model}` usage cap -> cycle refunded; {hold}",
-                        lambda n=issue.number, h=hold, m=model: gh_comment("issue", n, capped_comment(m, h, cfg)))
-                else:
-                    log.info("issue #%s: run died on the `%s` usage cap again -> cycle refunded; %s",
-                             issue.number, model, hold)
+                capped_run(state, cfg, model, str(r.get("log") or ""),
+                           f"issue #{issue.number}: run died on the `{model}` usage cap -> cycle refunded",
+                           "issue", issue.number)
+                continue
+            # The run stays on record: the next tick sees the label or the PR in its own
+            # snapshot and handles the run the way it would have without the race.
+            held = run_left_word(issue.number, base)
+            if held:
+                log.info("issue #%s: run ended without a PR in this tick's snapshot, but %s "
+                         "-> no retry, no needs-human; the next tick decides", issue.number, held)
                 continue
             s.pop("run", None)
             # v0.2.18: the run may have ended without a PR because the issue's `Depends on:`
             # line now names an open issue -- often the run itself added it after reading
             # the ADRs (#144 gained #142 that way on 2026-09-26). The issue did nothing
-            # wrong: refund the cycle and let it wait as a plain candidate. Before this the
-            # retry ignored the line, spent a cycle on the same finding and paged the owner.
+            # wrong: refund the cycle and let it wait as a plain candidate.
             unmet_now = [n for n in issue.depends_on
                          if n not in obs.issues or obs.issues[n].state != "CLOSED"]
             if unmet_now:
@@ -1803,12 +2622,7 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                     s["retried"] = True
                     state.save()
                     continue
-                if limit_hold(state):
-                    log.debug("issue #%s: retry held: %s", issue.number, limit_hold(state))
-                    continue
-                mh = model_hold(state, model_for(issue.labels, cfg))
-                if mh:
-                    log.debug("issue #%s: retry held: %s", issue.number, mh)
+                if run_held(state, model_for(issue.labels, cfg), f"issue #{issue.number}: retry"):
                     continue
                 brief = write_brief(f"issue-{issue.number}-retry-c{cycle}",
                                     retry_brief(issue, s.get("role", "implementer"), base))
@@ -1839,12 +2653,7 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
         if obs.pause:
             log.debug("issue #%s held: %s", issue.number, obs.pause.describe())
             continue
-        if limit_hold(state):
-            log.debug("issue #%s held: %s", issue.number, limit_hold(state))
-            continue
-        mh = model_hold(state, model_for(issue.labels, cfg))
-        if mh:
-            log.debug("issue #%s held: %s", issue.number, mh)   # v0.2.9: this model only
+        if run_held(state, model_for(issue.labels, cfg), f"issue #{issue.number}"):
             continue
         if not obs.gate_open:
             log.debug("issue #%s held: %s", issue.number, obs.gate_reason)
@@ -1859,7 +2668,8 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
         # humans' accounts.
         promoters = {p.lower() for p in (cfg.get("promotion", {}).get("trusted_promoters") or [])}
         mode_now = autonomy_of(cfg) or "propose"
-        if mode_now != "auto" and promoters and not s.get("promoter_ok"):
+        if (mode_now != "auto" and promoters and not s.get("promoter_ok")
+                and not auto_released(issue.labels, cfg)):
             actor = ready_label_actor(issue.number)
             if actor is None:
                 log.warning("issue #%s: cannot establish who applied `ready`; retrying next tick",
@@ -1937,7 +2747,7 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
 
 
 def ci_without_verdict(pr: PR, s: dict[str, Any], issue: Optional[Issue], cfg: dict[str, Any],
-                       state: State, max_cycles: int) -> bool:
+                       state: State) -> bool:
     """v0.2.7. An open, unblocked PR whose CI run for its current head has FINISHED is a
     PR the pipeline dropped: a Verifier that ended without a label, a Reviewer that
     ended without merging or sending back (observed: green job, 30-40 turns, nothing
@@ -1950,6 +2760,11 @@ def ci_without_verdict(pr: PR, s: dict[str, Any], issue: Optional[Issue], cfg: d
     with the re-run's own verdict left unworked. Returns True when it acted."""
     if s.get("escalated"):
         return False  # the human's move; removing `escalated` from the issue restarts this
+    if s.get("rerun_refused"):
+        # Already paged for a re-run by hand. Without this a PR with no linked issue --
+        # which has no `escalated` to stop it -- pages on every tick for ever: the bound
+        # below counts re-runs, not pages. Removing `needs-human` clears the flag.
+        return False
     ci = ci_run_for(pr)
     if ci is None or ci["status"] != "completed":
         return False
@@ -1970,7 +2785,6 @@ def ci_without_verdict(pr: PR, s: dict[str, Any], issue: Optional[Issue], cfg: d
     # a local run was reporting the session limit died of the limit, not of the PR.
     on_limit = bool(ci["conclusion"] == "failure" and lim
                     and int(lim.get("seen", 0)) - 10 * 60_000 <= ci["updated"] <= int(lim.get("until", 0)))
-    on_limit = on_limit or (ci["conclusion"] == "failure" and ci_died_on_limit(state, ci["id"]))   # v0.2.12
     # `state:tested` on means the Verifier decided and the Reviewer did not; off means
     # the Verifier owes the verdict (the `review` job follows it either way).
     job = "review" if LABEL_TESTED in pr.labels else "verify"
@@ -1996,9 +2810,14 @@ def ci_without_verdict(pr: PR, s: dict[str, Any], issue: Optional[Issue], cfg: d
                 gh_label("pr", pr.number, add=[LABEL_NEEDS_HUMAN])
         act(f"PR #{pr.number}: {what}; {max_reruns} re-runs spent -> "
             f"{'escalate' if issue else 'needs-human'}", _esc)
+        # Like the refusal below: this page asks the human to re-run CI for a fresh count,
+        # not to answer a question, so the answer must not re-apply `state:blocked` and
+        # dispatch a fix run with nothing to fix (v0.2.11).
+        s["rerun_refused"] = True
         if issue:
             s["escalated"] = True   # `ci_rerun` stays as it is: nothing was re-run
-            state.save()
+        state.save()
+        if issue:
             notify_human(cfg, state, f"pr:{pr.number}:escalated", f"PR #{pr.number} escalated", pr.url,
                          "pr", pr.number)
         return True
@@ -2023,14 +2842,284 @@ def ci_without_verdict(pr: PR, s: dict[str, Any], issue: Optional[Issue], cfg: d
     return True
 
 
+def review_model_for(stage: str, cfg: dict[str, Any]) -> str:
+    """Resolve the model key for local Verifier or Reviewer runs (v0.4.0)."""
+    m = cfg["models"]
+    spec = m.get(stage) or m.get("default")
+    return _slot_key(resolve_slot(spec, cfg), cfg)
+
+
+def prepare_review_checkout(pr_number: int, head_oid: str, base: str) -> Optional[Path]:
+    """Create a clean, ephemeral detached git worktree at `head_oid` for Verifier/Reviewer.
+
+    Never touches the Implementer's worktree and is removed as soon as the run exits."""
+    if not head_oid:
+        return None
+    REVIEW_WT_DIR.mkdir(parents=True, exist_ok=True)
+    wt_path = REVIEW_WT_DIR / f"pr-{pr_number}"
+    cleanup_review_checkout(pr_number)
+    run(["git", "-C", str(REPO_ROOT), "fetch", "-q", "origin", base, f"pull/{pr_number}/head"], timeout=120)
+    ok, _, err = run(["git", "-C", str(REPO_ROOT), "worktree", "add", "--detach", "--force",
+                      str(wt_path), head_oid], timeout=120)
+    if not ok:
+        log.warning("PR #%s: could not create detached review checkout at %s: %s",
+                    pr_number, head_oid[:7], err.strip()[:200])
+        return None
+    return wt_path
+
+
+def cleanup_review_checkout(pr_number: int) -> None:
+    """Remove the ephemeral detached review checkout for `pr_number`, if present."""
+    wt_path = REVIEW_WT_DIR / f"pr-{pr_number}"
+    if wt_path.exists():
+        run(["git", "-C", str(REPO_ROOT), "worktree", "remove", "--force", str(wt_path)], timeout=60)
+        if wt_path.exists():
+            shutil.rmtree(wt_path, ignore_errors=True)
+    run(["git", "-C", str(REPO_ROOT), "worktree", "prune"], timeout=30)
+
+
+def pr_delta_mode(pr_number: int, marker: str, head_oid: str) -> tuple[str, str]:
+    """Determine `('delta', prev_sha)` or `('full', '')` for a local Verifier/Reviewer run."""
+    if not head_oid:
+        return "full", ""
+    comments = gh_recent_comments(pr_number, limit=25)
+    m = re.findall(rf"{re.escape(marker)}\s+([0-9a-f]{{7,40}})", comments)
+    if not m:
+        return "full", ""
+    prev_sha = m[-1]
+    ok1, _, _ = run(["git", "-C", str(REPO_ROOT), "cat-file", "-e", f"{prev_sha}^{{commit}}"])
+    ok2, _, _ = run(["git", "-C", str(REPO_ROOT), "cat-file", "-e", f"{head_oid}^{{commit}}"])
+    if not (ok1 and ok2):
+        return "full", ""
+    ok3, diff_out, _ = run(["git", "-C", str(REPO_ROOT), "diff", "--name-only", f"{prev_sha}..{head_oid}"])
+    if not ok3:
+        return "full", ""
+    for f in diff_out.splitlines():
+        f = f.strip()
+        if not f:
+            continue
+        if not re.match(r"^(docs/|.*\.md$|.*\.txt$|trees/)", f):
+            return "full", ""
+    return "delta", prev_sha
+
+
+def verifier_brief(pr: PR, issue: Optional[Issue], base: str, mode: str, prev_sha: str) -> str:
+    short = (pr.head_oid or "HEAD")[:7]
+    delta = ""
+    if mode == "delta" and prev_sha:
+        delta = f"""
+DELTA MODE. Your previous report on this PR begins `Verified head {prev_sha}`, and nothing
+changed since except docs, Markdown, text, or `trees/` (`git diff {prev_sha}..{short}`).
+Check each numbered item from that report against the diff and decide PASS or FAIL. No new
+FMEA or full re-probe is required.
+"""
+    return f"""# Verifier -- PR #{pr.number} (head {short})
+
+Read `.orca/roles/verifier.md` first and follow it strictly.
+
+- Pull request: #{pr.number} ({pr.title}) targeting `{base}` -- {pr.url}
+- Branch: `{pr.head}` at commit `{short}`
+- Linked issue: {f"#{issue.number} ({issue.title})" if issue else "(check PR body / branch name)"}
+- Deterministic CI checks (`agent-pipeline.yml`) already PASSED on `{short}`.
+
+Finish with EXACTLY ONE of:
+- PASS: `gh pr edit {pr.number} --add-label state:tested` then `gh pr comment {pr.number} --body "Verified head {short} ..."`
+- FAIL: `gh pr edit {pr.number} --add-label state:blocked` then `gh pr comment {pr.number} --body "Verified head {short} ..."` (numbered list of required changes)
+- FMEA human decision needed: `gh pr edit {pr.number} --add-label needs-human --add-label state:blocked` and post the FMEA table.
+{delta}
+{COMMON_RULES}
+"""
+
+
+def advisory_reviewer_brief(pr: PR, issue: Optional[Issue], base: str) -> str:
+    """Advisory Reviewer brief when Verifier blocked a PR. Deliberately contains NO merge
+    command anywhere in its text so an advisory round can never merge a blocked PR."""
+    short = (pr.head_oid or "HEAD")[:7]
+    return f"""# Reviewer (ADVISORY) -- PR #{pr.number} (head {short})
+
+Read `.orca/roles/reviewer.md` first and follow its checklist (steps 1-5), then apply
+ADVISORY MODE below instead of any deciding action.
+
+- Pull request: #{pr.number} ({pr.title}) targeting `{base}` -- {pr.url}
+- Branch: `{pr.head}` at commit `{short}`
+- Linked issue: {f"#{issue.number} ({issue.title})" if issue else "(check PR body / branch name)"}
+
+ADVISORY MODE (replaces the decision step):
+The Verifier just sent this pull request back; its numbered list is already on the PR.
+Review the diff now so ONE fix run answers both the Verifier and you:
+1. Post ONE comment via `gh pr comment {pr.number} --body "..."` whose first line is
+   EXACTLY `Advisory head {short}`, followed by your own numbered list of required changes
+   (or "No further changes from the Reviewer" if you have none).
+2. Do NOT integrate or land this pull request in any form.
+3. Do NOT add, remove, or touch ANY label (`state:blocked` stays as the Verifier left it).
+4. Do not repeat items already in the Verifier's list. Keep it focused on issues that
+   would make you send the next push back.
+{COMMON_RULES}
+"""
+
+
+def reviewer_brief(pr: PR, issue: Optional[Issue], base: str, mode: str, prev_sha: str) -> str:
+    short = (pr.head_oid or "HEAD")[:7]
+    delta = ""
+    if mode == "delta" and prev_sha:
+        delta = f"""
+DELTA MODE. Your previous deciding comment begins `Reviewed head {prev_sha}`, and nothing
+changed since except docs, Markdown, text, or `trees/`. Check each item from that comment
+against `git diff {prev_sha}..{short}` and decide without re-reviewing unchanged code.
+"""
+    return f"""# Reviewer (DECIDING) -- PR #{pr.number} (head {short})
+
+Read `.orca/roles/reviewer.md` first and follow it strictly.
+
+- Pull request: #{pr.number} ({pr.title}) targeting `{base}` -- {pr.url}
+- Branch: `{pr.head}` at commit `{short}`
+- Linked issue: {f"#{issue.number} ({issue.title})" if issue else "(check PR body / branch name)"}
+- If the Verifier was skipped for `trivial` but the diff touches behaviour: send it back
+  for tests (`trivial` is a request, not permission).
+
+DECIDING MODE -- finish with EXACTLY ONE of:
+- APPROVE: `gh pr merge {pr.number} --squash --delete-branch` (merges into `{base}` only),
+  then `gh pr comment {pr.number} --body "Reviewed head {short} ..."` (one paragraph review).
+  If merge fails on conflicts, treat as CHANGES and ask for a rebase/merge of `{base}`.
+- CHANGES: `gh pr edit {pr.number} --add-label state:blocked --remove-label state:tested`,
+  then `gh pr comment {pr.number} --body "Reviewed head {short} ..."` (numbered list of
+  required changes).
+
+Your decision exists ONLY once that `gh` command has run and succeeded. Never merge into
+`main`. Never close issues; the dispatcher does that on merge.
+{delta}
+{COMMON_RULES}
+"""
+
+
+def _live_pr_verdict(pr_number: int) -> Optional[tuple[str, set[str]]]:
+    """Re-read a PR's current (state, labels) directly from GitHub to avoid snapshot races."""
+    raw = gh_read(["pr", "view", str(pr_number), "--json", "state,labels"])
+    if raw is None:
+        return None
+    return str(raw.get("state") or "OPEN").upper(), {l["name"] for l in raw.get("labels", [])}
+
+
+def _reap_local_review_run(pr: PR, s: dict[str, Any], issue: Optional[Issue], cfg: dict[str, Any],
+                           state: State, key: str) -> bool:
+    """Monitor or reap an in-flight local `verify` or `review` run. Returns True if this PR
+    should stop processing for the current tick."""
+    rec = s.get(key)
+    if not rec:
+        return False
+    pid = int(rec.get("pid", 0))
+    alive = run_alive(pid)
+    reset = run_hit_limit(rec.get("log"))
+    if alive and reset is not None:
+        act(f"PR #{pr.number}: live {key} run {pid} printed the limit line -> kill",
+            lambda p=pid: kill_tree(p))
+        alive = False
+    if alive:
+        ceiling = float(cfg["dispatcher"].get("max_run_minutes_review") or 60)
+        if minutes_since(int(rec.get("started", 0))) >= ceiling:
+            act(f"PR #{pr.number}: {key} run {pid} exceeded {ceiling:.0f} min -> kill",
+                lambda p=pid: kill_tree(p))
+            cleanup_review_checkout(pr.number)
+            s.pop(key, None)
+            state.save()
+        return True
+
+    # Process has exited -- clean up its ephemeral detached checkout immediately.
+    cleanup_review_checkout(pr.number)
+    advisory = bool(rec.get("advisory"))
+    head_oid = str(rec.get("head_oid") or pr.head_oid)
+    model = str(rec.get("model") or "")
+    s.pop(key, None)
+
+    if reset is not None:
+        state.save()
+        hold = set_limit_hold(state, reset, str(rec.get("log") or ""))
+        act(f"PR #{pr.number}: {key} run died on subscription limit -> held; {hold}",
+            lambda n=pr.number, h=hold, k=key: gh_comment("pr", n,
+                f"The local {k} run hit the subscription limit ({h}). Not counted against the "
+                f"breaker; it resumes automatically when the limit lifts."))
+        return True
+    if run_out_of_credits(rec.get("log")):
+        state.save()
+        capped_run(state, cfg, model, str(rec.get("log") or ""),
+                   f"PR #{pr.number}: {key} run died on `{model}` usage cap", "pr", pr.number)
+        return True
+
+    if advisory:
+        s["advisory_done_oid"] = head_oid
+        state.save()
+        return False  # proceed immediately into the fix-run path
+
+    # Re-read live PR state/labels so a decision posted in the run's last seconds is seen.
+    live = _live_pr_verdict(pr.number)
+    if live is None:
+        state.save()
+        return True
+    live_state, live_labels = live
+    decided = (
+        live_state != "OPEN"
+        or LABEL_BLOCKED in live_labels
+        or LABEL_NEEDS_HUMAN in live_labels
+        or (key == "verify" and LABEL_TESTED in live_labels)
+    )
+    if decided:
+        s.pop("local_review_retries", None)
+        if key == "verify" and LABEL_BLOCKED in live_labels:
+            # Verifier blocked -> allow advisory Reviewer to run before fix run
+            s.pop("advisory_done_oid", None)
+        state.save()
+        return True  # let next tick act on the fresh observed labels/merge
+
+    # Ended silently without deciding -> retry bounded by max_ci_reruns
+    max_reruns = int(cfg["circuit_breaker"].get("max_ci_reruns", 2))
+    retries = s.get("local_review_retries") or {}
+    spent = int(retries.get("count", 0)) if retries.get("oid") == head_oid and retries.get("key") == key else 0
+    attempt = spent + 1
+    if attempt > max_reruns:
+        def _esc(pr=pr, issue=issue, key=key, max_reruns=max_reruns):
+            gh_comment("pr", pr.number,
+                       f"Local `{key}` agent ended without a verdict {max_reruns + 1} times on `{head_oid[:7]}`. "
+                       f"Inspect `.orca/dispatcher/runs/`; remove `escalated` (or `needs-human`) to retry.")
+            if issue:
+                escalate_issue(state, issue.number,
+                               f"Local `{key}` agent left no verdict on PR #{pr.number} after {max_reruns} retries.",
+                               issue)
+            else:
+                gh_label("pr", pr.number, add=[LABEL_NEEDS_HUMAN])
+        act(f"PR #{pr.number}: local {key} silent past {max_reruns} retries -> escalate", _esc)
+        s["escalated"] = True
+        state.save()
+        if issue:
+            notify_human(cfg, state, f"pr:{pr.number}:escalated", f"PR #{pr.number} escalated", pr.url, "pr", pr.number)
+        return True
+    s["local_review_retries"] = {"oid": head_oid, "key": key, "count": attempt}
+    state.save()
+    log.warning("PR #%s: local %s ended without a verdict on %s -> retry %s/%s next tick",
+                pr.number, key, head_oid[:7], attempt, max_reruns)
+    return True
+
+
 def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
-    d = cfg["dispatcher"]
     max_cycles = int(cfg["circuit_breaker"]["max_cycles"])
-    max_minutes = float(d["max_run_minutes"])
+    review_mode = str(cfg["dispatcher"].get("review_mode") or "local").strip().lower()
     wt_by_branch = {wt.branch: wt for wt in obs.worktrees}
+
+    def live_reviews() -> int:
+        n = 0
+        for ps in state.prs.values():
+            for k in ("verify", "review"):
+                r = ps.get(k)
+                if r and run_alive(int(r.get("pid", 0))):
+                    n += 1
+        return n
+
+    review_slots = max(0, int(cfg["dispatcher"].get("max_active_reviews", 2)) - live_reviews())
 
     for pr in obs.prs:
         if pr.is_draft:
+            continue
+        if pr.is_cross_repo:
+            log.warning("PR #%s: cross-repository fork PR (%s) -> skipped for host safety", pr.number, pr.head)
             continue
         s = state.pr(pr.number)
         issue = obs.issues.get(pr.issue_number) if pr.issue_number else None
@@ -2059,15 +3148,19 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 log.debug("PR #%s: answered, waiting for the run that paged to exit", pr.number)
                 continue
             paged_oid = s.pop("paged_oid")
-            for k in ("fix", "fix_done_seen", "blocked_handled", "escalated", "ci_rerun"):
+            # A page for a refused or exhausted CI re-run asked the human to re-run CI, not
+            # to answer a question: there is nothing for a fix run to read, so `state:blocked`
+            # is not re-applied; the re-run count restarts instead (v0.2.8). Read the flag
+            # BEFORE the save that clears it, or a restart between the two leaves it on disk
+            # and skips the re-apply on the next, unrelated answer.
+            refused = bool(s.get("rerun_refused"))
+            for k in ("fix", "fix_done_seen", "blocked_handled", "escalated", "ci_rerun",
+                      "rerun_refused", "ci_wait_since", "verify", "review",
+                      "local_review_retries", "advisory_done_oid"):
                 s.pop(k, None)
             if issue:
                 reset_breaker(state, issue.number, f"PR #{pr.number}: `needs-human` removed")
             state.save()
-            # A page for a refused CI re-run asked the human to re-run CI, not to answer a
-            # question: there is nothing for a fix run to read, so `state:blocked` is not
-            # re-applied; the re-run count restarts instead (v0.2.8).
-            refused = bool(s.pop("rerun_refused", None))
             if LABEL_BLOCKED not in pr.labels and pr.head_oid == paged_oid and not refused:
                 act(f"PR #{pr.number}: answered with nothing pushed and no `state:blocked` -> re-apply it",
                     lambda n=pr.number: (gh_label("pr", n, add=[LABEL_BLOCKED]),
@@ -2083,6 +3176,15 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
             s.pop("blocked_handled", None)
             s.pop("fix", None)
             s.pop("ci_rerun", None)   # a fresh count of re-runs, too (v0.2.8)
+            # ...and the guard that sits ABOVE that count. The exhausted-re-runs page
+            # tells the human to remove `escalated` "for a fresh count"; without this the
+            # count restarts and `ci_without_verdict` still returns False on its first
+            # line, so the rescue is dead for the life of the PR -- silently, since that
+            # path posts no comment and sets no label (v0.2.11).
+            s.pop("rerun_refused", None)
+            s.pop("local_review_retries", None)
+            s.pop("verify", None)
+            s.pop("review", None)
             state.notified.pop(f"pr:{pr.number}:escalated", None)
             reset_breaker(state, issue.number, f"PR #{pr.number}: `escalated` removed from issue #{issue.number}")
             state.save()
@@ -2112,40 +3214,155 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 state.save()
                 continue  # the blocked branch dispatches on the next tick
 
-        # --- CI finished without a verdict (v0.2.7) ---------------------------------------
-        if LABEL_BLOCKED not in pr.labels and not pr.conflicting:
-            if ci_without_verdict(pr, s, issue, cfg, state, max_cycles):
+        # --- Active local Verifier / Reviewer monitoring (v0.4.0) -------------------------
+        if review_mode == "local":
+            if _reap_local_review_run(pr, s, issue, cfg, state, "verify"):
                 continue
+            if _reap_local_review_run(pr, s, issue, cfg, state, "review"):
+                continue
+
+        # --- Unblocked, non-conflicting PR: deterministic CI + local Verifier/Reviewer ----
+        if LABEL_BLOCKED not in pr.labels and not pr.conflicting:
+            if review_mode == "local":
+                if s.get("escalated"):
+                    continue
+                ci = ci_run_for(pr)
+                if ci is None or ci["status"] != "completed":
+                    continue  # deterministic GitHub Actions checks still running
+                if ci["conclusion"] in ("failure", "timed_out", "action_required"):
+                    act(f"PR #{pr.number}: deterministic CI run {ci['id']} failed ({ci['conclusion']}) -> state:blocked",
+                        lambda n=pr.number, rid=ci["id"], conc=ci["conclusion"]: (
+                            gh_label("pr", n, add=[LABEL_BLOCKED], remove=[LABEL_TESTED]),
+                            gh_comment("pr", n,
+                                       f"Deterministic CI run `{rid}` ended with `{conc}` on `{pr.head_oid[:7]}`. "
+                                       f"Run `gh run view {rid} --log-failed` to inspect the failure, fix it, "
+                                       f"and push -- AI Verifier and Reviewer were skipped to save subscription quota.")))
+                    s["advisory_done_oid"] = pr.head_oid
+                    for k in ("fix", "fix_done_seen", "blocked_handled"):
+                        s.pop(k, None)
+                    state.save()
+                    continue
+                if ci["conclusion"] != "success":
+                    continue  # cancelled/superseded by a newer push
+
+                base = cfg["branches"]["base"]
+                if LABEL_TESTED not in pr.labels:
+                    if issue and LABEL_TRIVIAL in issue.labels:
+                        act(f"PR #{pr.number}: issue labelled trivial & deterministic CI passed -> state:tested",
+                            lambda n=pr.number: gh_label("pr", n, add=[LABEL_TESTED]))
+                        continue
+                    v_model = review_model_for("verifier", cfg)
+                    if review_slots <= 0 or run_held(state, v_model, f"PR #{pr.number}: local Verifier"):
+                        continue
+                    mode, prev_sha = pr_delta_mode(pr.number, "Verified head", pr.head_oid)
+                    wt_path = prepare_review_checkout(pr.number, pr.head_oid, base)
+                    if not wt_path:
+                        continue
+                    log_name = stamped(f"pr-{pr.number}-verify-c{int((s.get('local_review_retries') or {}).get('count', 0)) + 1}")
+                    brief = write_brief(log_name, verifier_brief(pr, issue, base, mode, prev_sha))
+                    pid = act(f"PR #{pr.number}: deterministic CI passed -> dispatch local Verifier "
+                              f"({mode}, model {v_model or 'CLI default'})",
+                              lambda p=str(wt_path), b=brief, l=log_name, m=v_model: spawn_headless(p, b, l, cfg, m))
+                    if pid:
+                        s["verify"] = {"pid": pid, "started": now_ms(), "log": log_name,
+                                       "model": v_model, "head_oid": pr.head_oid}
+                        review_slots -= 1
+                        state.save()
+                    else:
+                        cleanup_review_checkout(pr.number)
+                    continue
+                else:
+                    r_model = review_model_for("reviewer", cfg)
+                    if review_slots <= 0 or run_held(state, r_model, f"PR #{pr.number}: local Reviewer"):
+                        continue
+                    mode, prev_sha = pr_delta_mode(pr.number, "Reviewed head", pr.head_oid)
+                    wt_path = prepare_review_checkout(pr.number, pr.head_oid, base)
+                    if not wt_path:
+                        continue
+                    log_name = stamped(f"pr-{pr.number}-review-c{int((s.get('local_review_retries') or {}).get('count', 0)) + 1}")
+                    brief = write_brief(log_name, reviewer_brief(pr, issue, base, mode, prev_sha))
+                    pid = act(f"PR #{pr.number}: verified -> dispatch local Reviewer "
+                              f"({mode}, model {r_model or 'CLI default'})",
+                              lambda p=str(wt_path), b=brief, l=log_name, m=r_model: spawn_headless(p, b, l, cfg, m))
+                    if pid:
+                        s["review"] = {"pid": pid, "started": now_ms(), "log": log_name,
+                                       "model": r_model, "head_oid": pr.head_oid, "advisory": False}
+                        review_slots -= 1
+                        state.save()
+                    else:
+                        cleanup_review_checkout(pr.number)
+                    continue
+            else:
+                # Legacy CI cloud-agent mode (v0.2.7)
+                if ci_without_verdict(pr, s, issue, cfg, state):
+                    continue
 
         if LABEL_BLOCKED in pr.labels:
             fix = s.get("fix")
             if s.get("blocked_handled") and not fix and not s.get("escalated"):
-                # v0.2.13: "handled" with no run record and no page is a dead end (a fix
-                # run killed on the ceiling while the page was answered during a stalled
-                # tick left exactly this). Whatever handled it is gone: handle it again.
-                # NOT when escalated (v0.2.15): an escalation leaves exactly this state on
-                # purpose, and re-handling it re-escalated every tick (PR #127, 2026-09-21).
+                # v0.2.13 / v0.2.15: "handled" with no run record and no page is a dead end
+                # (a fix run killed on the ceiling while the page was answered during a stalled
+                # tick left exactly this). NOT when escalated: an escalation leaves this state
+                # on purpose, and re-handling it re-escalated every tick (PR #127).
                 log.info("PR #%s: blocked, marked handled, but no fix run record -> dispatch again", pr.number)
                 s.pop("blocked_handled", None)
             if not s.get("blocked_handled"):
-                if limit_hold(state):
-                    log.debug("PR #%s: fix run held: %s", pr.number, limit_hold(state))
+                if review_mode == "local":
+                    # v0.4.0: when the local Verifier blocked the PR (not a conflict, not
+                    # deterministic CI failure, not the Reviewer itself), run an advisory
+                    # Reviewer first so ONE fix run answers both Verifier and Reviewer.
+                    if (not pr.conflicting and not s.get("conflict_block")
+                            and s.get("advisory_done_oid") != pr.head_oid):
+                        recent = gh_recent_comments(pr.number, limit=10)
+                        short = (pr.head_oid or "")[:7]
+                        verifier_blocked = bool(short and f"Verified head {short}" in recent
+                                                and f"Reviewed head {short}" not in recent
+                                                and f"Advisory head {short}" not in recent)
+                        if verifier_blocked:
+                            r_model = review_model_for("reviewer", cfg)
+                            if review_slots <= 0 or run_held(state, r_model, f"PR #{pr.number}: advisory Reviewer"):
+                                continue
+                            base = cfg["branches"]["base"]
+                            wt_path = prepare_review_checkout(pr.number, pr.head_oid, base)
+                            if wt_path:
+                                log_name = stamped(f"pr-{pr.number}-advisory-c1")
+                                brief = write_brief(log_name, advisory_reviewer_brief(pr, issue, base))
+                                pid = act(f"PR #{pr.number}: Verifier blocked -> dispatch local advisory Reviewer "
+                                          f"(model {r_model or 'CLI default'})",
+                                          lambda p=str(wt_path), b=brief, l=log_name, m=r_model: spawn_headless(p, b, l, cfg, m))
+                                if pid:
+                                    s["review"] = {"pid": pid, "started": now_ms(), "log": log_name,
+                                                   "model": r_model, "head_oid": pr.head_oid, "advisory": True}
+                                    review_slots -= 1
+                                    state.save()
+                                    continue
+                                cleanup_review_checkout(pr.number)
+                        s["advisory_done_oid"] = pr.head_oid
+                        state.save()
+
+                if run_held(state, model_for(issue.labels if issue else set(), cfg),
+                            f"PR #{pr.number}: fix run"):
                     continue
-                mh = model_hold(state, model_for(issue.labels if issue else set(), cfg))
-                if mh:
-                    log.debug("PR #%s: fix run held: %s", pr.number, mh)
-                    continue
-                # v0.2.11: the Reviewer posts its list even when the Verifier failed, so
-                # one fix run answers both -- wait for the run on this head to finish.
-                ci = ci_run_for(pr) if not pr.conflicting else None
-                if ci and ci["status"] != "completed":
-                    log.debug("PR #%s: blocked; CI run %s still going -> fix run waits for the Reviewer's list",
-                              pr.number, ci["id"])
-                    continue
+                if review_mode != "local":
+                    # Legacy CI mode (v0.2.11): wait for GitHub Actions advisory Reviewer run.
+                    ci = ci_run_for(pr) if not pr.conflicting else None
+                    if ci and ci["status"] != "completed":
+                        waited = minutes_since(int(s.setdefault("ci_wait_since", now_ms())))
+                        state.save()
+                        if waited < CI_WAIT_MINUTES:
+                            log.debug("PR #%s: blocked; CI run %s still going (%.0f/%s min) -> fix run "
+                                      "waits for the Reviewer's list", pr.number, ci["id"], waited,
+                                      CI_WAIT_MINUTES)
+                            continue
+                        act(f"PR #{pr.number}: CI run {ci['id']} still {ci['status']} after "
+                            f"{CI_WAIT_MINUTES} min -> fix run goes out without the Reviewer's list",
+                            lambda n=pr.number, i=ci["id"]: gh_comment("pr", n,
+                                f"CI run {i} has not finished after {CI_WAIT_MINUTES} minutes, so the fix "
+                                f"run starts now on the Verifier's list alone. If the Reviewer posts an "
+                                f"advisory list later, it is answered in the next round."))
+                s.pop("ci_wait_since", None)
                 # v0.2.19: a block the dispatcher applied itself because the PR CONFLICTS with
-                # the base branch is not a failed attempt: the merge run spends no cycle. Three
-                # parallel PRs (#154-#156) each made the others conflict on every merge, and
-                # #155 reached cycle 3/3 with one Reviewer remark to spare.
+                # the base branch is not a failed attempt: the merge run spends no cycle.
                 conflict_merge = bool(s.pop("conflict_block", None)) and pr.conflicting
                 cycle = 1
                 if issue:
@@ -2211,11 +3428,8 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                         act(f"PR #{pr.number}: fix run {pid} exceeded {ceiling:.0f} min -> kill + needs-human",
                             lambda p=pid, n=pr.number: (kill_tree(p),
                                                         gh_label("pr", n, add=[LABEL_NEEDS_HUMAN]),
-                                                        gh_comment("pr", n, "Fix run timed out. See .orca/dispatcher/runs/. "
-                                                                            "Its committed work is in the worktree; the next fix "
-                                                                            "run continues from it. Remove `needs-human` to retry.")))
+                                                        gh_comment("pr", n, "Fix run timed out. See .orca/dispatcher/runs/.")))
                         s.pop("fix", None)
-                        s.pop("blocked_handled", None)   # v0.2.13: nothing handles it now
                         state.save()
                 else:
                     if reset is not None:
@@ -2230,7 +3444,7 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                         hold = set_limit_hold(state, reset, str(fix.get("log") or ""))
                         act(f"PR #{pr.number}: fix run died on the session limit -> cycle refunded; {hold}",
                             lambda n=pr.number, h=hold: gh_comment("pr", n,
-                                f"The fix run died on the Claude session limit, not on this PR: {h}. "
+                                f"The fix run died on the session limit, not on this PR: {h}. "
                                 f"Not counted against the circuit breaker; a fresh fix run starts "
                                 f"by itself when the limit lifts."))
                         continue
@@ -2243,13 +3457,9 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                             si = state.issue(issue.number)
                             si["cycle"] = max(0, int(si.get("cycle", 0)) - 1)
                         state.save()
-                        hold, first = set_model_hold(state, model, cfg, str(fix.get("log") or ""))
-                        if first:
-                            act(f"PR #{pr.number}: fix run died on the `{model}` usage cap -> cycle refunded; {hold}",
-                                lambda n=pr.number, h=hold, m=model: gh_comment("pr", n, capped_comment(m, h, cfg)))
-                        else:
-                            log.info("PR #%s: fix run died on the `%s` usage cap again -> cycle refunded; %s",
-                                     pr.number, model, hold)
+                        capped_run(state, cfg, model, str(fix.get("log") or ""),
+                                   f"PR #{pr.number}: fix run died on the `{model}` usage cap "
+                                   f"-> cycle refunded", "pr", pr.number)
                         continue
                     if pr.head_oid and fix.get("head_oid") and pr.head_oid != fix.get("head_oid"):
                         # v0.2.8: the run DID push. CI clears `state:blocked` on a push and its
@@ -2274,6 +3484,10 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
             continue
 
         # not blocked (any more): tidy the bookkeeping; reap a lingering fix run.
+        # The CI wait belongs to one send-back, so it goes as soon as the block does --
+        # left behind, it would make the NEXT round's wait expire the moment it started.
+        if s.pop("ci_wait_since", None) is not None:
+            state.save()
         if s.get("blocked_handled") or s.get("fix"):
             fix = s.get("fix")
             if fix and run_alive(int(fix.get("pid", 0))):
@@ -2322,6 +3536,13 @@ def reconcile_merged(obs: Observed, cfg: dict[str, Any], state: State) -> None:
             state.issues.pop(str(n), None)
             state.save()
         if str(pr.number) in state.prs:
+            ps = state.prs.get(str(pr.number)) or {}
+            for k in ("verify", "review"):
+                rr = ps.get(k)
+                if rr and run_alive(int(rr.get("pid", 0))):
+                    act(f"PR #{pr.number} merged -> kill lingering {k} run",
+                        lambda p=int(rr.get("pid", 0)): kill_tree(p))
+            cleanup_review_checkout(pr.number)
             state.prs.pop(str(pr.number), None)
             state.save()
 
@@ -2449,9 +3670,9 @@ def reconcile_backlog(obs: Observed, cfg: dict[str, Any], state: State) -> None:
         if run_out_of_credits(audit.get("name")):
             b.pop("audit_epoch", None)
             state.save()
-            hold, _ = set_model_hold(state, str(cfg["models"].get("default") or ""), cfg,
-                                     str(audit.get("name") or ""))
-            log.info("backlog audit died on the model's usage cap; %s", hold)
+            capped_run(state, cfg, str(cfg["models"].get("default") or ""),
+                       str(audit.get("name") or ""),
+                       "backlog audit died on the model's usage cap -> epoch forgotten")
             return
         state.save()
         notify_human(cfg, state, f"backlog:empty-audit:{audit.get('epoch')}",
@@ -2474,12 +3695,7 @@ def reconcile_backlog(obs: Observed, cfg: dict[str, Any], state: State) -> None:
     if obs.pause:
         log.debug("backlog audit held: %s", obs.pause.describe())
         return
-    if limit_hold(state):
-        log.debug("backlog audit held: %s", limit_hold(state))
-        return
-    mh = model_hold(state, str(cfg["models"].get("default") or ""))
-    if mh:
-        log.debug("backlog audit held: %s", mh)
+    if run_held(state, str(cfg["models"].get("default") or ""), "backlog audit"):
         return
     epoch = max((p.number for p in obs.merged), default=0)  # merged-PR high-water mark
     if b.get("audit_epoch") == epoch:
@@ -2517,6 +3733,10 @@ def tick(cfg: dict[str, Any], state: State) -> None:
     global _pause_logged
     reap()
     obs = observe(cfg)
+    if obs is None:
+        log.warning("tick skipped: GitHub's issues or PRs could not be listed; nothing is "
+                    "dispatched, reaped or closed on an incomplete snapshot")
+        return
     log.debug("observed: %s issues, %s open PRs, %s merged PRs, %s worktrees; gate: %s",
               len(obs.issues), len(obs.prs), len(obs.merged), len(obs.worktrees), obs.gate_reason)
     pause_key = str(obs.pause.since) if obs.pause else None
@@ -2575,11 +3795,7 @@ def tick_overrun(started_at: float, deadline_minutes: float, now: Optional[float
 
 
 def tick_watchdog(tick_started: dict[str, float], cfg: dict[str, Any]) -> None:
-    """Exit the process when a tick overruns, so the scheduled task restarts it (v0.2.13).
-    Every subprocess call has a timeout and still a tick once stalled for an hour with
-    nothing logged; a restart a minute later is cheaper than any diagnosis at 2 am. The
-    deadline is re-read each check so `dispatch.yml` edits apply. The lock is by pid,
-    so the restarted dispatcher takes over cleanly."""
+    """Exit the process when a tick overruns, so the scheduled task restarts it (v0.2.13)."""
     while not _stop:
         time.sleep(15)
         try:
@@ -2638,11 +3854,21 @@ def cmd_resume() -> int:
 
 def cmd_status(cfg: dict[str, Any], state: State) -> int:
     obs = observe(cfg)
+    if obs is None:
+        print("GitHub's issues or PRs could not be listed; see the warning above. Try again.")
+        return 1
     mode = autonomy_of(cfg) or "(unset -> propose)"
     print(f"autonomy: {mode}")
     m = cfg["models"]
-    print(f"models: default {m.get('default') or 'CLI default'} | `{complex_label(cfg)}` label -> "
-          f"{m.get('complex') or 'CLI default'} | interview {m.get('interview') or '(unset -> asked at onboard)'}")
+    by_label = m.get("by_label") or {}
+    by_label_str = (" | labels: " + ", ".join(f"`{k}`->{v}" for k, v in by_label.items())
+                    if isinstance(by_label, dict) and by_label else "")
+    print(f"harness: {_default_harness(cfg)} | review_mode: {cfg['dispatcher'].get('review_mode', 'local')} | "
+          f"models: default {m.get('default') or 'CLI default'} | "
+          f"`{complex_label(cfg)}` -> {m.get('complex') or 'CLI default'} | "
+          f"verifier {m.get('verifier') or m.get('default') or 'CLI default'} | "
+          f"reviewer {m.get('reviewer') or m.get('default') or 'CLI default'}{by_label_str} | "
+          f"interview {m.get('interview') or '(unset -> asked at onboard)'}")
     if obs.pause:
         print(obs.pause.describe())
         print("  nothing new starts; fixes and merges still land.  resume with: dispatch.py resume")
@@ -2667,6 +3893,9 @@ def cmd_status(cfg: dict[str, Any], state: State) -> int:
         if LABEL_READY in issue.labels: flags.append("ready")
         if LABEL_NEEDS_HUMAN in issue.labels: flags.append("NEEDS-HUMAN")
         if LABEL_ESCALATED in issue.labels: flags.append("ESCALATED")
+        mlab, _ = label_model_spec(issue.labels, cfg)
+        if mlab:
+            flags.append(mlab)
         deps = issue.depends_on
         unmet = [n for n in deps if n not in obs.issues or obs.issues[n].state != "CLOSED"]
         r = s.get("run")
@@ -2678,11 +3907,23 @@ def cmd_status(cfg: dict[str, Any], state: State) -> int:
             where = "queued"
         print(f"  #{issue.number:<4} {where:<28} cycle={s.get('cycle', 0)} "
               f"{'waits on ' + str(unmet) if unmet else ''} {' '.join(flags)}  {issue.title[:50]}")
-    print("\nPULL REQUESTS (base %s; verified and reviewed by CI)" % cfg["branches"]["base"])
+    rmode = str(cfg["dispatcher"].get("review_mode") or "local").strip().lower()
+    print("\nPULL REQUESTS (base %s; %s)" % (
+        cfg["branches"]["base"],
+        "deterministic CI + local subscription Verifier/Reviewer" if rmode == "local" else "verified and reviewed by CI",
+    ))
     for pr in sorted(obs.prs, key=lambda p: p.number):
         s = state.prs.get(str(pr.number), {})
-        if LABEL_NEEDS_HUMAN in pr.labels:
+        vrun = s.get("verify")
+        rrun = s.get("review")
+        if pr.is_cross_repo:
+            stage = "fork PR (ignored)"
+        elif LABEL_NEEDS_HUMAN in pr.labels:
             stage = "NEEDS-HUMAN"
+        elif vrun and run_alive(int(vrun.get("pid", 0))):
+            stage = f"verifying pid={vrun['pid']}"
+        elif rrun and run_alive(int(rrun.get("pid", 0))):
+            stage = f"{'advisory ' if rrun.get('advisory') else ''}reviewing pid={rrun['pid']}"
         elif LABEL_BLOCKED in pr.labels:
             fix = s.get("fix")
             stage = "blocked (fix run live)" if fix and run_alive(int(fix.get("pid", 0))) else "blocked"
@@ -2690,12 +3931,20 @@ def cmd_status(cfg: dict[str, Any], state: State) -> int:
             stage = "CONFLICTING -> blocked"   # labelled on the next tick; no CI can run
         else:
             ci = ci_run_for(pr)
-            if ci and ci["status"] == "completed":
-                stage = "CI done, NO VERDICT -> re-run"   # v0.2.7: the next tick re-runs the job
-            elif LABEL_TESTED in pr.labels:
-                stage = "tested -> review"
+            if rmode == "local":
+                if ci and ci["status"] == "completed" and ci["conclusion"] == "success":
+                    stage = "tested -> local review" if LABEL_TESTED in pr.labels else "CI green -> local verify"
+                elif ci and ci["status"] == "completed" and ci["conclusion"] in ("failure", "timed_out"):
+                    stage = "CI failed -> blocked"
+                else:
+                    stage = "in CI (checks)"
             else:
-                stage = "in CI"
+                if ci and ci["status"] == "completed":
+                    stage = "CI done, NO VERDICT -> re-run"   # v0.2.7: the next tick re-runs the job
+                elif LABEL_TESTED in pr.labels:
+                    stage = "tested -> review"
+                else:
+                    stage = "in CI"
         print(f"  #{pr.number:<4} {stage:<24} {pr.head:<32} {pr.title[:45]}")
     print("\nWORKTREES")
     for wt in obs.worktrees:
@@ -2718,11 +3967,35 @@ def cmd_doctor(cfg: dict[str, Any], fix: bool) -> int:
         print(f"  FAIL {msg}")
 
     print("python / yaml");  ok(f"python {sys.version.split()[0]}, pyyaml {yaml.__version__}")
-    print("claude CLI")
-    okk, out, err = run([cfg["dispatcher"]["claude_cmd"], "--version"], timeout=60)
-    ok(f"{cfg['dispatcher']['claude_cmd']} -> {out.strip()[:60]}") if okk else \
-        bad(f"cannot run `{cfg['dispatcher']['claude_cmd']} --version`: set dispatcher.claude_cmd "
-            f"to an ABSOLUTE path (scheduled tasks often have a minimal PATH)")
+    print("agent CLIs")
+    m_cfg = cfg["models"]
+    slots_to_check = [
+        resolve_slot(m_cfg.get("default"), cfg),
+        resolve_slot(m_cfg.get("complex"), cfg),
+    ]
+    for rk in ("verifier", "reviewer"):
+        if m_cfg.get(rk):
+            slots_to_check.append(resolve_slot(m_cfg.get(rk), cfg))
+    if m_cfg.get("interview"):
+        slots_to_check.append(resolve_slot(m_cfg.get("interview"), cfg))
+    for _lbl, _spec in ((m_cfg.get("by_label") or {}).items()
+                        if isinstance(m_cfg.get("by_label"), dict) else ()):
+        slots_to_check.append(resolve_slot(_spec, cfg))
+    checked_harnesses: set[tuple[str, str]] = set()
+    used_harnesses: set[str] = {_default_harness(cfg)}
+    for sl in slots_to_check:
+        used_harnesses.add(sl.harness)
+        pair = (sl.harness, sl.cmd)
+        if pair in checked_harnesses:
+            continue
+        checked_harnesses.add(pair)
+        ver_args = list(HARNESS_PRESETS.get(sl.harness, HARNESS_PRESETS["custom"])["version_args"])
+        okk, out, err = run([sl.cmd, *ver_args], timeout=60)
+        if okk:
+            ok(f"[{sl.harness}] {sl.cmd} -> {out.strip().splitlines()[0][:60] if out.strip() else 'ok'}")
+        else:
+            bad(f"[{sl.harness}] cannot run `{sl.cmd} {' '.join(ver_args)}`: set dispatcher.agent_cmd "
+                f"(or dispatcher.harness_cmds.{sl.harness}) to an ABSOLUTE path")
     print("gh")
     okk, out, err = run(["gh", "auth", "status"])
     ok("gh authenticated") if okk else bad("gh not authenticated: " + err.strip()[:200])
@@ -2736,9 +4009,7 @@ def cmd_doctor(cfg: dict[str, Any], fix: bool) -> int:
     ok(f"branch {base} exists on origin") if okk else bad(f"branch {base} missing on origin: git push -u origin {base}")
     print("labels")
     have = {l["name"] for l in gh_json(["label", "list", "--limit", "200", "--json", "name"]) or []}
-    required = dict(REQUIRED_LABELS)
-    if complex_label(cfg) != LABEL_COMPLEX:   # renamed in dispatch.yml: that name is the real one
-        required[complex_label(cfg)] = required.pop(LABEL_COMPLEX)
+    required = required_labels_for(cfg)
     for name, (desc, color) in required.items():
         if name in have:
             continue
@@ -2766,16 +4037,23 @@ def cmd_doctor(cfg: dict[str, Any], fix: bool) -> int:
     for r in ROLE_FILES:
         p = ROLES_DIR / f"{r}.md"
         ok(p.as_posix()) if p.exists() else bad(f"missing {p.as_posix()} -- seed from section 7 of agent-workflow-setup.md")
-    print("skills (in-repo, .claude/skills -- must be COMMITTED for CI)")
-    if SKILLS_DIR.exists() and any(SKILLS_DIR.iterdir()):
-        ok(f"{sum(1 for _ in SKILLS_DIR.iterdir())} entries in {SKILLS_DIR.as_posix()}")
-        okk, out, _ = run(["git", "-C", str(REPO_ROOT), "ls-files", str(SKILLS_DIR)])
-        if okk and out.strip():
-            ok("skills are tracked by git")
+    print("skills (in-repo, .agents/skills & .claude/skills -- must be COMMITTED)")
+    dirs_to_check: list[tuple[str, Path, bool]] = [
+        (".claude/skills", SKILLS_DIR, "claude" in used_harnesses),
+        (".agents/skills", AGENTS_SKILLS_DIR, bool(used_harnesses - {"claude"})),
+    ]
+    for label_dir, sdir, needed in dirs_to_check:
+        if not needed and not sdir.exists():
+            continue
+        if sdir.exists() and any(sdir.iterdir()):
+            ok(f"{sum(1 for _ in sdir.iterdir())} entries in {sdir.as_posix()}")
+            okk, out, _ = run(["git", "-C", str(REPO_ROOT), "ls-files", str(sdir)])
+            if okk and out.strip():
+                ok(f"{label_dir} tracked by git")
+            else:
+                bad(f"{label_dir} exists but is NOT committed: git add {label_dir}")
         else:
-            bad("skills exist but are NOT committed -- CI agents will lack them: git add .claude/skills")
-    else:
-        bad(f"no skills at {SKILLS_DIR.as_posix()} -- run: bash .orca/setup_skills.sh, then commit")
+            bad(f"no skills at {sdir.as_posix()} -- run: bash .orca/setup_skills.sh, then commit")
     print("pipeline")
     ok(PIPELINE_FILE.as_posix()) if PIPELINE_FILE.exists() else \
         bad(f"missing {PIPELINE_FILE.as_posix()} -- seed from section 8 (and do OWNER STEPS 1-2)")
@@ -2792,17 +4070,26 @@ def cmd_doctor(cfg: dict[str, Any], fix: bool) -> int:
     else:
         ok("trusted_promoters EMPTY -- the dial is enforced by prompt only; set the owner's "
            "GitHub login in promotion.trusted_promoters to enforce it mechanically")
-    print("models (the model policy -- v0.2.5)")
+    print("models (the model policy -- v0.2.5 -> v0.4.0)")
     m = cfg["models"]
-    for key, what in (("default", "every headless run"),
-                      ("complex", f"runs of issues labelled `{complex_label(cfg)}`")):
+    ok(f"review_mode: {cfg['dispatcher'].get('review_mode', 'local')} "
+       f"({'deterministic CI + local subscription Verifier/Reviewer' if cfg['dispatcher'].get('review_mode', 'local') == 'local' else 'cloud CI agents'})")
+    for key, what in (("default", "every headless run with no model label"),
+                      ("complex", f"runs of issues labelled `{complex_label(cfg)}`"),
+                      ("verifier", "local subscription Verifier runs"),
+                      ("reviewer", "local subscription Reviewer runs (final merge gate)")):
         val = m.get(key)
         ok(f"{key}: {val} -- {what}") if val else \
-            ok(f"{key}: EMPTY -- {what} use the CLI's default model (whatever /model last set!)")
+            ok(f"{key}: EMPTY -- {what} use the CLI's default model")
     for name, level in sorted((m.get("effort") or {}).items()):
         ok(f"effort: {name} runs at `{level}` (--effort on every launch)")
+    by_label = m.get("by_label") or {}
+    if isinstance(by_label, dict) and by_label:
+        for lbl, spec in by_label.items():
+            sl = resolve_slot(spec, cfg)
+            ok(f"by_label `{lbl}` -> {sl.label}")
     if m.get("interview"):
-        ok(f"interview: {m['interview']} -- the interactive Planner sessions")
+        ok(f"interview: {resolve_slot(m['interview'], cfg).label} -- the interactive Planner sessions")
     else:
         ok("interview unset -- `dispatch.py onboard` will ask the owner (chosen WITH the setup agent)")
     print("gate")
@@ -2900,8 +4187,8 @@ def ensure_interview_model(cfg: dict[str, Any]) -> str:
             if answer.lower() in choices:
                 model = choices[answer.lower()]
                 break
-            if re.fullmatch(r"[A-Za-z0-9._-]+", answer):
-                model = answer   # a full id such as claude-opus-5: taken verbatim
+            if re.fullmatch(r"[A-Za-z0-9._:-]+", answer):
+                model = answer   # a full id or <harness>:<model> spec: taken verbatim
                 break
             print("Please answer 1-4 or a model id.")
         if not DRY_RUN:
@@ -2950,7 +4237,6 @@ def cmd_onboard(cfg: dict[str, Any]) -> int:
     # and start the agent ourselves in a terminal there (`orca terminal create --command`,
     # the route Orca documents for "a fresh agent in an existing worktree"). The command
     # runs in the user's shell, where the bare `claude` shim resolves.
-    interview_effort = f" --effort {effort_for(interview_model, cfg)}" if effort_for(interview_model, cfg) else ""
     res = act(f"create {what} worktree (interactive Planner on model {interview_model})",
               lambda: orca_create_worktree(name, base, None, activate=True))
     if DRY_RUN:
@@ -2958,12 +4244,13 @@ def cmd_onboard(cfg: dict[str, Any]) -> int:
     if not res:
         print("failed: is Orca open and the repo registered? run: dispatch.py doctor")
         return 1
+    interview_slot = resolve_slot(interview_model, cfg)
+    command = build_interactive_cmd(brief, cfg, interview_slot)
     path = worktree_path(name, res)
     if not path:
         print(f"worktree {name} created but its path is unknown; start the Planner by hand there:\n"
-              f"  claude --model {interview_model}{interview_effort} \"{one_liner(brief)}\"")
+              f"  {command}")
         return 1
-    command = f'claude --model {interview_model}{interview_effort} "{one_liner(brief)}"'
     term = orca_json(["terminal", "create", "--worktree", f"path:{path}",
                       "--title", f"Planner ({what})", "--command", command, "--focus"])
     if not term:

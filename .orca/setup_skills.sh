@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
 #
-# Fetch every agent skill this workflow uses, into the PROJECT scope (.claude/skills/),
-# so it can be committed and shared with CI. Run once at setup, re-run to update, then
-# commit the result.
+# Fetch every agent skill this workflow uses into the PROJECT scope so it can be
+# committed and shared across harnesses and CI. Run once at setup, re-run to update,
+# then commit both `.agents/skills` and `.claude/skills`.
 #
-# The CLI verb is `add`, not install. There is no --target. The agent id is `claude-code`.
+# v0.3.0 / v0.4.0: installs external skills into `.claude/skills/` (preserving repo-authored
+# skills such as `no-comments` and `formal-verification`) and mirrors plain copies into
+# `.agents/skills/` (no symlinks, so Windows checkouts and Linux/CI runners read identical files).
+# Antigravity (`agy`), Codex, and Gemini CLI auto-discover `.agents/skills/`; Claude Code
+# auto-discovers `.claude/skills/`.
+#
+# The CLI verb is `add`, not install. There is no --target.
 # Node >= 22.20.0 is required.
-#
-# Every skill name here was read back from the repository with `--list` rather than copied
-# from a plan. A name that is wrong breaks the setup for everyone.
 set -uo pipefail
 
 SKILLS_CLI="${SKILLS_CLI:-npx -y skills@latest}"
 AGENT="${SKILLS_AGENT:-claude-code}"
 
-# PROJECT scope is the default in v0.2: skills are committed with the repo so the host
-# runs and the GitHub Actions runs read the identical set. Override with
-# SKILLS_SCOPE=global only if you know why.
+# PROJECT scope is the default in v0.2+: skills are committed with the repo so host runs
+# and GitHub Actions runs read the identical set. Override with SKILLS_SCOPE=global only
+# if you know why.
 SKILLS_SCOPE="${SKILLS_SCOPE:-project}"
 scope_flag=""
 if [ "$SKILLS_SCOPE" = "global" ]; then
@@ -53,10 +56,17 @@ add mattpocock/skills tdd
 add anthropics/skills webapp-testing
 add mattpocock/skills code-review
 
+if [ "$SKILLS_SCOPE" = "project" ] && [ -d ".claude/skills" ]; then
+  echo "Mirroring .claude/skills -> .agents/skills (plain copies for cross-harness discovery)..."
+  rm -rf .agents/skills
+  mkdir -p .agents/skills
+  cp -R .claude/skills/. .agents/skills/
+fi
+
 echo
 if [ ${#failed[@]} -eq 0 ]; then
   echo "All skills installed. Now COMMIT them:"
-  echo "  git add .claude/skills && git commit -m 'Add agent skills'"
+  echo "  git add .claude/skills .agents/skills && git commit -m 'Add agent skills'"
 else
   echo "Failed (${#failed[@]}):" >&2
   printf '  %s\n' "${failed[@]}" >&2

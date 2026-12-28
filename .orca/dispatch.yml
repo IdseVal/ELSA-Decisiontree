@@ -1,57 +1,44 @@
-version: 3
+version: 4
 
 branches:
   base: dev
   protected: [main]          # no agent may merge into these; the human opens dev -> main
 
-# THE AUTONOMY DIAL (section 14). Uncomment to preset; leave commented and
-# `dispatch.py onboard` will ask the owner in plain language and write it here.
-#   manual  - you write the issues; the Planner only files `proposed` issues when you
-#             explicitly run onboarding/revision; no backlog audits.
-#   propose - when the pipeline drains, the Planner audits and files `proposed` issues;
-#             you promote the ones you want to `ready`.
-#   auto    - the Planner files `ready` issues; the loop closes itself (v0.1.1 behaviour).
+# THE AUTONOMY DIAL (section 14).
+#   manual  - you write the issues; the Planner only files `proposed` issues on onboard/revision.
+#   propose - when the pipeline drains, the Planner audits backlog + recurring mistakes and
+#             files `proposed` issues; you promote the ones you want to `ready`.
+#   auto    - the Planner files `ready` issues directly.
 autonomy: propose
 
 dispatcher:
   poll_interval_seconds: 60
-  max_active_issues: 3               # concurrent headless Implementer runs. These are real
-                                     # local processes doing real work; 3 keeps a laptop
-                                     # usable. Raise it on a workstation if you like --
-                                     # idle hoarding is gone, this only bounds LIVE work.
-  max_run_minutes: 150               # hard wall-clock ceiling per run; then kill + breaker (30 until 2026-09-14, 45 until 09-15:
-                                     # 90 until 2026-10-02: with Opus at effort max (v0.2.20) the first runs of the
-                                     # tree-creation round (#171, #172, #173) were still working at 60 min;
-                                     # 120 for two hours that day: #175 then took 95 min and #174 was at 107 and working;
-                                     # 150 until 2026-10-03: #179 (the ending as free text, a format conversion) was committing
-                                     # its screenshots at 133 min with the final suites still to run;
-                                     # 180 for half an hour: the same run was still on its last unit-test pass at 163 min)
-                                     # 210 while Opus ran at max; back to 150 with effort high on 2026-10-09
-                                    # 60 until 2026-09-26: the editor round's Implementer runs (#134, #135, #136) each
-                                    # hit 60 min mid-work and needed a second cycle just to finish and open the PR)
-                                     # fix runs that merge dev and re-run 130+ browser tests were killed at 30 and 45 with work done)
-  max_run_minutes_complex: 150       # v0.2.10: the ceiling for runs of a `complex` issue (90 until 2026-10-02, 60 until 2026-09-19:
-                                     # #80's Overlay runs on the most capable model were killed at 60 three times)
+  max_active_issues: 3               # concurrent headless Implementer/Planner/Architect runs
+  max_active_reviews: 2              # v0.4.0: concurrent local subscription Verifier/Reviewer runs
+  max_run_minutes: 150               # hard wall-clock ceiling per implement/fix run
+  max_run_minutes_complex: 150       # v0.2.10: ceiling for runs of a `complex` issue
+  max_run_minutes_review: 60         # v0.4.0: wall-clock ceiling per Verifier/Reviewer run
+  # v0.4.0: `local` runs Verifier & Reviewer as ephemeral headless processes on your local/VPS
+  # subscription after GitHub Actions' deterministic checks pass ($0 API keys, public-repo safe).
+  # Set to `ci` only if you intentionally run paid API-key agents inside GitHub Actions.
+  review_mode: local
   retry_empty_run: true              # one fresh retry when a run exits without a PR
-  tick_deadline_minutes: 10          # v0.2.13: a tick longer than this exits the process; the task restarts it
+  tick_deadline_minutes: 10          # v0.2.13: watchdog exits a stalled tick so the service restarts
   cleanup_worktrees_on_merge: true
-  claude_cmd: C:\Users\idse_\.npm-global\claude.cmd   # absolute path: bare `claude` is a
-                                     # .cmd shim Python subprocess cannot resolve, and the
-                                     # scheduled task runs with a minimal PATH anyway
-  permission_args: ["--dangerously-skip-permissions"]   # see "How a headless run works"
-  extra_args: []                     # appended to EVERY headless run, after the policy's
-  bash_timeout_minutes: 40          # v0.2.17: foreground Bash ceiling of a headless run (the no-scroll
-                                    # spec takes ~20); background tasks are refused by the CLI
-                                     # --model flag (v0.2.5: the model comes from `models:`
-                                     # below; a --model here would override it -- don't)
-  interactive_agent: claude          # Orca agent id for interviews launched WITHOUT a
-                                     # chosen model (models.interview empty)
+  # v0.4.0: OS-agnostic harness config. `dispatch.py` resolves `agy` across Windows
+  # (`%LOCALAPPDATA%\agy\bin\agy.exe`), Linux (`~/.local/bin/agy`), PATH, or `ORCA_AGENT_CMD`
+  # so the exact same repo config runs on both your Windows PC and your Linux Hetzner VPS.
+  agent_harness: antigravity         # primary harness: antigravity | claude | gemini | codex | custom
+  agent_cmd: agy
+  harness_cmds:
+    antigravity: agy
+    claude: claude
+  permission_args: ["--dangerously-skip-permissions"]
+  extra_args: []                     # appended to headless runs on the primary harness
+  bash_timeout_minutes: 40           # v0.2.17: foreground shell ceiling of a headless run
+  interactive_agent: antigravity     # Orca agent id for interactive Planner interviews
   notify:
-    # Ships EMPTY on purpose (v0.2.1): no instant pings; everything that needs you
-    # reaches you in the daily digest (section 11). Put "@YourHandle" here only if you
-    # WANT to be @-mentioned (and therefore e-mailed by GitHub) the moment something
-    # needs a human.
-    github_mention: ""
+    github_mention: ""               # digest-only by default (18:05 Amsterdam)
 
 gates:
   core_document:                     # nothing is dispatched until the Planner's core document is on `dev`
@@ -59,9 +46,8 @@ gates:
     empty_marker: "Status: EMPTY"
     achieved_marker: "Status: ACHIEVED"
 
-# A label is a claim about the work. It earns the skills that work needs; the dispatcher
-# writes the matching names into the run's brief. All skills are available to every run
-# (they are committed in .claude/skills/); this map is the explicit pointer.
+# Labels earn skills; the dispatcher names them explicitly in every brief.
+# All skills are committed in `.agents/skills/` and `.claude/skills/`.
 labels:
   ui:
     skills: [frontend-design, web-design-guidelines, high-end-visual-design, webapp-testing]
@@ -70,66 +56,62 @@ labels:
   scraper:
     skills: [just-scrape]
   bug:
-    skills: [diagnosing-bugs]
+    skills: [diagnosing-bugs, no-comments]
   data:
     skills: [codebase-design]
   research:
     skills: [just-scrape]
   architecture:
-    skills: [improve-codebase-architecture, codebase-design]
+    skills: [improve-codebase-architecture, codebase-design, no-comments, formal-verification]
+  hardening:
+    skills: [no-comments, codebase-design]
+  state-machine:
+    skills: [formal-verification, no-comments]
 
 # Baseline skills named in every brief, per role; labels add to these.
 roles:
   planner:
     skills: [handoff, grill-with-docs, domain-modeling]
   architect:
-    skills: [handoff, improve-codebase-architecture, codebase-design]
+    skills: [handoff, improve-codebase-architecture, codebase-design, no-comments, formal-verification]
   implementer:
-    skills: [handoff, tdd]
+    skills: [handoff, tdd, no-comments]
+  verifier:
+    skills: [tdd, webapp-testing, formal-verification]
+  reviewer:
+    skills: [code-review, no-comments]
 
 circuit_breaker:
-  max_cycles: 3                      # runs + send-backs per issue before `escalated`
-  max_ci_reruns: 2                   # CI re-runs per finished run that decided nothing (v0.2.8)
+  max_cycles: 3                      # implement + fix runs per issue before `escalated`
+  max_ci_reruns: 2                   # Verifier/Reviewer silence retries per PR head before `escalated`
 
-# THE DIAL, ENFORCED (v0.2.4). In `manual`/`propose` mode the `ready` label is the
-# human's signature, so before dispatching the dispatcher asks GitHub's timeline WHO
-# last applied it; applied by an account not listed here -> demoted back to `proposed`
-# with a comment. Empty list = enforcement off (prompt-only, the pre-v0.2.4 behaviour).
-# List the HUMANS who may release work. Only meaningful when the agents' gh account
-# (here: DeKnecht) is a DIFFERENT account than the humans'.
 promotion:
-  trusted_promoters: ["IdseVal", "DeKnecht"]   # DeKnecht added 2026-09-15 01:5x on the owner's "finished tomorrow,
-                                                  # no waiting" instruction, to promote the bugs the #46 walk filed; owner may remove
+  trusted_promoters: ["IdseVal", "DeKnecht"]
+  auto_labels: []                    # v0.2.12: proposed labels released automatically (empty = off)
 
-# THE MODEL POLICY (v0.2.5). Before this block every headless run inherited whatever
-# model the Claude app happened to default to -- i.e. whatever the human last picked in
-# their own session -- so a day on the most expensive model silently ran the whole
-# fleet on it. Now every run is started with an explicit `--model`:
-#   default   every headless run (dispatch, retry, fix, backlog audit)
-#   complex   every run of an issue carrying `complex_label` -- the highly complex jobs
-#   interview the interactive Planner sessions (onboarding / revision). CHOSEN BY THE
-#             OWNER together with the setup agent before the first onboarding; if the
-#             line is missing, `dispatch.py onboard` asks in a terminal.
-# Values are Claude CLI model names. The ALIASES `opus` / `fable` / `sonnet` mean "the
-# newest model of that family at launch time" (today: claude-opus-5, claude-fable-5-1),
-# so this block does not go stale when a generation ships; a full id (claude-opus-5)
-# pins one. Empty = no --model flag = the app's floating default (the old behaviour).
+# THE MODEL POLICY (v0.2.5 -> v0.4.0). Every run gets an explicit model and harness:
+#   default   Gemini 4 Neon (High) for Implementer / Planner / Architect runs
+#   complex   Gemini 4 Neon (XHigh) for issues carrying `complex`
+#   verifier  Gemini 4 Neon (Medium) for ephemeral subscription Verifier runs
+#   reviewer  Gemini 4 Neon (High) for ephemeral subscription Reviewer runs (final merge gate)
+#   by_label  explicit GitHub label override (`model:*`) -- wins over `complex` and `default`
+#   interview interactive Planner sessions (onboarding / revision)
 models:
-  default: opus
-  complex: fable
+  default: gemini-4-neon-high
+  complex: gemini-4-neon-xhigh
+  verifier: gemini-4-neon-medium
+  reviewer: gemini-4-neon-high
   complex_label: complex
-  interview: opus
-  effort:                            # v0.2.20: `--effort` per model, named as above. Opus 5.5 runs at
-    opus: high                       # `medium` by default; `max` 2026-10-02 to 10-09 (owner: not necessary --
-                                     # runs of 1-3 h, $5-40 each, the usage window gone in hours). Session-only levels go on every
-                                     # launch. No entry = the model's own default (fable, sonnet).
-                                     # CI (agent-pipeline.yml) carries the same flag on its Opus steps.
-  capped_hold_minutes: 360           # v0.2.9: a model that is out of usage credits is re-tried this often
-  # CI (agent-pipeline.yml, not read from here): the Verifier runs on `sonnet` since v0.2.11 --
-  # its work is mechanical (run, compare, count); the Reviewer, the last gate, stays on `opus`.
+  by_label:
+    "model:neon-4": antigravity:gemini-4-neon-high
+    "model:neon-4-xhigh": antigravity:gemini-4-neon-xhigh
+    "model:helium": antigravity:gemini-helium-high
+    "model:opus-5.5": antigravity:claude-opus-5-5-high
+  interview: gemini-4-neon-high
+  effort: {}
+  capped_hold_minutes: 360
 
-# Enforced by the CI Reviewer (section 8 embeds the same rules in its prompt); kept here
-# as the single written source both the Implementer and the Reviewer are pointed at.
+# Enforced by the Reviewer (`.orca/roles/reviewer.md`); single written source for all roles.
 evidence_gates:
   - id: counts-reconciled
     applies_to: [data, pipeline]
@@ -145,3 +127,9 @@ evidence_gates:
     applies_to: [pipeline]
     requires: >-
       The measured cost of the change against its budget, where one is documented.
+  - id: mistake-caught-proof
+    applies_to: [bug, hardening, state-machine]
+    requires: >-
+      Proof that the new architectural guard, type constraint, custom lint rule (naming the
+      fix), formal model, or real test FAILS on the real past mistake (repro commit, failing
+      check output, or formal-model counterexample trace) and PASSES after the fix.
