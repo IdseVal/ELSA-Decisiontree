@@ -1,10 +1,10 @@
-# The Dispatcher (v4 / v0.4.0)
+# The Dispatcher (v4.1 / v0.4.1)
 
 A deterministic reconciler that runs the agent workflow. Not an agent. The full
 behavioural contract is the docstring at the top of `dispatch.py`; this file is the
 operations crib sheet.
 
-**Three core ideas:**
+**Four core ideas:**
 1. It never trusts an agent to report back -- every tick it observes GitHub, the OS process
    table, and Orca, computes what should be true, and does the difference idempotently.
 2. GitHub is the memory; every worker run (Implementer, Planner, Architect, Verifier,
@@ -15,6 +15,13 @@ operations crib sheet.
    tests, build, Playwright E2E) at $0 API cost. Once green on a same-repo PR (fork PRs
    are ignored for host safety), the dispatcher runs ephemeral Verifier and Reviewer
    processes in detached checkouts under your signed-in subscription (`agy login`).
+4. **Multi-Machine Priority Failover (v0.4.1):** Multiple machines (e.g. `workstation` +
+   always-on Hetzner `drecserver`) can run concurrently without pausing each other. Each
+   host sets `ORCA_MACHINE_ID` and pushes a hidden heartbeat commit to
+   `refs/orca/heartbeats/<id>`. Unassigned work defaults to the highest-priority online,
+   unpaused host (`workstation`) and fails over automatically to `drecserver` when
+   `workstation` is off, asleep, or paused. Explicit `host:<id>` labels always route to
+   that machine; `claimed:<id>` keeps active runs sticky with lease-expiry recovery.
 
 ## Files
 

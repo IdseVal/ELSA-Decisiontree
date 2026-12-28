@@ -4,12 +4,28 @@ branches:
   base: dev
   protected: [main]          # no agent may merge into these; the human opens dev -> main
 
-# THE AUTONOMY DIAL (section 14).
+# THE AUTONOMY DIAL (section 15).
 #   manual  - you write the issues; the Planner only files `proposed` issues on onboard/revision.
 #   propose - when the pipeline drains, the Planner audits backlog + recurring mistakes and
 #             files `proposed` issues; you promote the ones you want to `ready`.
 #   auto    - the Planner files `ready` issues directly.
 autonomy: propose
+
+# MULTI-MACHINE PRIORITY FAILOVER (v0.4.1).
+# Each machine identifies itself via `ORCA_MACHINE_ID` (e.g. `workstation` on your PC,
+# `drecserver` on your always-on Hetzner box). Every tick it pushes a tiny heartbeat commit
+# to hidden ref `refs/orca/heartbeats/<id>` (invisible in GitHub UI, triggers no CI/mail).
+#   - Explicit `host:<id>` label always wins (routes to that machine even when others are up).
+#   - Unassigned `ready` issues, reviews, and backlog audits go to the FIRST online, unpaused
+#     machine in `priority` (`workstation` by default; automatic failover to `drecserver`
+#     when `workstation` is off, asleep, or paused).
+#   - `claimed:<id>` keeps ownership sticky once work starts, with lease expiry recovery.
+machines:
+  priority: [workstation, drecserver]
+  heartbeat_stale_seconds: 180
+  claim_settle_seconds: 8
+  lease_margin_minutes: 15
+  allow_cross_machine_fix: true
 
 dispatcher:
   poll_interval_seconds: 60
@@ -20,14 +36,12 @@ dispatcher:
   max_run_minutes_review: 60         # v0.4.0: wall-clock ceiling per Verifier/Reviewer run
   # v0.4.0: `local` runs Verifier & Reviewer as ephemeral headless processes on your local/VPS
   # subscription after GitHub Actions' deterministic checks pass ($0 API keys, public-repo safe).
-  # Set to `ci` only if you intentionally run paid API-key agents inside GitHub Actions.
   review_mode: local
   retry_empty_run: true              # one fresh retry when a run exits without a PR
   tick_deadline_minutes: 10          # v0.2.13: watchdog exits a stalled tick so the service restarts
   cleanup_worktrees_on_merge: true
   # v0.4.0: OS-agnostic harness config. `dispatch.py` resolves `agy` across Windows
-  # (`%LOCALAPPDATA%\agy\bin\agy.exe`), Linux (`~/.local/bin/agy`), PATH, or `ORCA_AGENT_CMD`
-  # so the exact same repo config runs on both your Windows PC and your Linux Hetzner VPS.
+  # (`%LOCALAPPDATA%\agy\bin\agy.exe`), Linux (`~/.local/bin/agy`), PATH, or `ORCA_AGENT_CMD`.
   agent_harness: antigravity         # primary harness: antigravity | claude | gemini | codex | custom
   agent_cmd: agy
   harness_cmds:
@@ -89,13 +103,7 @@ promotion:
   trusted_promoters: ["IdseVal", "DeKnecht"]
   auto_labels: []                    # v0.2.12: proposed labels released automatically (empty = off)
 
-# THE MODEL POLICY (v0.2.5 -> v0.4.0). Every run gets an explicit model and harness:
-#   default   Gemini 4 Neon (High) for Implementer / Planner / Architect runs
-#   complex   Gemini 4 Neon (XHigh) for issues carrying `complex`
-#   verifier  Gemini 4 Neon (Medium) for ephemeral subscription Verifier runs
-#   reviewer  Gemini 4 Neon (High) for ephemeral subscription Reviewer runs (final merge gate)
-#   by_label  explicit GitHub label override (`model:*`) -- wins over `complex` and `default`
-#   interview interactive Planner sessions (onboarding / revision)
+# THE MODEL POLICY (v0.2.5 -> v0.4.1). Every run gets an explicit model and harness:
 models:
   default: gemini-4-neon-high
   complex: gemini-4-neon-xhigh

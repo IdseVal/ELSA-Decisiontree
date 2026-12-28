@@ -143,6 +143,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -252,6 +253,12 @@ LABEL_TESTED = "state:tested"
 LABEL_BLOCKED = "state:blocked"
 LABEL_TRIVIAL = "trivial"
 LABEL_COMPLEX = "complex"     # default name; `models.complex_label` may rename it
+HOST_LABEL_PREFIX = "host:"       # v0.4.1: explicit machine routing (`host:workstation`, `host:drecserver`)
+CLAIM_LABEL_PREFIX = "claimed:"   # v0.4.1: sticky active lease (`claimed:workstation`, `claimed:drecserver`)
+HEARTBEAT_REF_PREFIX = "refs/orca/heartbeats/"
+REMOTE_HB_PREFIX = "refs/orca/remote-heartbeats/"
+_CLAIM_MARKER_RE = re.compile(r"<!--\s*orca:claim\s+host=([a-z0-9._-]+)\s+expires=(\d+)\s*-->")
+_CYCLE_MARKER_RE = re.compile(r"<!--\s*orca:(cycle=(\d+)|breaker-reset)\s*-->")
 
 # Every label the workflow uses. `doctor --fix` creates the missing ones.
 REQUIRED_LABELS: dict[str, tuple[str, str]] = {
@@ -357,14 +364,15 @@ def minutes_since(ms: Optional[int]) -> float:
     return (now_ms() - ms) / 60_000.0
 
 
-def run(argv: list[str], timeout: int = SUBPROCESS_TIMEOUT) -> tuple[bool, str, str]:
+def run(argv: list[str], timeout: int = SUBPROCESS_TIMEOUT,
+        input_text: Optional[str] = None) -> tuple[bool, str, str]:
     """Run a command to completion; never raise. Returns (ok, stdout, stderr)."""
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     try:
         proc = subprocess.run(
             argv, check=False, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=timeout,
-            creationflags=flags,
+            input=input_text, creationflags=flags,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
         log.warning("%s unavailable: %s", argv[0], exc)
@@ -610,6 +618,13 @@ def load_config() -> dict[str, Any]:
     cfg["circuit_breaker"].setdefault("max_ci_reruns", 2)   # v0.2.8
     cfg.setdefault("promotion", {}).setdefault("trusted_promoters", [])
     cfg["promotion"].setdefault("auto_labels", [])   # v0.2.12
+    mach = cfg.setdefault("machines", {}) or {}
+    cfg["machines"] = mach
+    mach.setdefault("priority", [])                  # v0.4.1: ordered failover list, e.g. [workstation, drecserver]
+    mach.setdefault("heartbeat_stale_seconds", 180)
+    mach.setdefault("claim_settle_seconds", 8)
+    mach.setdefault("lease_margin_minutes", 15)
+    mach.setdefault("allow_cross_machine_fix", True)
     m = cfg.setdefault("models", {}) or {}
     cfg["models"] = m
     m.setdefault("default", "opus")
@@ -857,7 +872,250 @@ def required_labels_for(cfg: dict[str, Any]) -> dict[str, tuple[str, str]]:
             else:
                 slot = resolve_slot(spec, cfg)
                 required[key] = (f"Model override: run this issue on {slot.label}", "5319E7")
+    for mid in fleet_priority(cfg):
+        required.setdefault(f"{HOST_LABEL_PREFIX}{mid}", (f"Route this issue explicitly to machine `{mid}`", "006B75"))
+        required.setdefault(f"{CLAIM_LABEL_PREFIX}{mid}", (f"Currently claimed/leased by machine `{mid}`", "C2E0C6"))
     return required
+
+
+# --------------------------------------------------------------------------- fleet failover (v0.4.1)
+
+_last_heartbeat_publish = 0.0
+_last_heartbeat_paused: Optional[bool] = None
+
+
+def machine_id(cfg: dict[str, Any]) -> str:
+    """Stable lowercase identifier for THIS dispatcher host (v0.4.1)."""
+    raw = (os.environ.get("ORCA_MACHINE_ID")
+           or str((cfg.get("machines") or {}).get("id") or "")
+           or socket.gethostname() or "local")
+    clean = re.sub(r"[^a-z0-9._-]+", "-", raw.strip().lower()).strip("-")
+    return clean or "local"
+
+
+def fleet_priority(cfg: dict[str, Any]) -> list[str]:
+    """Ordered machine priority list (highest priority first); empty = single-machine mode."""
+    raw = (cfg.get("machines") or {}).get("priority") or []
+    return [re.sub(r"[^a-z0-9._-]+", "-", str(x).strip().lower()).strip("-")
+            for x in raw if str(x).strip()]
+
+
+def fleet_enabled(cfg: dict[str, Any]) -> bool:
+    return len(fleet_priority(cfg)) > 0
+
+
+def priority_rank(mid: str, cfg: dict[str, Any]) -> tuple[int, str]:
+    """Deterministic tie-breaker rank: lower tuple wins."""
+    prio = fleet_priority(cfg)
+    try:
+        return (prio.index(mid), mid)
+    except ValueError:
+        return (len(prio) + 1, mid)
+
+
+def host_labels_of(labels: set[str]) -> list[str]:
+    return sorted(l[len(HOST_LABEL_PREFIX):].lower()
+                  for l in labels if l.lower().startswith(HOST_LABEL_PREFIX) and len(l) > len(HOST_LABEL_PREFIX))
+
+
+def claim_labels_of(labels: set[str]) -> list[str]:
+    return sorted(l[len(CLAIM_LABEL_PREFIX):].lower()
+                  for l in labels if l.lower().startswith(CLAIM_LABEL_PREFIX) and len(l) > len(CLAIM_LABEL_PREFIX))
+
+
+def winning_claimant(claims: list[str], cfg: dict[str, Any]) -> Optional[str]:
+    return min(claims, key=lambda m: priority_rank(m, cfg)) if claims else None
+
+
+def publish_heartbeat(cfg: dict[str, Any], paused: bool) -> None:
+    """Publish this host's liveness to hidden Git ref `refs/orca/heartbeats/<machine_id>`.
+
+    Invisible in GitHub's Branches/Tags/Issues UI, triggers zero Actions, zero emails,
+    and zero merge conflicts between machines."""
+    global _last_heartbeat_publish, _last_heartbeat_paused
+    if DRY_RUN or not fleet_enabled(cfg):
+        return
+    now = time.time()
+    if _last_heartbeat_paused == paused and (now - _last_heartbeat_publish) < 45:
+        return
+    mid = machine_id(cfg)
+    payload = json.dumps({"machine": mid, "ts": now_ms(), "paused": bool(paused)}, separators=(",", ":"))
+    ok_t, tree_sha, _ = run(["git", "-C", str(REPO_ROOT), "mktree"], timeout=30, input_text="")
+    if not ok_t or not tree_sha.strip():
+        return
+    ok_c, commit_sha, _ = run(["git", "-C", str(REPO_ROOT), "commit-tree", tree_sha.strip(), "-m", payload], timeout=30)
+    if not ok_c or not commit_sha.strip():
+        return
+    ok_p, _, err = run(["git", "-C", str(REPO_ROOT), "push", "-q", "--force", "origin",
+                        f"{commit_sha.strip()}:{HEARTBEAT_REF_PREFIX}{mid}"], timeout=60)
+    if ok_p:
+        _last_heartbeat_publish = now
+        _last_heartbeat_paused = paused
+    else:
+        log.warning("fleet heartbeat push failed for `%s`: %s", mid, err.strip()[:160])
+
+
+def read_heartbeats(cfg: dict[str, Any], self_paused: bool) -> dict[str, dict[str, Any]]:
+    """Fetch all fleet heartbeats in one git call and compute online/paused status."""
+    if not fleet_enabled(cfg):
+        return {}
+    stale_ms = int(float((cfg.get("machines") or {}).get("heartbeat_stale_seconds", 180)) * 1000)
+    run(["git", "-C", str(REPO_ROOT), "fetch", "-q", "--no-tags", "--prune", "origin",
+         f"+{HEARTBEAT_REF_PREFIX}*:{REMOTE_HB_PREFIX}*"], timeout=60)
+    ok, refs_out, _ = run(["git", "-C", str(REPO_ROOT), "for-each-ref",
+                           "--format=%(refname)", REMOTE_HB_PREFIX], timeout=30)
+    now = now_ms()
+    hbs: dict[str, dict[str, Any]] = {}
+    if ok:
+        for ref in refs_out.splitlines():
+            ref = ref.strip()
+            if not ref.startswith(REMOTE_HB_PREFIX):
+                continue
+            mid = ref[len(REMOTE_HB_PREFIX):].strip().lower()
+            ok_m, msg, _ = run(["git", "-C", str(REPO_ROOT), "log", "-1", "--format=%B", ref], timeout=15)
+            if not ok_m:
+                continue
+            try:
+                data = json.loads(msg.strip())
+            except json.JSONDecodeError:
+                continue
+            ts = int(data.get("ts") or 0)
+            hbs[mid] = {
+                "ts": ts,
+                "paused": bool(data.get("paused")),
+                "online": (now - ts) <= stale_ms if ts else False,
+                "age_s": max(0, int((now - ts) / 1000)) if ts else -1,
+            }
+    self_id = machine_id(cfg)
+    hbs[self_id] = {"ts": now, "paused": bool(self_paused), "online": True, "age_s": 0}
+    return hbs
+
+
+def active_default_owner(cfg: dict[str, Any], heartbeats: dict[str, dict[str, Any]],
+                         self_id: str, self_paused: bool) -> Optional[str]:
+    """Highest-priority machine in `machines.priority` that is currently online & unpaused.
+
+    Default unassigned work goes to the first machine in `priority` (e.g. `workstation`)
+    when available, and fails over automatically to the next online machine (`drecserver`)
+    when every higher-priority machine is offline or paused."""
+    prio = fleet_priority(cfg)
+    if not prio:
+        return self_id
+    for mid in prio:
+        hb = heartbeats.get(mid)
+        if mid == self_id:
+            if not self_paused:
+                return mid
+            continue
+        if hb and hb.get("online") and not hb.get("paused"):
+            return mid
+    return None
+
+
+def lease_expired_on(kind: str, number: int, claimant: str) -> bool:
+    """True if the latest `<!-- orca:claim host=<claimant> expires=<ms> -->` marker has expired."""
+    raw = gh_json([kind, "view", str(number), "--json", "comments"]) or {}
+    latest_exp: Optional[int] = None
+    for c in raw.get("comments", []) or []:
+        for m in _CLAIM_MARKER_RE.finditer(c.get("body") or ""):
+            if m.group(1).lower() == claimant.lower():
+                latest_exp = int(m.group(2))
+    return latest_exp is not None and now_ms() >= latest_exp
+
+
+def should_own_item(labels: set[str], cfg: dict[str, Any], heartbeats: dict[str, dict[str, Any]],
+                    self_id: str, self_paused: bool,
+                    lease_expired_fn: Optional[Callable[[str], bool]] = None) -> tuple[bool, Optional[str]]:
+    """Pure fleet ownership predicate (v0.4.1; formally verified in tests/models/).
+
+    Returns `(should_own, stale_claim_to_steal)`:
+      1. Explicit `host:<X>` label always wins (only `<X>` may run it).
+      2. Active `claimed:<Y>` keeps ownership sticky (even if a higher-priority machine
+         wakes up mid-run). If `<Y>` is offline AND its lease expired, the current
+         `active_default_owner` may cleanly steal the claim.
+      3. Unassigned items go strictly to `active_default_owner`.
+    """
+    if not fleet_enabled(cfg):
+        return True, None
+    hosts = host_labels_of(labels)
+    if hosts:
+        return (self_id in hosts), None
+    claims = claim_labels_of(labels)
+    if claims:
+        winner = winning_claimant(claims, cfg)
+        if winner == self_id:
+            return True, None
+        assert winner is not None
+        hb = heartbeats.get(winner)
+        winner_online = bool(hb and hb.get("online"))
+        if not winner_online and lease_expired_fn is not None and lease_expired_fn(winner):
+            owner = active_default_owner(cfg, heartbeats, self_id, self_paused)
+            if owner == self_id:
+                return True, winner
+        return False, None
+    owner = active_default_owner(cfg, heartbeats, self_id, self_paused)
+    return (owner == self_id), None
+
+
+def try_claim(kind: str, number: int, cfg: dict[str, Any], self_id: str,
+              lease_minutes: float, steal_from: Optional[str] = None) -> bool:
+    """Two-phase sticky claim with deterministic priority tie-break (v0.4.1)."""
+    if not fleet_enabled(cfg):
+        return True
+    my_label = f"{CLAIM_LABEL_PREFIX}{self_id}"
+    remove = [f"{CLAIM_LABEL_PREFIX}{steal_from}"] if steal_from and steal_from != self_id else []
+    expires = now_ms() + int(lease_minutes * 60_000)
+    if DRY_RUN:
+        log.info("[dry-run] %s #%s: would claim `%s`", kind, number, my_label)
+        return True
+    gh_label(kind, number, add=[my_label], remove=remove)
+    gh_comment(kind, number,
+               f"Claimed by `{self_id}`" + (f" (took over expired lease from `{steal_from}`)" if steal_from else "")
+               + f".\n<!-- orca:claim host={self_id} expires={expires} -->")
+    settle = float((cfg.get("machines") or {}).get("claim_settle_seconds", 8))
+    if settle > 0:
+        time.sleep(settle)
+    raw = gh_read([kind, "view", str(number), "--json", "labels"])
+    if raw is None:
+        return False
+    live_labels = {l["name"] for l in raw.get("labels", [])}
+    claims = claim_labels_of(live_labels)
+    winner = winning_claimant(claims, cfg)
+    if winner != self_id:
+        log.info("%s #%s: claim tie-break lost to `%s` -> releasing `%s`", kind, number, winner, my_label)
+        gh_label(kind, number, remove=[my_label])
+        return False
+    return True
+
+
+def github_cycle_count(issue_number: int) -> int:
+    """Read the durable circuit-breaker cycle count from GitHub comments (v0.4.1)."""
+    raw = gh_json(["issue", "view", str(issue_number), "--json", "comments"]) or {}
+    count = 0
+    for c in raw.get("comments", []) or []:
+        for m in _CYCLE_MARKER_RE.finditer(c.get("body") or ""):
+            if m.group(1) == "breaker-reset":
+                count = 0
+            elif m.group(2):
+                count = max(count, int(m.group(2)))
+    return count
+
+
+def ensure_pr_worktree(pr: PR, issue: Optional[Issue], cfg: dict[str, Any]) -> Optional[str]:
+    """Create a local worktree tracking `origin/<pr.head>` for cross-machine fix runs (v0.4.1)."""
+    if not (cfg.get("machines") or {}).get("allow_cross_machine_fix", True):
+        return None
+    run(["git", "-C", str(REPO_ROOT), "fetch", "-q", "origin", pr.head], timeout=90)
+    wt_name = f"issue-{issue.number}" if issue else f"pr-{pr.number}"
+    res = act(f"PR #{pr.number}: cross-machine fix -> create local worktree {wt_name} for {pr.head}",
+              lambda: orca_create_worktree(wt_name, f"origin/{pr.head}", issue.number if issue else None))
+    if DRY_RUN:
+        return None
+    path = worktree_path(wt_name, res)
+    if not path:
+        return None
+    run(["git", "-C", path, "checkout", "-B", pr.head, f"origin/{pr.head}"], timeout=60)
+    return path
 
 
 def run_ceiling_minutes(labels: set[str], cfg: dict[str, Any]) -> float:
@@ -1669,6 +1927,7 @@ class Observed:
     achieved: bool
     repo_id: Optional[str]
     pause: Optional[Pause]
+    heartbeats: dict[str, dict[str, Any]] = field(default_factory=dict)  # v0.4.1 fleet heartbeats
 
 
 def pr_from(raw: dict[str, Any], state: str) -> PR:
@@ -1759,8 +2018,11 @@ def observe(cfg: dict[str, Any]) -> Optional[Observed]:
         ))
 
     gate_open, gate_reason, achieved = core_document_gate(cfg)
+    pause = read_pause()
+    publish_heartbeat(cfg, paused=bool(pause))
+    heartbeats = read_heartbeats(cfg, self_paused=bool(pause))
     return Observed(issues, prs, merged, worktrees, gate_open, gate_reason, achieved, repo_id,
-                    read_pause())
+                    pause, heartbeats)
 
 
 def core_document_gate(cfg: dict[str, Any]) -> tuple[bool, str, bool]:
@@ -1831,8 +2093,36 @@ Rules that apply to every run:
 """
 
 
-def issue_brief(issue: Issue, role: str, cycle: int, max_cycles: int, skills: list[str], base: str) -> str:
-    types = sorted(issue.labels & {"research", "architecture", "bug"})
+def dependency_handoff_context(issue: Issue, obs: Observed) -> str:
+    """Build a compact handoff summary of merged dependency PRs and active siblings (v0.4.1)."""
+    sections: list[str] = []
+    merged_by_issue = {p.issue_number: p for p in obs.merged if p.issue_number}
+    dep_lines: list[str] = []
+    for dep in issue.depends_on:
+        mp = merged_by_issue.get(dep)
+        if mp:
+            snippet = " ".join((mp.body or "").split())[:500]
+            dep_lines.append(f"- Issue #{dep} -> merged PR #{mp.number} ({mp.title}): {snippet or '(no summary)'}")
+    if dep_lines:
+        sections.append("Completed dependencies (what just landed before your task):\n" + "\n".join(dep_lines))
+    sibling_lines: list[str] = []
+    for pr in obs.prs[:6]:
+        if pr.issue_number != issue.number:
+            sibling_lines.append(f"- Open PR #{pr.number} ({pr.head}): {pr.title}")
+    for other in sorted(obs.issues.values(), key=lambda i: i.number):
+        if other.state == "OPEN" and other.number != issue.number and LABEL_READY in other.labels:
+            if len(sibling_lines) >= 8:
+                break
+            sibling_lines.append(f"- Active issue #{other.number}: {other.title}")
+    if sibling_lines:
+        sections.append("Currently in-flight sibling work (avoid conflicting edits; add `Depends on: #<n>` and stop if blocked):\n"
+                        + "\n".join(sibling_lines))
+    return ("\n\n" + "\n\n".join(sections)) if sections else ""
+
+
+def issue_brief(issue: Issue, role: str, cycle: int, max_cycles: int, skills: list[str], base: str,
+                handoff_ctx: str = "") -> str:
+    types = sorted(issue.labels & {"research", "architecture", "bug", "hardening", "state-machine"})
     return f"""# Dispatch brief -- issue #{issue.number} -- {role} -- cycle {cycle}/{max_cycles}
 
 You are the **{role}** for issue #{issue.number}: {issue.title}
@@ -1873,7 +2163,7 @@ Do these in order:
 
 Skills earned by this issue's labels: {', '.join(skills) if skills else '(baseline only)'}
 Labels: {', '.join(sorted(issue.labels)) or '(none)'}
-Issue URL: {issue.url}
+Issue URL: {issue.url}{handoff_ctx}
 {COMMON_RULES}
 """
 
@@ -2199,13 +2489,13 @@ def notify_human(cfg: dict[str, Any], state: State, key: str, subject: str, body
 
 
 def reset_breaker(state: State, issue_number: int, why: str) -> None:
-    """Give an issue a fresh circuit breaker (v0.2.6). Called when the human has acted:
-    answered a `needs-human` page, or removed `escalated`. The attempts made before that
-    were made without the human's information, so they are not held against the item."""
+    """Give an issue a fresh circuit breaker (v0.2.6, v0.4.1 GitHub-synced marker)."""
     s = state.issue(issue_number)
     before = int(s.get("cycle", 0))
     s["cycle"] = 0
     s.pop("retried", None)
+    if not DRY_RUN:
+        gh_comment("issue", issue_number, f"Circuit breaker reset ({why}).\n<!-- orca:breaker-reset -->")
     log.info("%s -> circuit breaker reset (was at cycle %s)", why, before)
 
 
@@ -2693,7 +2983,17 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
         if unmet:
             log.debug("issue #%s waits on %s", issue.number, unmet)
             continue
-        cycle = int(s.get("cycle", 0)) + 1
+        # v0.4.1: multi-machine priority failover + sticky claim ownership.
+        self_id = machine_id(cfg)
+        owns, stale_owner = should_own_item(
+            issue.labels, cfg, obs.heartbeats, self_id, bool(obs.pause),
+            lease_expired_fn=lambda c, n=issue.number: lease_expired_on("issue", n, c),
+        )
+        if not owns:
+            log.debug("issue #%s deferred by fleet priority/claim policy (this host: %s)", issue.number, self_id)
+            continue
+        gh_cycles = github_cycle_count(issue.number) if fleet_enabled(cfg) else 0
+        cycle = max(int(s.get("cycle", 0)), gh_cycles) + 1
         if cycle > max_cycles:
             act(f"issue #{issue.number}: cycle {cycle} > {max_cycles} -> escalate",
                 lambda i=issue: escalate_issue(state, i.number,
@@ -2705,6 +3005,10 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
         if slots <= 0:
             log.debug("issue #%s waits for a slot", issue.number)
             continue
+        lease_mins = run_ceiling_minutes(issue.labels, cfg) + float((cfg.get("machines") or {}).get("lease_margin_minutes", 15))
+        if fleet_enabled(cfg) and (f"{CLAIM_LABEL_PREFIX}{self_id}" not in {l.lower() for l in issue.labels} or stale_owner):
+            if not try_claim("issue", issue.number, cfg, self_id, lease_mins, steal_from=stale_owner):
+                continue
 
         if wt is None:
             res = act(f"issue #{issue.number}: create worktree issue-{issue.number}",
@@ -2723,11 +3027,12 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
         skills = skills_for(role, issue.labels, cfg)
         model = model_for(issue.labels, cfg)
         log_name = stamped(f"issue-{issue.number}-cycle{cycle}")
-        brief = write_brief(log_name, issue_brief(issue, role, cycle, max_cycles, skills, base))
+        brief = write_brief(log_name, issue_brief(issue, role, cycle, max_cycles, skills, base,
+                                                  handoff_ctx=dependency_handoff_context(issue, obs)))
         def _dispatch(path=path, brief=brief, log_name=log_name, model=model):
             return spawn_headless(path, brief, log_name, cfg, model)
         pid = act(f"issue #{issue.number}: dispatch {role} (cycle {cycle}/{max_cycles}, "
-                  f"model {model or 'CLI default'})", _dispatch)
+                  f"model {model or 'CLI default'}, host {self_id})", _dispatch)
         if DRY_RUN or pid:
             s["cycle"] = cycle
             s["role"] = role
@@ -2737,9 +3042,10 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                             "log": log_name, "model": model}
             state.save()
             act(f"issue #{issue.number}: comment dispatched",
-                lambda n=issue.number, c=cycle, r=role, m=model, l=log_name: gh_comment("issue", n,
-                    f"Dispatched a headless {r} run (cycle {c}/{max_cycles}, model "
-                    f"`{m or 'CLI default'}`). Log: .orca/dispatcher/runs/{l}.log"))
+                lambda n=issue.number, c=cycle, r=role, m=model, l=log_name, h=self_id: gh_comment("issue", n,
+                    f"Dispatched a headless {r} run on `{h}` (cycle {c}/{max_cycles}, model "
+                    f"`{m or 'CLI default'}`). Log: .orca/dispatcher/runs/{l}.log\n"
+                    f"<!-- orca:cycle={c} -->"))
             slots -= 1
 
 
@@ -3123,6 +3429,25 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
             continue
         s = state.pr(pr.number)
         issue = obs.issues.get(pr.issue_number) if pr.issue_number else None
+        # v0.4.1: fleet ownership for PRs (inherits explicit `host:*` from linked issue).
+        # If this machine already has a live verify/review/fix PID on this PR, keep monitoring it.
+        self_id = machine_id(cfg)
+        has_local_active = any(
+            (s.get(k) and run_alive(int(s[k].get("pid", 0)))) for k in ("verify", "review", "fix")
+        )
+        if not has_local_active and fleet_enabled(cfg):
+            pr_route_labels = set(pr.labels)
+            if issue:
+                pr_route_labels |= {l for l in issue.labels if l.lower().startswith(HOST_LABEL_PREFIX)}
+            owns_pr, stale_pr_owner = should_own_item(
+                pr_route_labels, cfg, obs.heartbeats, self_id, bool(obs.pause),
+                lease_expired_fn=lambda c, n=pr.number: lease_expired_on("pr", n, c),
+            )
+            if not owns_pr:
+                log.debug("PR #%s deferred by fleet priority/claim policy (this host: %s)", pr.number, self_id)
+                continue
+        else:
+            stale_pr_owner = None
 
         if LABEL_NEEDS_HUMAN in pr.labels:
             notify_human(cfg, state, f"pr:{pr.number}:needs-human", f"PR #{pr.number} needs you",
@@ -3367,8 +3692,9 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 cycle = 1
                 if issue:
                     si = state.issue(issue.number)
-                    cycle = (max(1, int(si.get("cycle", 1))) if conflict_merge
-                             else int(si.get("cycle", 1)) + 1)
+                    gh_c = github_cycle_count(issue.number) if fleet_enabled(cfg) else 0
+                    base_c = max(int(si.get("cycle", 1)), gh_c)
+                    cycle = (max(1, base_c) if conflict_merge else base_c + 1)
                     si["cycle"] = cycle
                 if cycle > max_cycles:
                     def _esc(pr=pr, issue=issue):
@@ -3385,13 +3711,18 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                                  pr.url, "pr", pr.number)
                 else:
                     wt = wt_by_branch.get(pr.head)
-                    if wt is None or not wt.path:
+                    wt_dir = wt.path if (wt and wt.path) else ensure_pr_worktree(pr, issue, cfg)
+                    if not wt_dir:
                         act(f"PR #{pr.number}: blocked but no worktree for {pr.head} -> needs-human",
                             lambda n=pr.number: (gh_label("pr", n, add=[LABEL_NEEDS_HUMAN]),
                                                  gh_comment("pr", n,
                                                             "Blocked, but the local worktree for this branch is gone. "
                                                             "Recreate it in Orca (or fix by hand), then remove `needs-human`.")))
                     else:
+                        if fleet_enabled(cfg) and (f"{CLAIM_LABEL_PREFIX}{self_id}" not in {l.lower() for l in pr.labels} or stale_pr_owner):
+                            lease_m = run_ceiling_minutes(issue.labels if issue else set(), cfg) + float((cfg.get("machines") or {}).get("lease_margin_minutes", 15))
+                            if not try_claim("pr", pr.number, cfg, self_id, lease_m, steal_from=stale_pr_owner):
+                                continue
                         role = role_for(issue) if issue else "implementer"
                         model = model_for(issue.labels if issue else set(), cfg)
                         comments = gh_recent_comments(pr.number)
@@ -3399,17 +3730,19 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                         brief = write_brief(log_name,
                                             fix_brief(pr, issue, role, cycle, max_cycles, comments,
                                                       cfg["branches"]["base"]))
-                        def _fix(wt=wt, brief=brief, log_name=log_name, model=model):
-                            return spawn_headless(wt.path, brief, log_name, cfg, model)
+                        def _fix(wt_dir=wt_dir, brief=brief, log_name=log_name, model=model):
+                            return spawn_headless(wt_dir, brief, log_name, cfg, model)
                         kind = "conflict merge" if conflict_merge else "fix"
-                        pid = act(f"PR #{pr.number}: blocked -> dispatch {kind} run (cycle {cycle}/{max_cycles}"
+                        pid = act(f"PR #{pr.number}: blocked -> dispatch {kind} run on `{self_id}` (cycle {cycle}/{max_cycles}"
                                   f"{', not counted' if conflict_merge else ''}, model {model or 'CLI default'})", _fix)
                         if pid:
                             s["fix"] = {"pid": pid, "started": now_ms(), "log": log_name, "model": model,
                                         "head_oid": pr.head_oid}
                         act(f"PR #{pr.number}: comment fix dispatched",
-                            lambda n=pr.number, c=cycle: gh_comment("pr", n,
-                                f"Sent back; a fresh fix run is on it (cycle {c}/{max_cycles})."))
+                            lambda n=pr.number, c=cycle, h=self_id, inum=(issue.number if issue else None): (
+                                gh_comment("pr", n, f"Sent back; a fresh fix run is on it on `{h}` (cycle {c}/{max_cycles})."),
+                                gh_comment("issue", inum, f"Fix run dispatched for PR #{n} on `{h}` (cycle {c}/{max_cycles}).\n<!-- orca:cycle={c} -->") if inum else None,
+                            ))
                 s["blocked_handled"] = True
                 state.save()
                 continue
@@ -3695,6 +4028,12 @@ def reconcile_backlog(obs: Observed, cfg: dict[str, Any], state: State) -> None:
     if obs.pause:
         log.debug("backlog audit held: %s", obs.pause.describe())
         return
+    if fleet_enabled(cfg):
+        self_id = machine_id(cfg)
+        owner = active_default_owner(cfg, obs.heartbeats, self_id, bool(obs.pause))
+        if owner != self_id:
+            log.debug("backlog audit deferred to active default owner `%s` (this host: `%s`)", owner, self_id)
+            return
     if run_held(state, str(cfg["models"].get("default") or ""), "backlog audit"):
         return
     epoch = max((p.number for p in obs.merged), default=0)  # merged-PR high-water mark
@@ -3858,7 +4197,19 @@ def cmd_status(cfg: dict[str, Any], state: State) -> int:
         print("GitHub's issues or PRs could not be listed; see the warning above. Try again.")
         return 1
     mode = autonomy_of(cfg) or "(unset -> propose)"
-    print(f"autonomy: {mode}")
+    self_id = machine_id(cfg)
+    print(f"autonomy: {mode} | machine_id: {self_id}")
+    if fleet_enabled(cfg):
+        owner = active_default_owner(cfg, obs.heartbeats, self_id, bool(obs.pause))
+        peers = []
+        for mid in fleet_priority(cfg):
+            hb = obs.heartbeats.get(mid)
+            if hb and hb.get("online"):
+                st_str = "PAUSED" if hb.get("paused") else "ONLINE"
+                peers.append(f"{mid}={st_str}({hb.get('age_s', 0)}s)")
+            else:
+                peers.append(f"{mid}=OFFLINE")
+        print(f"fleet: priority={fleet_priority(cfg)} | active_default={owner or '(none)'} | {' '.join(peers)}")
     m = cfg["models"]
     by_label = m.get("by_label") or {}
     by_label_str = (" | labels: " + ", ".join(f"`{k}`->{v}" for k, v in by_label.items())
@@ -4070,7 +4421,12 @@ def cmd_doctor(cfg: dict[str, Any], fix: bool) -> int:
     else:
         ok("trusted_promoters EMPTY -- the dial is enforced by prompt only; set the owner's "
            "GitHub login in promotion.trusted_promoters to enforce it mechanically")
-    print("models (the model policy -- v0.2.5 -> v0.4.0)")
+    print("models (the model policy -- v0.2.5 -> v0.4.1)")
+    if fleet_enabled(cfg):
+        ok(f"fleet: this host `{machine_id(cfg)}` | priority {fleet_priority(cfg)} "
+           f"(default work -> `{fleet_priority(cfg)[0]}`, automatic failover when offline/paused)")
+    else:
+        ok(f"fleet: single-machine mode (this host `{machine_id(cfg)}`; set `machines.priority` for multi-machine failover)")
     m = cfg["models"]
     ok(f"review_mode: {cfg['dispatcher'].get('review_mode', 'local')} "
        f"({'deterministic CI + local subscription Verifier/Reviewer' if cfg['dispatcher'].get('review_mode', 'local') == 'local' else 'cloud CI agents'})")

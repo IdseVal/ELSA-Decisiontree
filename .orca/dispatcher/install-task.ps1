@@ -12,14 +12,15 @@
   terminal but headless runs fail from the task, set `dispatcher.agent_cmd` and
   `dispatcher.harness_cmds.<harness>` in .orca/dispatch.yml to ABSOLUTE paths.
 
-  Run from anywhere:   powershell -ExecutionPolicy Bypass -File .orca\dispatcher\install-task.ps1
+  Run from anywhere:   powershell -ExecutionPolicy Bypass -File .orca\dispatcher\install-task.ps1 -MachineId workstation
   Remove:              ... install-task.ps1 -Uninstall
   Show:                ... install-task.ps1 -Status
 #>
 [CmdletBinding()]
 param(
   [switch]$Uninstall,
-  [switch]$Status
+  [switch]$Status,
+  [string]$MachineId = "workstation"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +58,9 @@ if (-not $pythonw) {
 }
 if (-not $pythonw) { throw "pythonw.exe not found on PATH. Install Python 3.9+ for this user." }
 
+[Environment]::SetEnvironmentVariable("ORCA_MACHINE_ID", $MachineId, "User")
+$env:ORCA_MACHINE_ID = $MachineId
+
 $action    = New-ScheduledTaskAction -Execute $pythonw -Argument "`"$script`" run" -WorkingDirectory $repoRoot
 $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings  = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
@@ -70,6 +74,6 @@ Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Se
 Start-ScheduledTask -TaskName $taskName
 Start-Sleep -Seconds 3
 $info = Get-ScheduledTaskInfo -TaskName $taskName
-Write-Host "installed and started $taskName (python: $pythonw)"
+Write-Host "installed and started $taskName (python: $pythonw, ORCA_MACHINE_ID: $MachineId)"
 Write-Host "state: $((Get-ScheduledTask -TaskName $taskName).State); log: $here\dispatcher.log"
 Write-Host "check:  python .orca\dispatcher\dispatch.py status"

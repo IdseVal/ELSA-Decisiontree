@@ -1,81 +1,62 @@
-# The ORCA ADE Agent Workflow: Complete Setup (v0.4.0)
+# The ORCA ADE Agent Workflow: Complete Setup (v0.4.1)
 
 How to build this environment from an empty repository. **Every file is listed in full**, so
 the whole workflow is constructable from this document alone -- including the multi-harness
-dispatcher runtime, the five role prompts, the make-no-mistakes skills, the zero-AI
+dispatcher runtime with priority-ordered multi-machine failover, the executable formal
+verification model, the five role prompts, the make-no-mistakes skills, the zero-AI
 deterministic GitHub Actions pipeline, Windows + Linux (`systemd`) installers, dedicated
 remote VPS hosting (`orca serve`), and the owner's runbook.
 
 ---
 
-## What Changed in v0.4.0 (Evolution Summary)
+## What Changed in v0.4.1 (Evolution Summary)
 
-*Supersedes v0.3.0 and v0.2.13.*
+*Supersedes v0.4.0.*
 
-1. **100% Subscription-Only AI Pipeline (Deterministic CI + Ephemeral Local/VPS Verifier & Reviewer).**
-   - In v0.2/v0.3, Verifier and Reviewer ran on GitHub's cloud runners, requiring a paid
-     API key (`GEMINI_API_KEY` or `ANTHROPIC_API_KEY`) or an OAuth secret tied to a
-     specific provider.
-   - In v0.4.0, **GitHub Actions runs zero AI and needs zero AI secrets**: it executes all
-     deterministic gates on free GitHub-hosted runners (`typecheck`, custom `lint`,
-     `verify:models`, `validate`, unit/store tests, `build`, Playwright E2E).
-   - Once deterministic checks are green on a **same-repo PR** (cross-repo fork PRs are
-     strictly ignored for host safety), the dispatcher runs **Verifier** and **Reviewer**
-     as short-lived headless subprocesses (`agy -p`, `claude -p`, etc.) inside ephemeral
-     detached git worktrees under your signed-in subscription (`agy login`).
-   - If deterministic CI fails, the dispatcher labels the PR `state:blocked` immediately
-     without spending a single Verifier or Reviewer turn. If Verifier blocks the PR, an
-     **Advisory Reviewer** runs before the fix run so one fix cycle answers both.
-   - *(Optional)* `.github/actions/run-agent/action.yml` is retained for teams that
-     deliberately set `dispatcher.review_mode: ci` and pay for API-key cloud agents.
+1. **Multi-Machine Priority Failover & Concurrent Dispatchers (No Manual Pausing Between PC and VPS).**
+   - Multiple machines (for example your desktop `workstation` and an always-on Hetzner
+     `vps`, plus collaborators' machines) can now run dispatchers **concurrently** against
+     the same repository with zero manual pausing/resuming.
+   - Each machine identifies itself via `ORCA_MACHINE_ID` (set automatically by
+     `install-task.ps1 -MachineId workstation` and `install-systemd.sh --machine-id vps`)
+     and pushes a tiny orphan heartbeat commit to hidden Git ref
+     `refs/orca/heartbeats/<machine_id>` every tick -- invisible in GitHub's Branches/Tags/
+     Issues UI, triggers zero Actions, sends zero emails, and causes zero merge conflicts.
+   - **Priority order (`machines.priority: [workstation, vps]`):**
+     - **Default unassigned work** (ready issues, reviews, backlog audits) goes strictly to
+       the **highest-priority online, unpaused machine** (`workstation` whenever it is on).
+     - When `workstation` goes off, sleeps, or is paused (`heartbeat_stale_seconds: 180`),
+       `vps` automatically takes over unassigned work.
+     - **Explicit routing (`host:<id>`):** attach `host:vps` or `host:workstation` to route
+       an issue directly to that machine regardless of priority.
+     - **Sticky ownership (`claimed:<id>`) + deterministic tie-breaker:** once a machine
+       starts work, its `claimed:<id>` label keeps ownership sticky even if a higher-priority
+       machine wakes up mid-run. A two-phase settle (`claim_settle_seconds: 8`) resolves any
+       simultaneous stale-view race deterministically before spending a single AI token;
+       crashed leases expire cleanly after `max_run_minutes + lease_margin_minutes`.
+   - **Cross-machine PR fix runs & GitHub-synced breaker counts:** any machine can auto-checkout
+     `origin/<pr.head>` to fix a `state:blocked` PR started on another machine, and circuit-breaker
+     counts sync through `<!-- orca:cycle=N -->` / `<!-- orca:breaker-reset -->` markers on GitHub.
 
-2. **Make-No-Mistakes Engineering Methodology (Standard Across Every Project).**
-   - **Mine real mistakes first:** during backlog audits and hardening passes, Planner and
-     Architect read `git log`, past bug fixes, and `state:blocked` review comments to find
-     mistakes humans and agents keep repeating.
-   - **Make each mistake impossible instead of documenting it** via the **Prevention
-     Hierarchy**:
-     1. **Architecture first** (make invalid states and illegal call orders unrepresentable)
-     2. **Types** (strict compiler flags, branded IDs, discriminated unions, exhaustive checks)
-     3. **Custom lint rule whose error message names the fix**
-     4. **Formal verification model** (for concurrency, retries, ordering, or state machines)
-     5. **Real DB/storage & E2E tests**
-   - **`no-comments` skill (`.agents/skills/no-comments/` & `.claude/skills/no-comments/`):**
-     delete comments that restate code; encode the constraint behind every comment that
-     matters into architecture, types, lint, formal models, or assertions.
-   - **`formal-verification` skill (`.agents/skills/formal-verification/` & `.claude/skills/formal-verification/`):**
-     where concurrency, retries, or state machines cause real bugs, write an executable
-     formal model (Quint or TypeScript/Python model checker) that **replays a real past bug
-     and fails on it first**, fix the bug, verify the model passes, and run it in CI
-     (`npm run verify:models`).
-   - **Test Rationalization + Security/Legal Guardrail:** replace mock-heavy unit tests
-     that pin implementation details with formal models + real DB/storage + E2E tests,
-     while **strictly preserving every test that guards security, auth, privacy, or legal
-     behavior**.
-   - **Proof-Before-Trust (`mistake-caught-proof` evidence gate):** ship one verifiable PR
-     per step, and prove each new check catches the real past mistake before trusting it.
+2. **Structured Cross-Issue Context Handoffs (No Brittle Peer-to-Peer Chat).**
+   - `issue_brief()` automatically injects a **Completed Dependencies** summary (merged PR
+     summaries for every `Depends on: #n`) and an **Active Sibling Work** list (currently open
+     PRs and active `ready` issues) so parallel workers stay coordinated without waiting or
+     hiding decisions off GitHub.
 
-3. **Multi-Harness & Cross-Platform (Windows Monster PC + Dedicated Linux/Hetzner VPS).**
-   - Carries forward v0.3.0's multi-harness runtime (`antigravity` / `agy`, `claude`,
-     `gemini`, `codex`, `custom`), `models.by_label` GitHub model overrides, and plain-copy
-     `.agents/skills/` + `.claude/skills/` mirroring.
-   - Adds **OS-agnostic binary resolution** (`resolve_cmd`: `ORCA_AGENT_CMD` env override,
-     PATH, Windows `%LOCALAPPDATA%\agy\bin\agy.exe`, Linux `~/.local/bin/agy`) so the
-     exact same `.orca/dispatch.yml` works on both Windows and Linux with zero machine-
-     specific paths committed to a public repo.
-   - Adds `.orca/dispatcher/install-systemd.sh` and a full **Way 2 Always-On VPS Setup**
-     (standalone `orca serve` + `systemd` over Tailscale, paired from a Chromebook or
-     mobile device independently of a home desktop PC).
+3. **Executable Formal Verification Model in CI (`tests/models/test_dispatcher_failover_model.py`).**
+   - Eats our own v0.4.0 Make-No-Mistakes methodology: replays the naive single-phase split-brain
+     race and proves the model fails on it first, then exhaustively verifies mutual exclusion,
+     priority preference, automatic failover, sticky wake-up safety, crash-recovery liveness,
+     and explicit `host:*` routing across all reachable states. Runs automatically in
+     `.github/workflows/agent-pipeline.yml`.
 
-4. **All Battle-Tested Field Fixes Included (v0.2.12–v0.2.20).**
-   - `promotion.auto_labels`, `#543` snapshot-gap hardening, `tick_watchdog`
-     (`tick_deadline_minutes`), `v0.2.15` escalated-PR guard, `v0.2.16` start-of-line
-     `Depends on:` regex, `v0.2.17` foreground bash timeout & background-task guard,
-     `v0.2.18` unmet-dependency cycle refund, `v0.2.19` free conflict-merge cycles, and
-     `v0.2.20` per-model `--effort`.
+*Carries forward all of v0.4.0: 100% subscription-only AI Verifier/Reviewer (`review_mode: local`),
+zero-AI deterministic GitHub Actions CI, Make-No-Mistakes Prevention Hierarchy (`no-comments`,
+`formal-verification`, `mistake-caught-proof`, security/legal test guardrail), Way 2 `orca serve`
++ `systemd`, and all v0.2.12–v0.2.20 field fixes.*
 
 ---
-
 ### Project-Agnostic Substitutions
 
 | Where | Replace |
@@ -1150,6 +1131,14 @@ jobs:
             npm run build
           fi
 
+      - name: Run Python formal verification models (if present)
+        run: |
+          set -euo pipefail
+          if [ -d tests/models ] && ls tests/models/test_*.py >/dev/null 2>&1; then
+            python3 -m pip install --quiet pyyaml
+            python3 -m unittest discover -s tests/models -p "test_*.py" -v
+          fi
+
       - name: Cache Playwright browsers
         id: pw-cache
         uses: actions/cache@v4
@@ -1350,12 +1339,28 @@ branches:
   base: dev
   protected: [main]          # no agent may merge into these; the human opens dev -> main
 
-# THE AUTONOMY DIAL (section 14).
+# THE AUTONOMY DIAL (section 15).
 #   manual  - you write the issues; the Planner only files `proposed` issues on onboard/revision.
 #   propose - when the pipeline drains, the Planner audits backlog + recurring mistakes and
 #             files `proposed` issues; you promote the ones you want to `ready`.
 #   auto    - the Planner files `ready` issues directly.
 # autonomy: propose
+
+# MULTI-MACHINE PRIORITY FAILOVER (v0.4.1).
+# Each machine identifies itself via `ORCA_MACHINE_ID` (e.g. `workstation` on your PC,
+# `drecserver` on your always-on Hetzner box). Every tick it pushes a tiny heartbeat commit
+# to hidden ref `refs/orca/heartbeats/<id>` (invisible in GitHub UI, triggers no CI/mail).
+#   - Explicit `host:<id>` label always wins (routes to that machine even when others are up).
+#   - Unassigned `ready` issues, reviews, and backlog audits go to the FIRST online, unpaused
+#     machine in `priority` (`workstation` by default; automatic failover to `drecserver`
+#     when `workstation` is off, asleep, or paused).
+#   - `claimed:<id>` keeps ownership sticky once work starts, with lease expiry recovery.
+machines:
+  priority: [workstation, vps]     # ordered preference; empty = single-machine mode
+  heartbeat_stale_seconds: 180
+  claim_settle_seconds: 8
+  lease_margin_minutes: 15
+  allow_cross_machine_fix: true
 
 dispatcher:
   poll_interval_seconds: 60
@@ -1366,14 +1371,12 @@ dispatcher:
   max_run_minutes_review: 60         # v0.4.0: wall-clock ceiling per Verifier/Reviewer run
   # v0.4.0: `local` runs Verifier & Reviewer as ephemeral headless processes on your local/VPS
   # subscription after GitHub Actions' deterministic checks pass ($0 API keys, public-repo safe).
-  # Set to `ci` only if you intentionally run paid API-key agents inside GitHub Actions.
   review_mode: local
   retry_empty_run: true              # one fresh retry when a run exits without a PR
   tick_deadline_minutes: 10          # v0.2.13: watchdog exits a stalled tick so the service restarts
   cleanup_worktrees_on_merge: true
   # v0.4.0: OS-agnostic harness config. `dispatch.py` resolves `agy` across Windows
-  # (`%LOCALAPPDATA%\agy\bin\agy.exe`), Linux (`~/.local/bin/agy`), PATH, or `ORCA_AGENT_CMD`
-  # so the exact same repo config runs on both your Windows PC and your Linux Hetzner VPS.
+  # (`%LOCALAPPDATA%\agy\bin\agy.exe`), Linux (`~/.local/bin/agy`), PATH, or `ORCA_AGENT_CMD`.
   agent_harness: antigravity         # primary harness: antigravity | claude | gemini | codex | custom
   agent_cmd: agy
   harness_cmds:
@@ -1435,13 +1438,7 @@ promotion:
   trusted_promoters: []              # e.g. ["YourGitHubLogin"]
   auto_labels: []                    # v0.2.12: proposed labels released automatically (empty = off)
 
-# THE MODEL POLICY (v0.2.5 -> v0.4.0). Every run gets an explicit model and harness:
-#   default   Gemini 4 Neon (High) for Implementer / Planner / Architect runs
-#   complex   Gemini 4 Neon (XHigh) for issues carrying `complex`
-#   verifier  Gemini 4 Neon (Medium) for ephemeral subscription Verifier runs
-#   reviewer  Gemini 4 Neon (High) for ephemeral subscription Reviewer runs (final merge gate)
-#   by_label  explicit GitHub label override (`model:*`) -- wins over `complex` and `default`
-#   interview interactive Planner sessions (onboarding / revision)
+# THE MODEL POLICY (v0.2.5 -> v0.4.1). Every run gets an explicit model and harness:
 models:
   default: gemini-4-neon-high
   complex: gemini-4-neon-xhigh
@@ -1629,6 +1626,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -1738,6 +1736,12 @@ LABEL_TESTED = "state:tested"
 LABEL_BLOCKED = "state:blocked"
 LABEL_TRIVIAL = "trivial"
 LABEL_COMPLEX = "complex"     # default name; `models.complex_label` may rename it
+HOST_LABEL_PREFIX = "host:"       # v0.4.1: explicit machine routing (`host:workstation`, `host:drecserver`)
+CLAIM_LABEL_PREFIX = "claimed:"   # v0.4.1: sticky active lease (`claimed:workstation`, `claimed:drecserver`)
+HEARTBEAT_REF_PREFIX = "refs/orca/heartbeats/"
+REMOTE_HB_PREFIX = "refs/orca/remote-heartbeats/"
+_CLAIM_MARKER_RE = re.compile(r"<!--\s*orca:claim\s+host=([a-z0-9._-]+)\s+expires=(\d+)\s*-->")
+_CYCLE_MARKER_RE = re.compile(r"<!--\s*orca:(cycle=(\d+)|breaker-reset)\s*-->")
 
 # Every label the workflow uses. `doctor --fix` creates the missing ones.
 REQUIRED_LABELS: dict[str, tuple[str, str]] = {
@@ -1843,14 +1847,15 @@ def minutes_since(ms: Optional[int]) -> float:
     return (now_ms() - ms) / 60_000.0
 
 
-def run(argv: list[str], timeout: int = SUBPROCESS_TIMEOUT) -> tuple[bool, str, str]:
+def run(argv: list[str], timeout: int = SUBPROCESS_TIMEOUT,
+        input_text: Optional[str] = None) -> tuple[bool, str, str]:
     """Run a command to completion; never raise. Returns (ok, stdout, stderr)."""
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     try:
         proc = subprocess.run(
             argv, check=False, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=timeout,
-            creationflags=flags,
+            input=input_text, creationflags=flags,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
         log.warning("%s unavailable: %s", argv[0], exc)
@@ -2096,6 +2101,13 @@ def load_config() -> dict[str, Any]:
     cfg["circuit_breaker"].setdefault("max_ci_reruns", 2)   # v0.2.8
     cfg.setdefault("promotion", {}).setdefault("trusted_promoters", [])
     cfg["promotion"].setdefault("auto_labels", [])   # v0.2.12
+    mach = cfg.setdefault("machines", {}) or {}
+    cfg["machines"] = mach
+    mach.setdefault("priority", [])                  # v0.4.1: ordered failover list, e.g. [workstation, drecserver]
+    mach.setdefault("heartbeat_stale_seconds", 180)
+    mach.setdefault("claim_settle_seconds", 8)
+    mach.setdefault("lease_margin_minutes", 15)
+    mach.setdefault("allow_cross_machine_fix", True)
     m = cfg.setdefault("models", {}) or {}
     cfg["models"] = m
     m.setdefault("default", "opus")
@@ -2343,7 +2355,250 @@ def required_labels_for(cfg: dict[str, Any]) -> dict[str, tuple[str, str]]:
             else:
                 slot = resolve_slot(spec, cfg)
                 required[key] = (f"Model override: run this issue on {slot.label}", "5319E7")
+    for mid in fleet_priority(cfg):
+        required.setdefault(f"{HOST_LABEL_PREFIX}{mid}", (f"Route this issue explicitly to machine `{mid}`", "006B75"))
+        required.setdefault(f"{CLAIM_LABEL_PREFIX}{mid}", (f"Currently claimed/leased by machine `{mid}`", "C2E0C6"))
     return required
+
+
+# --------------------------------------------------------------------------- fleet failover (v0.4.1)
+
+_last_heartbeat_publish = 0.0
+_last_heartbeat_paused: Optional[bool] = None
+
+
+def machine_id(cfg: dict[str, Any]) -> str:
+    """Stable lowercase identifier for THIS dispatcher host (v0.4.1)."""
+    raw = (os.environ.get("ORCA_MACHINE_ID")
+           or str((cfg.get("machines") or {}).get("id") or "")
+           or socket.gethostname() or "local")
+    clean = re.sub(r"[^a-z0-9._-]+", "-", raw.strip().lower()).strip("-")
+    return clean or "local"
+
+
+def fleet_priority(cfg: dict[str, Any]) -> list[str]:
+    """Ordered machine priority list (highest priority first); empty = single-machine mode."""
+    raw = (cfg.get("machines") or {}).get("priority") or []
+    return [re.sub(r"[^a-z0-9._-]+", "-", str(x).strip().lower()).strip("-")
+            for x in raw if str(x).strip()]
+
+
+def fleet_enabled(cfg: dict[str, Any]) -> bool:
+    return len(fleet_priority(cfg)) > 0
+
+
+def priority_rank(mid: str, cfg: dict[str, Any]) -> tuple[int, str]:
+    """Deterministic tie-breaker rank: lower tuple wins."""
+    prio = fleet_priority(cfg)
+    try:
+        return (prio.index(mid), mid)
+    except ValueError:
+        return (len(prio) + 1, mid)
+
+
+def host_labels_of(labels: set[str]) -> list[str]:
+    return sorted(l[len(HOST_LABEL_PREFIX):].lower()
+                  for l in labels if l.lower().startswith(HOST_LABEL_PREFIX) and len(l) > len(HOST_LABEL_PREFIX))
+
+
+def claim_labels_of(labels: set[str]) -> list[str]:
+    return sorted(l[len(CLAIM_LABEL_PREFIX):].lower()
+                  for l in labels if l.lower().startswith(CLAIM_LABEL_PREFIX) and len(l) > len(CLAIM_LABEL_PREFIX))
+
+
+def winning_claimant(claims: list[str], cfg: dict[str, Any]) -> Optional[str]:
+    return min(claims, key=lambda m: priority_rank(m, cfg)) if claims else None
+
+
+def publish_heartbeat(cfg: dict[str, Any], paused: bool) -> None:
+    """Publish this host's liveness to hidden Git ref `refs/orca/heartbeats/<machine_id>`.
+
+    Invisible in GitHub's Branches/Tags/Issues UI, triggers zero Actions, zero emails,
+    and zero merge conflicts between machines."""
+    global _last_heartbeat_publish, _last_heartbeat_paused
+    if DRY_RUN or not fleet_enabled(cfg):
+        return
+    now = time.time()
+    if _last_heartbeat_paused == paused and (now - _last_heartbeat_publish) < 45:
+        return
+    mid = machine_id(cfg)
+    payload = json.dumps({"machine": mid, "ts": now_ms(), "paused": bool(paused)}, separators=(",", ":"))
+    ok_t, tree_sha, _ = run(["git", "-C", str(REPO_ROOT), "mktree"], timeout=30, input_text="")
+    if not ok_t or not tree_sha.strip():
+        return
+    ok_c, commit_sha, _ = run(["git", "-C", str(REPO_ROOT), "commit-tree", tree_sha.strip(), "-m", payload], timeout=30)
+    if not ok_c or not commit_sha.strip():
+        return
+    ok_p, _, err = run(["git", "-C", str(REPO_ROOT), "push", "-q", "--force", "origin",
+                        f"{commit_sha.strip()}:{HEARTBEAT_REF_PREFIX}{mid}"], timeout=60)
+    if ok_p:
+        _last_heartbeat_publish = now
+        _last_heartbeat_paused = paused
+    else:
+        log.warning("fleet heartbeat push failed for `%s`: %s", mid, err.strip()[:160])
+
+
+def read_heartbeats(cfg: dict[str, Any], self_paused: bool) -> dict[str, dict[str, Any]]:
+    """Fetch all fleet heartbeats in one git call and compute online/paused status."""
+    if not fleet_enabled(cfg):
+        return {}
+    stale_ms = int(float((cfg.get("machines") or {}).get("heartbeat_stale_seconds", 180)) * 1000)
+    run(["git", "-C", str(REPO_ROOT), "fetch", "-q", "--no-tags", "--prune", "origin",
+         f"+{HEARTBEAT_REF_PREFIX}*:{REMOTE_HB_PREFIX}*"], timeout=60)
+    ok, refs_out, _ = run(["git", "-C", str(REPO_ROOT), "for-each-ref",
+                           "--format=%(refname)", REMOTE_HB_PREFIX], timeout=30)
+    now = now_ms()
+    hbs: dict[str, dict[str, Any]] = {}
+    if ok:
+        for ref in refs_out.splitlines():
+            ref = ref.strip()
+            if not ref.startswith(REMOTE_HB_PREFIX):
+                continue
+            mid = ref[len(REMOTE_HB_PREFIX):].strip().lower()
+            ok_m, msg, _ = run(["git", "-C", str(REPO_ROOT), "log", "-1", "--format=%B", ref], timeout=15)
+            if not ok_m:
+                continue
+            try:
+                data = json.loads(msg.strip())
+            except json.JSONDecodeError:
+                continue
+            ts = int(data.get("ts") or 0)
+            hbs[mid] = {
+                "ts": ts,
+                "paused": bool(data.get("paused")),
+                "online": (now - ts) <= stale_ms if ts else False,
+                "age_s": max(0, int((now - ts) / 1000)) if ts else -1,
+            }
+    self_id = machine_id(cfg)
+    hbs[self_id] = {"ts": now, "paused": bool(self_paused), "online": True, "age_s": 0}
+    return hbs
+
+
+def active_default_owner(cfg: dict[str, Any], heartbeats: dict[str, dict[str, Any]],
+                         self_id: str, self_paused: bool) -> Optional[str]:
+    """Highest-priority machine in `machines.priority` that is currently online & unpaused.
+
+    Default unassigned work goes to the first machine in `priority` (e.g. `workstation`)
+    when available, and fails over automatically to the next online machine (`drecserver`)
+    when every higher-priority machine is offline or paused."""
+    prio = fleet_priority(cfg)
+    if not prio:
+        return self_id
+    for mid in prio:
+        hb = heartbeats.get(mid)
+        if mid == self_id:
+            if not self_paused:
+                return mid
+            continue
+        if hb and hb.get("online") and not hb.get("paused"):
+            return mid
+    return None
+
+
+def lease_expired_on(kind: str, number: int, claimant: str) -> bool:
+    """True if the latest `<!-- orca:claim host=<claimant> expires=<ms> -->` marker has expired."""
+    raw = gh_json([kind, "view", str(number), "--json", "comments"]) or {}
+    latest_exp: Optional[int] = None
+    for c in raw.get("comments", []) or []:
+        for m in _CLAIM_MARKER_RE.finditer(c.get("body") or ""):
+            if m.group(1).lower() == claimant.lower():
+                latest_exp = int(m.group(2))
+    return latest_exp is not None and now_ms() >= latest_exp
+
+
+def should_own_item(labels: set[str], cfg: dict[str, Any], heartbeats: dict[str, dict[str, Any]],
+                    self_id: str, self_paused: bool,
+                    lease_expired_fn: Optional[Callable[[str], bool]] = None) -> tuple[bool, Optional[str]]:
+    """Pure fleet ownership predicate (v0.4.1; formally verified in tests/models/).
+
+    Returns `(should_own, stale_claim_to_steal)`:
+      1. Explicit `host:<X>` label always wins (only `<X>` may run it).
+      2. Active `claimed:<Y>` keeps ownership sticky (even if a higher-priority machine
+         wakes up mid-run). If `<Y>` is offline AND its lease expired, the current
+         `active_default_owner` may cleanly steal the claim.
+      3. Unassigned items go strictly to `active_default_owner`.
+    """
+    if not fleet_enabled(cfg):
+        return True, None
+    hosts = host_labels_of(labels)
+    if hosts:
+        return (self_id in hosts), None
+    claims = claim_labels_of(labels)
+    if claims:
+        winner = winning_claimant(claims, cfg)
+        if winner == self_id:
+            return True, None
+        assert winner is not None
+        hb = heartbeats.get(winner)
+        winner_online = bool(hb and hb.get("online"))
+        if not winner_online and lease_expired_fn is not None and lease_expired_fn(winner):
+            owner = active_default_owner(cfg, heartbeats, self_id, self_paused)
+            if owner == self_id:
+                return True, winner
+        return False, None
+    owner = active_default_owner(cfg, heartbeats, self_id, self_paused)
+    return (owner == self_id), None
+
+
+def try_claim(kind: str, number: int, cfg: dict[str, Any], self_id: str,
+              lease_minutes: float, steal_from: Optional[str] = None) -> bool:
+    """Two-phase sticky claim with deterministic priority tie-break (v0.4.1)."""
+    if not fleet_enabled(cfg):
+        return True
+    my_label = f"{CLAIM_LABEL_PREFIX}{self_id}"
+    remove = [f"{CLAIM_LABEL_PREFIX}{steal_from}"] if steal_from and steal_from != self_id else []
+    expires = now_ms() + int(lease_minutes * 60_000)
+    if DRY_RUN:
+        log.info("[dry-run] %s #%s: would claim `%s`", kind, number, my_label)
+        return True
+    gh_label(kind, number, add=[my_label], remove=remove)
+    gh_comment(kind, number,
+               f"Claimed by `{self_id}`" + (f" (took over expired lease from `{steal_from}`)" if steal_from else "")
+               + f".\n<!-- orca:claim host={self_id} expires={expires} -->")
+    settle = float((cfg.get("machines") or {}).get("claim_settle_seconds", 8))
+    if settle > 0:
+        time.sleep(settle)
+    raw = gh_read([kind, "view", str(number), "--json", "labels"])
+    if raw is None:
+        return False
+    live_labels = {l["name"] for l in raw.get("labels", [])}
+    claims = claim_labels_of(live_labels)
+    winner = winning_claimant(claims, cfg)
+    if winner != self_id:
+        log.info("%s #%s: claim tie-break lost to `%s` -> releasing `%s`", kind, number, winner, my_label)
+        gh_label(kind, number, remove=[my_label])
+        return False
+    return True
+
+
+def github_cycle_count(issue_number: int) -> int:
+    """Read the durable circuit-breaker cycle count from GitHub comments (v0.4.1)."""
+    raw = gh_json(["issue", "view", str(issue_number), "--json", "comments"]) or {}
+    count = 0
+    for c in raw.get("comments", []) or []:
+        for m in _CYCLE_MARKER_RE.finditer(c.get("body") or ""):
+            if m.group(1) == "breaker-reset":
+                count = 0
+            elif m.group(2):
+                count = max(count, int(m.group(2)))
+    return count
+
+
+def ensure_pr_worktree(pr: PR, issue: Optional[Issue], cfg: dict[str, Any]) -> Optional[str]:
+    """Create a local worktree tracking `origin/<pr.head>` for cross-machine fix runs (v0.4.1)."""
+    if not (cfg.get("machines") or {}).get("allow_cross_machine_fix", True):
+        return None
+    run(["git", "-C", str(REPO_ROOT), "fetch", "-q", "origin", pr.head], timeout=90)
+    wt_name = f"issue-{issue.number}" if issue else f"pr-{pr.number}"
+    res = act(f"PR #{pr.number}: cross-machine fix -> create local worktree {wt_name} for {pr.head}",
+              lambda: orca_create_worktree(wt_name, f"origin/{pr.head}", issue.number if issue else None))
+    if DRY_RUN:
+        return None
+    path = worktree_path(wt_name, res)
+    if not path:
+        return None
+    run(["git", "-C", path, "checkout", "-B", pr.head, f"origin/{pr.head}"], timeout=60)
+    return path
 
 
 def run_ceiling_minutes(labels: set[str], cfg: dict[str, Any]) -> float:
@@ -3155,6 +3410,7 @@ class Observed:
     achieved: bool
     repo_id: Optional[str]
     pause: Optional[Pause]
+    heartbeats: dict[str, dict[str, Any]] = field(default_factory=dict)  # v0.4.1 fleet heartbeats
 
 
 def pr_from(raw: dict[str, Any], state: str) -> PR:
@@ -3245,8 +3501,11 @@ def observe(cfg: dict[str, Any]) -> Optional[Observed]:
         ))
 
     gate_open, gate_reason, achieved = core_document_gate(cfg)
+    pause = read_pause()
+    publish_heartbeat(cfg, paused=bool(pause))
+    heartbeats = read_heartbeats(cfg, self_paused=bool(pause))
     return Observed(issues, prs, merged, worktrees, gate_open, gate_reason, achieved, repo_id,
-                    read_pause())
+                    pause, heartbeats)
 
 
 def core_document_gate(cfg: dict[str, Any]) -> tuple[bool, str, bool]:
@@ -3317,8 +3576,36 @@ Rules that apply to every run:
 """
 
 
-def issue_brief(issue: Issue, role: str, cycle: int, max_cycles: int, skills: list[str], base: str) -> str:
-    types = sorted(issue.labels & {"research", "architecture", "bug"})
+def dependency_handoff_context(issue: Issue, obs: Observed) -> str:
+    """Build a compact handoff summary of merged dependency PRs and active siblings (v0.4.1)."""
+    sections: list[str] = []
+    merged_by_issue = {p.issue_number: p for p in obs.merged if p.issue_number}
+    dep_lines: list[str] = []
+    for dep in issue.depends_on:
+        mp = merged_by_issue.get(dep)
+        if mp:
+            snippet = " ".join((mp.body or "").split())[:500]
+            dep_lines.append(f"- Issue #{dep} -> merged PR #{mp.number} ({mp.title}): {snippet or '(no summary)'}")
+    if dep_lines:
+        sections.append("Completed dependencies (what just landed before your task):\n" + "\n".join(dep_lines))
+    sibling_lines: list[str] = []
+    for pr in obs.prs[:6]:
+        if pr.issue_number != issue.number:
+            sibling_lines.append(f"- Open PR #{pr.number} ({pr.head}): {pr.title}")
+    for other in sorted(obs.issues.values(), key=lambda i: i.number):
+        if other.state == "OPEN" and other.number != issue.number and LABEL_READY in other.labels:
+            if len(sibling_lines) >= 8:
+                break
+            sibling_lines.append(f"- Active issue #{other.number}: {other.title}")
+    if sibling_lines:
+        sections.append("Currently in-flight sibling work (avoid conflicting edits; add `Depends on: #<n>` and stop if blocked):\n"
+                        + "\n".join(sibling_lines))
+    return ("\n\n" + "\n\n".join(sections)) if sections else ""
+
+
+def issue_brief(issue: Issue, role: str, cycle: int, max_cycles: int, skills: list[str], base: str,
+                handoff_ctx: str = "") -> str:
+    types = sorted(issue.labels & {"research", "architecture", "bug", "hardening", "state-machine"})
     return f"""# Dispatch brief -- issue #{issue.number} -- {role} -- cycle {cycle}/{max_cycles}
 
 You are the **{role}** for issue #{issue.number}: {issue.title}
@@ -3359,7 +3646,7 @@ Do these in order:
 
 Skills earned by this issue's labels: {', '.join(skills) if skills else '(baseline only)'}
 Labels: {', '.join(sorted(issue.labels)) or '(none)'}
-Issue URL: {issue.url}
+Issue URL: {issue.url}{handoff_ctx}
 {COMMON_RULES}
 """
 
@@ -3685,13 +3972,13 @@ def notify_human(cfg: dict[str, Any], state: State, key: str, subject: str, body
 
 
 def reset_breaker(state: State, issue_number: int, why: str) -> None:
-    """Give an issue a fresh circuit breaker (v0.2.6). Called when the human has acted:
-    answered a `needs-human` page, or removed `escalated`. The attempts made before that
-    were made without the human's information, so they are not held against the item."""
+    """Give an issue a fresh circuit breaker (v0.2.6, v0.4.1 GitHub-synced marker)."""
     s = state.issue(issue_number)
     before = int(s.get("cycle", 0))
     s["cycle"] = 0
     s.pop("retried", None)
+    if not DRY_RUN:
+        gh_comment("issue", issue_number, f"Circuit breaker reset ({why}).\n<!-- orca:breaker-reset -->")
     log.info("%s -> circuit breaker reset (was at cycle %s)", why, before)
 
 
@@ -4179,7 +4466,17 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
         if unmet:
             log.debug("issue #%s waits on %s", issue.number, unmet)
             continue
-        cycle = int(s.get("cycle", 0)) + 1
+        # v0.4.1: multi-machine priority failover + sticky claim ownership.
+        self_id = machine_id(cfg)
+        owns, stale_owner = should_own_item(
+            issue.labels, cfg, obs.heartbeats, self_id, bool(obs.pause),
+            lease_expired_fn=lambda c, n=issue.number: lease_expired_on("issue", n, c),
+        )
+        if not owns:
+            log.debug("issue #%s deferred by fleet priority/claim policy (this host: %s)", issue.number, self_id)
+            continue
+        gh_cycles = github_cycle_count(issue.number) if fleet_enabled(cfg) else 0
+        cycle = max(int(s.get("cycle", 0)), gh_cycles) + 1
         if cycle > max_cycles:
             act(f"issue #{issue.number}: cycle {cycle} > {max_cycles} -> escalate",
                 lambda i=issue: escalate_issue(state, i.number,
@@ -4191,6 +4488,10 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
         if slots <= 0:
             log.debug("issue #%s waits for a slot", issue.number)
             continue
+        lease_mins = run_ceiling_minutes(issue.labels, cfg) + float((cfg.get("machines") or {}).get("lease_margin_minutes", 15))
+        if fleet_enabled(cfg) and (f"{CLAIM_LABEL_PREFIX}{self_id}" not in {l.lower() for l in issue.labels} or stale_owner):
+            if not try_claim("issue", issue.number, cfg, self_id, lease_mins, steal_from=stale_owner):
+                continue
 
         if wt is None:
             res = act(f"issue #{issue.number}: create worktree issue-{issue.number}",
@@ -4209,11 +4510,12 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
         skills = skills_for(role, issue.labels, cfg)
         model = model_for(issue.labels, cfg)
         log_name = stamped(f"issue-{issue.number}-cycle{cycle}")
-        brief = write_brief(log_name, issue_brief(issue, role, cycle, max_cycles, skills, base))
+        brief = write_brief(log_name, issue_brief(issue, role, cycle, max_cycles, skills, base,
+                                                  handoff_ctx=dependency_handoff_context(issue, obs)))
         def _dispatch(path=path, brief=brief, log_name=log_name, model=model):
             return spawn_headless(path, brief, log_name, cfg, model)
         pid = act(f"issue #{issue.number}: dispatch {role} (cycle {cycle}/{max_cycles}, "
-                  f"model {model or 'CLI default'})", _dispatch)
+                  f"model {model or 'CLI default'}, host {self_id})", _dispatch)
         if DRY_RUN or pid:
             s["cycle"] = cycle
             s["role"] = role
@@ -4223,9 +4525,10 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                             "log": log_name, "model": model}
             state.save()
             act(f"issue #{issue.number}: comment dispatched",
-                lambda n=issue.number, c=cycle, r=role, m=model, l=log_name: gh_comment("issue", n,
-                    f"Dispatched a headless {r} run (cycle {c}/{max_cycles}, model "
-                    f"`{m or 'CLI default'}`). Log: .orca/dispatcher/runs/{l}.log"))
+                lambda n=issue.number, c=cycle, r=role, m=model, l=log_name, h=self_id: gh_comment("issue", n,
+                    f"Dispatched a headless {r} run on `{h}` (cycle {c}/{max_cycles}, model "
+                    f"`{m or 'CLI default'}`). Log: .orca/dispatcher/runs/{l}.log\n"
+                    f"<!-- orca:cycle={c} -->"))
             slots -= 1
 
 
@@ -4609,6 +4912,25 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
             continue
         s = state.pr(pr.number)
         issue = obs.issues.get(pr.issue_number) if pr.issue_number else None
+        # v0.4.1: fleet ownership for PRs (inherits explicit `host:*` from linked issue).
+        # If this machine already has a live verify/review/fix PID on this PR, keep monitoring it.
+        self_id = machine_id(cfg)
+        has_local_active = any(
+            (s.get(k) and run_alive(int(s[k].get("pid", 0)))) for k in ("verify", "review", "fix")
+        )
+        if not has_local_active and fleet_enabled(cfg):
+            pr_route_labels = set(pr.labels)
+            if issue:
+                pr_route_labels |= {l for l in issue.labels if l.lower().startswith(HOST_LABEL_PREFIX)}
+            owns_pr, stale_pr_owner = should_own_item(
+                pr_route_labels, cfg, obs.heartbeats, self_id, bool(obs.pause),
+                lease_expired_fn=lambda c, n=pr.number: lease_expired_on("pr", n, c),
+            )
+            if not owns_pr:
+                log.debug("PR #%s deferred by fleet priority/claim policy (this host: %s)", pr.number, self_id)
+                continue
+        else:
+            stale_pr_owner = None
 
         if LABEL_NEEDS_HUMAN in pr.labels:
             notify_human(cfg, state, f"pr:{pr.number}:needs-human", f"PR #{pr.number} needs you",
@@ -4853,8 +5175,9 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 cycle = 1
                 if issue:
                     si = state.issue(issue.number)
-                    cycle = (max(1, int(si.get("cycle", 1))) if conflict_merge
-                             else int(si.get("cycle", 1)) + 1)
+                    gh_c = github_cycle_count(issue.number) if fleet_enabled(cfg) else 0
+                    base_c = max(int(si.get("cycle", 1)), gh_c)
+                    cycle = (max(1, base_c) if conflict_merge else base_c + 1)
                     si["cycle"] = cycle
                 if cycle > max_cycles:
                     def _esc(pr=pr, issue=issue):
@@ -4871,13 +5194,18 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                                  pr.url, "pr", pr.number)
                 else:
                     wt = wt_by_branch.get(pr.head)
-                    if wt is None or not wt.path:
+                    wt_dir = wt.path if (wt and wt.path) else ensure_pr_worktree(pr, issue, cfg)
+                    if not wt_dir:
                         act(f"PR #{pr.number}: blocked but no worktree for {pr.head} -> needs-human",
                             lambda n=pr.number: (gh_label("pr", n, add=[LABEL_NEEDS_HUMAN]),
                                                  gh_comment("pr", n,
                                                             "Blocked, but the local worktree for this branch is gone. "
                                                             "Recreate it in Orca (or fix by hand), then remove `needs-human`.")))
                     else:
+                        if fleet_enabled(cfg) and (f"{CLAIM_LABEL_PREFIX}{self_id}" not in {l.lower() for l in pr.labels} or stale_pr_owner):
+                            lease_m = run_ceiling_minutes(issue.labels if issue else set(), cfg) + float((cfg.get("machines") or {}).get("lease_margin_minutes", 15))
+                            if not try_claim("pr", pr.number, cfg, self_id, lease_m, steal_from=stale_pr_owner):
+                                continue
                         role = role_for(issue) if issue else "implementer"
                         model = model_for(issue.labels if issue else set(), cfg)
                         comments = gh_recent_comments(pr.number)
@@ -4885,17 +5213,19 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                         brief = write_brief(log_name,
                                             fix_brief(pr, issue, role, cycle, max_cycles, comments,
                                                       cfg["branches"]["base"]))
-                        def _fix(wt=wt, brief=brief, log_name=log_name, model=model):
-                            return spawn_headless(wt.path, brief, log_name, cfg, model)
+                        def _fix(wt_dir=wt_dir, brief=brief, log_name=log_name, model=model):
+                            return spawn_headless(wt_dir, brief, log_name, cfg, model)
                         kind = "conflict merge" if conflict_merge else "fix"
-                        pid = act(f"PR #{pr.number}: blocked -> dispatch {kind} run (cycle {cycle}/{max_cycles}"
+                        pid = act(f"PR #{pr.number}: blocked -> dispatch {kind} run on `{self_id}` (cycle {cycle}/{max_cycles}"
                                   f"{', not counted' if conflict_merge else ''}, model {model or 'CLI default'})", _fix)
                         if pid:
                             s["fix"] = {"pid": pid, "started": now_ms(), "log": log_name, "model": model,
                                         "head_oid": pr.head_oid}
                         act(f"PR #{pr.number}: comment fix dispatched",
-                            lambda n=pr.number, c=cycle: gh_comment("pr", n,
-                                f"Sent back; a fresh fix run is on it (cycle {c}/{max_cycles})."))
+                            lambda n=pr.number, c=cycle, h=self_id, inum=(issue.number if issue else None): (
+                                gh_comment("pr", n, f"Sent back; a fresh fix run is on it on `{h}` (cycle {c}/{max_cycles})."),
+                                gh_comment("issue", inum, f"Fix run dispatched for PR #{n} on `{h}` (cycle {c}/{max_cycles}).\n<!-- orca:cycle={c} -->") if inum else None,
+                            ))
                 s["blocked_handled"] = True
                 state.save()
                 continue
@@ -5181,6 +5511,12 @@ def reconcile_backlog(obs: Observed, cfg: dict[str, Any], state: State) -> None:
     if obs.pause:
         log.debug("backlog audit held: %s", obs.pause.describe())
         return
+    if fleet_enabled(cfg):
+        self_id = machine_id(cfg)
+        owner = active_default_owner(cfg, obs.heartbeats, self_id, bool(obs.pause))
+        if owner != self_id:
+            log.debug("backlog audit deferred to active default owner `%s` (this host: `%s`)", owner, self_id)
+            return
     if run_held(state, str(cfg["models"].get("default") or ""), "backlog audit"):
         return
     epoch = max((p.number for p in obs.merged), default=0)  # merged-PR high-water mark
@@ -5344,7 +5680,19 @@ def cmd_status(cfg: dict[str, Any], state: State) -> int:
         print("GitHub's issues or PRs could not be listed; see the warning above. Try again.")
         return 1
     mode = autonomy_of(cfg) or "(unset -> propose)"
-    print(f"autonomy: {mode}")
+    self_id = machine_id(cfg)
+    print(f"autonomy: {mode} | machine_id: {self_id}")
+    if fleet_enabled(cfg):
+        owner = active_default_owner(cfg, obs.heartbeats, self_id, bool(obs.pause))
+        peers = []
+        for mid in fleet_priority(cfg):
+            hb = obs.heartbeats.get(mid)
+            if hb and hb.get("online"):
+                st_str = "PAUSED" if hb.get("paused") else "ONLINE"
+                peers.append(f"{mid}={st_str}({hb.get('age_s', 0)}s)")
+            else:
+                peers.append(f"{mid}=OFFLINE")
+        print(f"fleet: priority={fleet_priority(cfg)} | active_default={owner or '(none)'} | {' '.join(peers)}")
     m = cfg["models"]
     by_label = m.get("by_label") or {}
     by_label_str = (" | labels: " + ", ".join(f"`{k}`->{v}" for k, v in by_label.items())
@@ -5556,7 +5904,12 @@ def cmd_doctor(cfg: dict[str, Any], fix: bool) -> int:
     else:
         ok("trusted_promoters EMPTY -- the dial is enforced by prompt only; set the owner's "
            "GitHub login in promotion.trusted_promoters to enforce it mechanically")
-    print("models (the model policy -- v0.2.5 -> v0.4.0)")
+    print("models (the model policy -- v0.2.5 -> v0.4.1)")
+    if fleet_enabled(cfg):
+        ok(f"fleet: this host `{machine_id(cfg)}` | priority {fleet_priority(cfg)} "
+           f"(default work -> `{fleet_priority(cfg)[0]}`, automatic failover when offline/paused)")
+    else:
+        ok(f"fleet: single-machine mode (this host `{machine_id(cfg)}`; set `machines.priority` for multi-machine failover)")
     m = cfg["models"]
     ok(f"review_mode: {cfg['dispatcher'].get('review_mode', 'local')} "
        f"({'deterministic CI + local subscription Verifier/Reviewer' if cfg['dispatcher'].get('review_mode', 'local') == 'local' else 'cloud CI agents'})")
@@ -5838,14 +6191,15 @@ if __name__ == "__main__":
   terminal but headless runs fail from the task, set `dispatcher.agent_cmd` and
   `dispatcher.harness_cmds.<harness>` in .orca/dispatch.yml to ABSOLUTE paths.
 
-  Run from anywhere:   powershell -ExecutionPolicy Bypass -File .orca\dispatcher\install-task.ps1
+  Run from anywhere:   powershell -ExecutionPolicy Bypass -File .orca\dispatcher\install-task.ps1 -MachineId workstation
   Remove:              ... install-task.ps1 -Uninstall
   Show:                ... install-task.ps1 -Status
 #>
 [CmdletBinding()]
 param(
   [switch]$Uninstall,
-  [switch]$Status
+  [switch]$Status,
+  [string]$MachineId = "workstation"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -5883,6 +6237,9 @@ if (-not $pythonw) {
 }
 if (-not $pythonw) { throw "pythonw.exe not found on PATH. Install Python 3.9+ for this user." }
 
+[Environment]::SetEnvironmentVariable("ORCA_MACHINE_ID", $MachineId, "User")
+$env:ORCA_MACHINE_ID = $MachineId
+
 $action    = New-ScheduledTaskAction -Execute $pythonw -Argument "`"$script`" run" -WorkingDirectory $repoRoot
 $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings  = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
@@ -5896,7 +6253,7 @@ Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Se
 Start-ScheduledTask -TaskName $taskName
 Start-Sleep -Seconds 3
 $info = Get-ScheduledTaskInfo -TaskName $taskName
-Write-Host "installed and started $taskName (python: $pythonw)"
+Write-Host "installed and started $taskName (python: $pythonw, ORCA_MACHINE_ID: $MachineId)"
 Write-Host "state: $((Get-ScheduledTask -TaskName $taskName).State); log: $here\dispatcher.log"
 Write-Host "check:  python .orca\dispatcher\dispatch.py status"
 ```
@@ -5906,42 +6263,48 @@ Write-Host "check:  python .orca\dispatcher\dispatch.py status"
 ```bash
 #!/usr/bin/env bash
 #
-# Install the ORCA ADE dispatcher as a persistent Linux user systemd service (v0.4.0).
+# Install the ORCA ADE dispatcher as a persistent Linux user systemd service (v0.4.1).
 # Ideal for a dedicated always-on dev box (e.g. Hetzner Ubuntu VPS running `orca serve`).
 #
 # Usage:
-#   bash .orca/dispatcher/install-systemd.sh             # install and start
-#   bash .orca/dispatcher/install-systemd.sh --status    # show unit status & recent logs
-#   bash .orca/dispatcher/install-systemd.sh --uninstall # stop, disable, and remove unit
+#   bash .orca/dispatcher/install-systemd.sh [--machine-id drecserver]
+#   bash .orca/dispatcher/install-systemd.sh --status
+#   bash .orca/dispatcher/install-systemd.sh --uninstall
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-PROJECT_NAME="$(basename "$REPO_ROOT" | tr -cs 'A-Za-z0-9._-' '-')"
+PROJECT_NAME="$(basename "$REPO_ROOT" | tr -cs 'A-Za-z0-9._-' '-' | sed 's/-$//')"
 UNIT_NAME="orca-dispatcher-${PROJECT_NAME}.service"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT_PATH="$UNIT_DIR/$UNIT_NAME"
 PYTHON_BIN="${PYTHON_BIN:-$(command -v python3)}"
+MACHINE_ID="${ORCA_MACHINE_ID:-$(hostname | tr '[:upper:]' '[:lower:]')}"
+ACTION="install"
 
-case "${1:-install}" in
-  --status)
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --status) ACTION="status"; shift ;;
+    --uninstall) ACTION="uninstall"; shift ;;
+    --machine-id) MACHINE_ID="$2"; shift 2 ;;
+    install) ACTION="install"; shift ;;
+    *) echo "Usage: $0 [install [--machine-id <id>] | --status | --uninstall]" >&2; exit 2 ;;
+  esac
+done
+
+case "$ACTION" in
+  status)
     systemctl --user status "$UNIT_NAME" --no-pager || true
     echo "--- recent log ---"
     tail -n 25 "$SCRIPT_DIR/dispatcher.log" 2>/dev/null || true
     exit 0
     ;;
-  --uninstall)
+  uninstall)
     systemctl --user disable --now "$UNIT_NAME" 2>/dev/null || true
     rm -f "$UNIT_PATH"
     systemctl --user daemon-reload
     echo "Removed $UNIT_NAME"
     exit 0
-    ;;
-  install)
-    ;;
-  *)
-    echo "Usage: $0 [install | --status | --uninstall]" >&2
-    exit 2
     ;;
 esac
 
@@ -5953,12 +6316,13 @@ fi
 mkdir -p "$UNIT_DIR"
 cat > "$UNIT_PATH" <<EOF
 [Unit]
-Description=ORCA ADE Dispatcher (${PROJECT_NAME})
+Description=ORCA ADE Dispatcher (${PROJECT_NAME}, machine=${MACHINE_ID})
 After=network-online.target
 
 [Service]
 Type=simple
 WorkingDirectory=${REPO_ROOT}
+Environment=ORCA_MACHINE_ID=${MACHINE_ID}
 Environment=PATH=${HOME}/.local/bin:${HOME}/.antigravity/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=${PYTHON_BIN} ${SCRIPT_DIR}/dispatch.py run
 Restart=always
@@ -5970,7 +6334,7 @@ EOF
 
 systemctl --user daemon-reload
 systemctl --user enable --now "$UNIT_NAME"
-echo "Installed and started $UNIT_NAME"
+echo "Installed and started $UNIT_NAME (ORCA_MACHINE_ID=${MACHINE_ID})"
 echo "To keep running after SSH logout/reboot, ensure lingering is enabled once:"
 echo "  sudo loginctl enable-linger $USER"
 echo "Check status with: bash .orca/dispatcher/install-systemd.sh --status"
@@ -6000,13 +6364,13 @@ pause
 ### `.orca/dispatcher/README.md`
 
 ```markdown
-# The Dispatcher (v4 / v0.4.0)
+# The Dispatcher (v4.1 / v0.4.1)
 
 A deterministic reconciler that runs the agent workflow. Not an agent. The full
 behavioural contract is the docstring at the top of `dispatch.py`; this file is the
 operations crib sheet.
 
-**Three core ideas:**
+**Four core ideas:**
 1. It never trusts an agent to report back -- every tick it observes GitHub, the OS process
    table, and Orca, computes what should be true, and does the difference idempotently.
 2. GitHub is the memory; every worker run (Implementer, Planner, Architect, Verifier,
@@ -6017,6 +6381,13 @@ operations crib sheet.
    tests, build, Playwright E2E) at $0 API cost. Once green on a same-repo PR (fork PRs
    are ignored for host safety), the dispatcher runs ephemeral Verifier and Reviewer
    processes in detached checkouts under your signed-in subscription (`agy login`).
+4. **Multi-Machine Priority Failover (v0.4.1):** Multiple machines (e.g. `workstation` +
+   always-on Hetzner `drecserver`) can run concurrently without pausing each other. Each
+   host sets `ORCA_MACHINE_ID` and pushes a hidden heartbeat commit to
+   `refs/orca/heartbeats/<id>`. Unassigned work defaults to the highest-priority online,
+   unpaused host (`workstation`) and fails over automatically to `drecserver` when
+   `workstation` is off, asleep, or paused. Explicit `host:<id>` labels always route to
+   that machine; `claimed:<id>` keeps active runs sticky with lease-expiry recovery.
 
 ## Files
 
@@ -6081,6 +6452,342 @@ both Windows and Linux without machine-specific paths in `.orca/dispatch.yml`):
 - **Subscription 5h/weekly limit or model cap:** automatically refunded, logged, held until reset, and resumed automatically.
 - **Stalled tick:** watchdog (`tick_deadline_minutes: 10`) exits cleanly so Task Scheduler / systemd restarts within seconds.
 - **Removing `needs-human` or `escalated`:** automatically resets the issue's circuit breaker and resumes on the next tick.
+```bash
+python .orca/dispatcher/dispatch.py doctor --fix     # check prerequisites; create missing labels
+python .orca/dispatcher/dispatch.py onboard          # interactive Planner interview (onboarding / revision)
+python .orca/dispatcher/dispatch.py finish-interview # run by Planner on human go-ahead
+python .orca/dispatcher/dispatch.py status           # the board: issues, runs, PRs, worktrees, usage
+python .orca/dispatcher/dispatch.py once --dry-run   # preview one tick
+python .orca/dispatcher/dispatch.py run              # foreground loop (Ctrl+C to stop)
+python .orca/dispatcher/dispatch.py pause -m "why"   # soft pause: start nothing new
+python .orca/dispatcher/dispatch.py resume           # lift pause
+```
+
+Windows scheduled task:
+```powershell
+powershell -ExecutionPolicy Bypass -File .orca\dispatcher\install-task.ps1 -MachineId workstation
+```
+
+Linux systemd service (e.g. dedicated Hetzner dev box):
+```bash
+bash .orca/dispatcher/install-systemd.sh --machine-id vps
+sudo loginctl enable-linger "$USER"
+```
+
+## Model Policy & Multi-Harness (v0.3.0 -> v0.4.0)
+
+`dispatch.py status` prints the active harness, `review_mode`, and models. This repo
+defaults to **Google Antigravity (`agy`)** using OS-agnostic binary discovery (works on
+both Windows and Linux without machine-specific paths in `.orca/dispatch.yml`):
+
+- `models.default`: `gemini-4-neon-high` (Implementer / Planner / Architect)
+- `models.complex`: `gemini-4-neon-xhigh` (issues carrying `complex`)
+- `models.verifier`: `gemini-4-neon-medium` (local subscription Verifier)
+- `models.reviewer`: `gemini-4-neon-high` (local subscription Reviewer -- final merge gate)
+- `models.by_label`: override per issue via GitHub labels (`model:neon-4`, `model:neon-4-xhigh`,
+  `model:helium`, `model:opus-5.5`) attached before `ready`.
+- `models.interview`: `gemini-4-neon-high` (interactive Planner interviews)
+
+## Failure Modes & Recovery
+
+- **Deterministic CI fails:** dispatcher immediately labels PR `state:blocked` with the failed run ID so a fresh Implementer fix run repairs it without burning Verifier/Reviewer turns.
+- **Verifier blocks PR:** dispatcher runs an **Advisory Reviewer** (no merge command in prompt, posts `Advisory head <sha>`) before dispatching the Implementer fix run so one fix cycle answers both.
+- **Fork PR on public repo:** detected via `isCrossRepository`; never checked out or executed on your host/VPS.
+- **Subscription 5h/weekly limit or model cap:** automatically refunded, logged, held until reset, and resumed automatically.
+- **Stalled tick:** watchdog (`tick_deadline_minutes: 10`) exits cleanly so Task Scheduler / systemd restarts within seconds.
+- **Removing `needs-human` or `escalated`:** automatically resets the issue's circuit breaker and resumes on the next tick.
+```
+
+---
+
+### `tests/models/test_dispatcher_failover_model.py` (Formal Verification Model, v0.4.1)
+
+Exhaustively verifies the priority-failover + two-phase claim protocol against the real
+functions in `.orca/dispatcher/dispatch.py` and runs automatically in CI.
+
+```python
+"""Executable formal state-machine model for v0.4.1 multi-machine priority failover.
+
+Follows `.agents/skills/formal-verification/SKILL.md`:
+  1. Replays the real naive-claim split-brain bug and PROVES the model catches it first.
+  2. Exhaustively explores all reachable states of the v0.4.1 protocol (priority failover,
+     two-phase claim + deterministic priority tie-break, workstation wake-up mid-run,
+     explicit `host:*` routing, and mid-run crash + lease-expiry takeover) using the real
+     production functions from `.orca/dispatcher/dispatch.py`.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+import unittest
+from collections import deque
+from dataclasses import dataclass
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / ".orca" / "dispatcher"))
+import dispatch  # noqa: E402
+
+MACHINES = ("workstation", "drecserver")
+CFG = {
+    "machines": {
+        "priority": ["workstation", "drecserver"],
+        "heartbeat_stale_seconds": 180,
+        "claim_settle_seconds": 8,
+        "lease_margin_minutes": 15,
+    }
+}
+
+
+@dataclass(frozen=True)
+class ClusterState:
+    online: tuple[bool, bool]          # (workstation_online, drecserver_online)
+    paused: tuple[bool, bool]          # (workstation_paused, drecserver_paused)
+    phase: tuple[str, str]             # "idle" | "claiming" | "running"
+    labels: frozenset[str]             # GitHub labels on the single modelled issue
+    lease_expired: bool                # True once active claim's lease TTL has passed
+    completed: bool                    # True once a running machine finished the issue
+
+
+def _heartbeats(st: ClusterState) -> dict[str, dict[str, object]]:
+    return {
+        MACHINES[i]: {"online": st.online[i], "paused": st.paused[i]}
+        for i in (0, 1)
+    }
+
+
+def explore_protocol(two_phase: bool, initial_labels: frozenset[str] = frozenset({"ready"})):
+    """Exhaustive BFS across all nondeterministic machine/network interleavings.
+
+    Returns `(visited_count, violation_trace_or_None, reached_states)`.
+    """
+    init = ClusterState(
+        online=(True, True),
+        paused=(False, False),
+        phase=("idle", "idle"),
+        labels=initial_labels,
+        lease_expired=False,
+        completed=False,
+    )
+    q = deque([(init, [])])
+    seen = {init}
+    violation = None
+
+    while q:
+        st, trace = q.popleft()
+
+        # SAFETY INVARIANT 1: Mutual exclusion -- never two machines running the same issue.
+        running = [MACHINES[i] for i in (0, 1) if st.phase[i] == "running"]
+        if len(running) > 1:
+            violation = (st, trace)
+            break
+
+        # SAFETY INVARIANT 2: Explicit `host:<x>` routing -- only `<x>` may ever run it.
+        hosts = dispatch.host_labels_of(set(st.labels))
+        if hosts:
+            for r in running:
+                if r not in hosts:
+                    violation = (st, trace + [f"HOST_ROUTING_VIOLATION:{r}"])
+                    break
+            if violation:
+                break
+
+        if st.completed:
+            continue
+
+        hbs = _heartbeats(st)
+        next_steps: list[tuple[str, ClusterState]] = []
+
+        # Environment events: machine goes offline (crashes/sleeps), comes back online, pauses/resumes.
+        for i, m in enumerate(MACHINES):
+            other_on = list(st.online)
+            if st.online[i]:
+                other_on[i] = False
+                new_phase = list(st.phase)
+                new_phase[i] = "idle"
+                next_steps.append((
+                    f"{m}:power_off",
+                    ClusterState(tuple(other_on), st.paused, tuple(new_phase), st.labels, st.lease_expired, False),
+                ))
+            else:
+                other_on[i] = True
+                next_steps.append((
+                    f"{m}:power_on",
+                    ClusterState(tuple(other_on), st.paused, st.phase, st.labels, st.lease_expired, False),
+                ))
+
+            other_p = list(st.paused)
+            other_p[i] = not st.paused[i]
+            next_steps.append((
+                f"{m}:{'pause' if other_p[i] else 'resume'}",
+                ClusterState(st.online, tuple(other_p), st.phase, st.labels, st.lease_expired, False),
+            ))
+
+        # Lease expiry can happen ONLY when the current claiming/running holder is offline.
+        claims = dispatch.claim_labels_of(set(st.labels))
+        winner = dispatch.winning_claimant(claims, CFG)
+        if winner is not None and not st.lease_expired:
+            w_idx = MACHINES.index(winner)
+            if not st.online[w_idx]:
+                next_steps.append((
+                    f"lease_expire:{winner}",
+                    ClusterState(st.online, st.paused, st.phase, st.labels, True, False),
+                ))
+
+        # Concurrent TOCTOU tick: BOTH online, unpaused idle machines read the SAME GitHub
+        # label snapshot before either write lands (e.g. during a stale-heartbeat blip).
+        if st.online == (True, True) and st.paused == (False, False) and st.phase == ("idle", "idle"):
+            both_think_own = True
+            steals: set[str] = set()
+            for i, m in enumerate(MACHINES):
+                stale_view = {k: {"online": (k == m), "paused": False} for k in MACHINES}
+                owns, stale_o = dispatch.should_own_item(
+                    set(st.labels), CFG, stale_view, m, False,
+                    lease_expired_fn=lambda _c, exp=st.lease_expired: exp,
+                )
+                if not owns:
+                    both_think_own = False
+                if stale_o:
+                    steals.add(stale_o)
+            if both_think_own:
+                new_labels = set(st.labels) - {f"claimed:{x}" for x in steals} | {"claimed:workstation", "claimed:drecserver"}
+                new_phase = ("claiming", "claiming") if two_phase else ("running", "running")
+                next_steps.append((
+                    "concurrent_toctou_claim(workstation+drecserver)",
+                    ClusterState(st.online, st.paused, new_phase, frozenset(new_labels), False, False),
+                ))
+
+        # Machine actions:
+        for i, m in enumerate(MACHINES):
+            if not st.online[i]:
+                continue
+            if st.phase[i] == "idle" and not st.paused[i]:
+                # Model BOTH normal heartbeat observation AND a stale-view race where both
+                # machines temporarily observe each other offline during a network blip!
+                views = [hbs]
+                stale_hbs = {k: {"online": (k == m), "paused": False} for k in MACHINES}
+                views.append(stale_hbs)
+                for v_idx, view in enumerate(views):
+                    owns, stale_owner = dispatch.should_own_item(
+                        set(st.labels), CFG, view, m, st.paused[i],
+                        lease_expired_fn=lambda _c, exp=st.lease_expired: exp,
+                    )
+                    if not owns:
+                        continue
+                    new_labels = set(st.labels)
+                    if stale_owner:
+                        new_labels.discard(f"claimed:{stale_owner}")
+                    new_labels.add(f"claimed:{m}")
+                    new_phase = list(st.phase)
+                    new_phase[i] = "claiming" if two_phase else "running"
+                    tag = "normal" if v_idx == 0 else "stale_view"
+                    next_steps.append((
+                        f"{m}:claim({tag})",
+                        ClusterState(st.online, st.paused, tuple(new_phase), frozenset(new_labels), False, False),
+                    ))
+
+            elif st.phase[i] == "claiming":
+                # Phase 2 settle: re-read live labels and apply deterministic priority tie-break.
+                live_claims = dispatch.claim_labels_of(set(st.labels))
+                live_winner = dispatch.winning_claimant(live_claims, CFG)
+                new_phase = list(st.phase)
+                new_labels = set(st.labels)
+                if live_winner == m:
+                    new_phase[i] = "running"
+                    next_steps.append((
+                        f"{m}:claim_won",
+                        ClusterState(st.online, st.paused, tuple(new_phase), frozenset(new_labels), st.lease_expired, False),
+                    ))
+                else:
+                    new_phase[i] = "idle"
+                    new_labels.discard(f"claimed:{m}")
+                    next_steps.append((
+                        f"{m}:claim_lost_to_{live_winner}",
+                        ClusterState(st.online, st.paused, tuple(new_phase), frozenset(new_labels), st.lease_expired, False),
+                    ))
+
+            elif st.phase[i] == "running":
+                new_phase = list(st.phase)
+                new_phase[i] = "idle"
+                next_steps.append((
+                    f"{m}:finish",
+                    ClusterState(st.online, st.paused, tuple(new_phase), st.labels, False, True),
+                ))
+
+        for action, nxt in next_steps:
+            if nxt not in seen:
+                seen.add(nxt)
+                q.append((nxt, trace + [action]))
+
+    return len(seen), violation, seen
+
+
+class TestDispatcherFailoverFormalModel(unittest.TestCase):
+    def test_bug_replay_naive_single_phase_claim_fails_mutual_exclusion(self) -> None:
+        """Proof-before-trust: naive claiming WITHOUT two-phase tie-break MUST fail."""
+        _, violation, _ = explore_protocol(two_phase=False)
+        self.assertIsNotNone(
+            violation,
+            "Expected naive single-phase claim model to produce a split-brain counterexample!",
+        )
+        bad_state, trace = violation
+        self.assertEqual(bad_state.phase, ("running", "running"))
+        self.assertTrue(len(trace) >= 1)
+
+    def test_v041_two_phase_priority_failover_satisfies_all_invariants(self) -> None:
+        """Exhaustively prove mutual exclusion + failover + wake-up + crash recovery."""
+        visited, violation, states = explore_protocol(two_phase=True)
+        self.assertIsNone(violation, f"Safety violation found: {violation}")
+        self.assertGreater(visited, 100)
+
+        # Liveness 1: Automatic failover -- drecserver can run unassigned work when workstation is off.
+        self.assertTrue(
+            any(s.phase == ("idle", "running") and not s.online[0] for s in states),
+            "Failover liveness failed: drecserver never picked up work when workstation went offline.",
+        )
+
+        # Liveness 2: Automatic failover when workstation is paused (still online).
+        self.assertTrue(
+            any(s.phase == ("idle", "running") and s.online[0] and s.paused[0] for s in states),
+            "Paused-failover liveness failed: drecserver never picked up work when workstation paused.",
+        )
+
+        # Sticky wake-up safety: workstation wakes up while drecserver is running; no collision.
+        self.assertTrue(
+            any(s.online == (True, True) and s.paused == (False, False) and s.phase == ("idle", "running") for s in states),
+            "Sticky wake-up scenario not reached.",
+        )
+
+        # Crash-recovery liveness: workstation crashes mid-run -> lease expires -> drecserver finishes.
+        self.assertTrue(
+            any(s.completed and "claimed:drecserver" in s.labels for s in states),
+            "Crash-recovery liveness failed: drecserver never completed the issue.",
+        )
+
+    def test_explicit_host_routing_never_runs_on_wrong_machine(self) -> None:
+        """Issues labelled `host:drecserver` run ONLY on `drecserver` even when workstation is online."""
+        _, violation, states = explore_protocol(
+            two_phase=True, initial_labels=frozenset({"ready", "host:drecserver"})
+        )
+        self.assertIsNone(violation, f"Explicit routing violation: {violation}")
+        self.assertTrue(any(s.phase == ("idle", "running") and s.online == (True, True) for s in states))
+        self.assertFalse(any(s.phase[0] == "running" for s in states))
+
+    def test_default_priority_prefers_workstation_when_online(self) -> None:
+        """With accurate heartbeats and workstation online+unpaused, drecserver defers unassigned work."""
+        hbs = {
+            "workstation": {"online": True, "paused": False},
+            "drecserver": {"online": True, "paused": False},
+        }
+        self.assertEqual(dispatch.active_default_owner(CFG, hbs, "drecserver", False), "workstation")
+        owns_drec, _ = dispatch.should_own_item({"ready"}, CFG, hbs, "drecserver", False)
+        owns_ws, _ = dispatch.should_own_item({"ready"}, CFG, hbs, "workstation", False)
+        self.assertFalse(owns_drec)
+        self.assertTrue(owns_ws)
+
+
+if __name__ == "__main__":
+    unittest.main()
 ```
 
 ---
@@ -6091,9 +6798,11 @@ Use this setup when you want an **independent, always-on dev server** (for examp
 dedicated Hetzner Ubuntu 24.04 VPS paired from a Chromebook or phone over Tailscale,
 completely separate from a desktop workstation).
 
-**Critical rule: run the dispatcher on ONE machine per repository at a time.** Pause or
-stop the Windows Task Scheduler job before starting the Linux systemd service for the same
-repository (the lock file is per-machine).
+**Concurrent multi-machine mode (v0.4.1):** Both your workstation and your VPS can run
+simultaneously once `machines.priority` is configured in `.orca/dispatch.yml` and each
+host sets a distinct `ORCA_MACHINE_ID` (`install-task.ps1 -MachineId workstation`,
+`install-systemd.sh --machine-id vps`). Unassigned work defaults to the highest-priority
+online machine and fails over automatically when it goes offline or pauses.
 
 ### Recommended sizing
 - **4 vCPU / 8 GB RAM / 80 GB NVMe** (e.g. Hetzner CX32 x86_64) comfortably runs `orcad`,
@@ -6156,7 +6865,7 @@ repository (the lock file is per-machine).
    orca repo add --path "$PWD"
    orca repo set-base-ref --repo "path:$PWD" --ref dev
    python3 .orca/dispatcher/dispatch.py doctor --fix
-   bash .orca/dispatcher/install-systemd.sh
+   bash .orca/dispatcher/install-systemd.sh --machine-id vps
    bash .orca/dispatcher/install-systemd.sh --status
    ```
    Because `.orca/dispatch.yml` uses OS-agnostic `agent_cmd: agy`, zero config edits are
@@ -6806,9 +7515,9 @@ is needed!
 ```bash
 python3 .orca/dispatcher/dispatch.py doctor --fix
 # Windows:
-powershell -ExecutionPolicy Bypass -File .orca\dispatcher\install-task.ps1
+powershell -ExecutionPolicy Bypass -File .orca\dispatcher\install-task.ps1 -MachineId workstation
 # Linux / Hetzner VPS:
-bash .orca/dispatcher/install-systemd.sh
+bash .orca/dispatcher/install-systemd.sh --machine-id vps
 ```
 
 **G -- Pipeline smoke test.** Open a tiny docs-only PR into `dev`: GitHub Actions
@@ -6871,7 +7580,7 @@ Configured in `evidence_gates` of `.orca/dispatch.yml` and enforced by `.orca/ro
 
 | Trap | What is actually true |
 | --- | --- |
-| Running two dispatchers on two machines (PC + Hetzner) for the same repo | `dispatcher.lock` is local to one machine; running both simultaneously double-dispatches issues. Pause/stop one before starting the other. |
+| Two machines with the same `ORCA_MACHINE_ID` | Each machine MUST have a distinct `ORCA_MACHINE_ID` (e.g. `workstation` vs `vps`) matching `machines.priority`; duplicate IDs overwrite each other's heartbeat ref and defeat claim tie-breaking. |
 | Self-hosted GitHub runner on a public repo | Unsafe: external fork PRs could run arbitrary code on your VPS. v0.4.0 avoids this completely by running zero-AI deterministic checks on GitHub-hosted runners and ignoring `isCrossRepository` PRs in the local/VPS dispatcher. |
 | Headless run waits on a background task | Ending a `-p` turn ends the process. Every role prompt puts the foreground-only rule on line 1. |
 | Untrusted agent adds `ready` in `propose` mode | Enforced via GitHub timeline actor check against `promotion.trusted_promoters`. |
