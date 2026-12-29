@@ -353,19 +353,18 @@ test.describe('with a session', () => {
     await expect(admin.getByText('Ask your administrator to change it.')).toHaveCount(0)
   })
 
-  test("**[#197]** the name card says the name is shown on the public pages, under the field, on every account's page but the administrator's (39.8)", async ({ browser }) => {
+  test("**[#197]** the name card says the name and lab are shown on the public pages, under the field, on every account's page but the administrator's (39.8, V2 Lab disclosure)", async ({ browser }) => {
     const anna = await (await browser.newContext()).newPage()
     await login(anna, origin, ANNA.email, ANNA.password)
     const card = anna.locator('form', { has: anna.locator('h1') })
     for (const [lang, words] of [
-      ['en', 'Shown on the public pages of the trees you create or collaborate on.'],
-      ['nl', "Wordt getoond op de openbare pagina's van de bomen die u maakt of waaraan u meewerkt."],
+      ['en', 'Your name and associated lab are shown on the public pages of the trees you create or collaborate on.'],
+      ['nl', "Uw naam en gekoppelde lab worden getoond op de openbare pagina's van de bomen die u maakt of waaraan u meewerkt."],
     ] as const) {
       await anna.goto(`${origin}/admin/account${lang === 'en' ? '' : '?lang=nl'}`)
-      const notice = card.locator('.admin-note')
+      const notice = card.locator('.admin-note').last()
       await expect(notice).toHaveText(words)
       await expect(notice).toBeVisible()
-      // Under the field and its counter, above the card's button (25.2).
       const field = (await card.locator('.admin-field-group').boundingBox())!
       const said = (await notice.boundingBox())!
       const button = (await card.locator('button[type="submit"]').boundingBox())!
@@ -378,8 +377,7 @@ test.describe('with a session', () => {
     for (const lang of ['en', 'nl']) {
       await admin.goto(`${origin}/admin/account${lang === 'en' ? '' : '?lang=nl'}`)
       await expect(admin.locator('form', { has: admin.locator('h1') }).locator('input[name="name"]')).toBeVisible()
-      await expect(admin.locator('form', { has: admin.locator('h1') }).locator('.admin-note')).toHaveCount(0)
-      await expect(admin.getByText(/^(Shown on the public pages|Wordt getoond op de openbare)/)).toHaveCount(0)
+      await expect(admin.getByText(/^(Your name and associated lab|Uw naam en gekoppelde lab)/)).toHaveCount(0)
     }
   })
 
@@ -453,7 +451,7 @@ test.describe('with a session', () => {
     // **[#196]** The administrator's own row has one action, setEmail (38.5).
     const adminRow = page.locator(`.admin-row[data-email="${ADMIN_EMAIL}"]`)
     await expect(adminRow).toContainText('Administrator')
-    await expect(adminRow.locator('.admin-row-actions summary')).toHaveText(['Set e-mail address'])
+    await expect(adminRow.locator('.admin-row-actions summary')).toHaveText(['Set e-mail address', 'Set lab'])
     await expect(adminRow.locator('.admin-row-actions > button')).toHaveCount(0)
 
     const sheet = page.locator('details.account-sheet').first()
@@ -489,7 +487,7 @@ test.describe('with a session', () => {
     await expect(bramRow).toContainText('Bram')
     await expect(bramRow).toContainText('Active')
     await expect(bramRow.locator('.admin-row-email')).toHaveAttribute('title', 'bram@example.org')
-    await expect(bramRow.locator('.admin-row-actions summary')).toHaveText(['Set password', 'Set e-mail address'])
+    await expect(bramRow.locator('.admin-row-actions summary')).toHaveText(['Set password', 'Set e-mail address', 'Set lab'])
     await bramRow.locator('summary', { hasText: 'Set password' }).click()
     await expect(bramRow.getByLabel('Password (Bram)')).toBeVisible()
     await page.keyboard.press('Escape')
