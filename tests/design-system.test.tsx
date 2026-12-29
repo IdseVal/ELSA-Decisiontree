@@ -474,6 +474,8 @@ describe('DOM render verification under default and custom --elsa-* themes', () 
       act(() => {
         combo.click()
       })
+      const searchInput = document.querySelector<HTMLInputElement>('input[type="search"]')!
+      expect(searchInput.getAttribute('aria-label')).toBe('Filter options...')
       const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"] button')]
       expect(options.map((el) => el.textContent)).toEqual(['ELSA Lab Agrifood', 'ELSA Lab Healthcare'])
       act(() => {

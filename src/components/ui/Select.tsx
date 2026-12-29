@@ -206,6 +206,7 @@ export function Combobox({
           <MagnifyingGlass size={15} weight="light" className="shrink-0 text-elsa-text-muted" aria-hidden="true" />
           <input
             type="search"
+            aria-label={searchPlaceholder}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value)
