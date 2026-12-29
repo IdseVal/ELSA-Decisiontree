@@ -93,7 +93,7 @@ jobs:
     needs: classify
     if: needs.classify.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -126,8 +126,16 @@ jobs:
             npm run verify:models
           fi
           if has_script validate; then
-            echo "==> npm run validate"
-            npm run validate
+            if [ -d trees ]; then
+              for d in trees/*/; do
+                [ -f "${d}tree.json" ] || continue
+                echo "==> npm run validate $d"
+                npm run validate "$d"
+              done
+            else
+              echo "==> npm run validate"
+              npm run validate
+            fi
           fi
           if has_script test; then
             echo "==> npm test"
@@ -146,6 +154,28 @@ jobs:
             python3 -m unittest discover -s tests/models -p "test_*.py" -v
           fi
 
+  browser:
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Cache Playwright browsers
         id: pw-cache
         uses: actions/cache@v4
@@ -161,9 +191,13 @@ jobs:
             npx playwright install-deps chromium
           fi
 
-      - name: Run browser E2E suite
+      - name: Run browser E2E suite (shard ${{ matrix.shard }}/4)
         run: |
           set -euo pipefail
           if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['test:browser'] ? 0 : 1)"; then
-            npm run test:browser
+            if node -e "const p=require('./package.json'); process.exit(String(p.scripts['test:browser']).includes('playwright') ? 0 : 1)"; then
+              npm run test:browser -- --shard=${{ matrix.shard }}/4
+            elif [ "${{ matrix.shard }}" = "1" ]; then
+              npm run test:browser
+            fi
           fi

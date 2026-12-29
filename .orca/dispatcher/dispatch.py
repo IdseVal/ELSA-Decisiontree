@@ -3556,7 +3556,7 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 ci = ci_run_for(pr)
                 if ci is None or ci["status"] != "completed":
                     continue  # deterministic GitHub Actions checks still running
-                if ci["conclusion"] in ("failure", "timed_out", "action_required"):
+                if ci["conclusion"] in ("failure", "timed_out", "action_required", "cancelled"):
                     act(f"PR #{pr.number}: deterministic CI run {ci['id']} failed ({ci['conclusion']}) -> state:blocked",
                         lambda n=pr.number, rid=ci["id"], conc=ci["conclusion"]: (
                             gh_label("pr", n, add=[LABEL_BLOCKED], remove=[LABEL_TESTED]),
@@ -4287,7 +4287,7 @@ def cmd_status(cfg: dict[str, Any], state: State) -> int:
             if rmode == "local":
                 if ci and ci["status"] == "completed" and ci["conclusion"] == "success":
                     stage = "tested -> local review" if LABEL_TESTED in pr.labels else "CI green -> local verify"
-                elif ci and ci["status"] == "completed" and ci["conclusion"] in ("failure", "timed_out"):
+                elif ci and ci["status"] == "completed" and ci["conclusion"] in ("failure", "timed_out", "action_required", "cancelled"):
                     stage = "CI failed -> blocked"
                 else:
                     stage = "in CI (checks)"
