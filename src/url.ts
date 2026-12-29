@@ -171,6 +171,18 @@ export function adminThemeHref(treeId: string, file: string): string {
   return `/admin/api/trees/${treeId}/theme/${encodeURIComponent(file)}`
 }
 
+export function labImageHref(labId: string, file: string): string {
+  return `/labs/${encodeURIComponent(labId)}/${encodeURIComponent(file)}`
+}
+
+export function panelLogoHref(treeId: string, file: string): string {
+  return `/${encodeURIComponent(treeId)}/panel-logo/${encodeURIComponent(file)}`
+}
+
+export function adminPanelLogoHref(treeId: string, file: string): string {
+  return `/admin/api/trees/${encodeURIComponent(treeId)}/panel-logo/${encodeURIComponent(file)}`
+}
+
 /**
  * **[#121]** Where a reader, a crawler or another lab fetches the Tree file itself (15.1).
  * The Tree id is in the path for the reason every other public URL of this application
