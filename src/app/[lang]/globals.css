@@ -870,6 +870,7 @@ a.language:hover,
    2026-09-19, #102). The Tree may not bold or emphasise it (tree-format.md 3.4), so this is
    the only look it has. */
 .prose .term {
+  border: none;
   border-radius: 2px;
   font-weight: 700;
   color: var(--elsa-accent-secondary);
