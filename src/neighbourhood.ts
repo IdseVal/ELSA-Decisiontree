@@ -27,7 +27,7 @@ export type Direction = 'up' | 'down'
  * One neighbour, placed in the tree layer. **[#205]** `N` is the Node type of the Tree read, as
  * `Aside`'s: a draft's in the preview of a hidden Tree (application.md 11.2, 40.2).
  */
-export interface Placed<N extends Node | DraftNode = Node> {
+export interface Placed<N extends Node | DraftNode = DraftNode> {
   node: N
   /** The neighbour's own page: the URL a plain link to it reaches (4.1). */
   href: string
@@ -65,7 +65,7 @@ export const ROWS_QUERY = '(max-width: 999px)'
  * Node type of the Tree read: a `Node` on the public page, a `DraftNode` in the editor
  * (application.md 34.6); every public caller leaves it at its default.
  */
-export interface Aside<N extends Node | DraftNode = Node> {
+export interface Aside<N extends Node | DraftNode = DraftNode> {
   node: N
   /** The explanation Node's own address under this centre: the Overlay's heading link (10.9). */
   href: string
@@ -73,7 +73,7 @@ export interface Aside<N extends Node | DraftNode = Node> {
   address: PageAddress
 }
 
-export interface Neighbourhood<N extends Node | DraftNode = Node> {
+export interface Neighbourhood<N extends Node | DraftNode = DraftNode> {
   /** At most 31: the parent `up`, the Answer targets and theirs `down`. */
   placed: Placed<N>[]
   /** At most 8: the centre's Option targets, in Option order. */
@@ -85,7 +85,7 @@ export interface Neighbourhood<N extends Node | DraftNode = Node> {
  * it, from which its Branches are built), and the aside chain after it -- the explanation
  * Nodes the path goes on to name, the last of which is rendered as the open Overlay.
  */
-export interface Centre<N extends Node | DraftNode = Node> {
+export interface Centre<N extends Node | DraftNode = DraftNode> {
   address: PageAddress
   node: N
   /** The explanation Nodes after the centre, in path order; empty when the path ends at the centre. At most `MAX_CHAIN`. */
@@ -94,11 +94,8 @@ export interface Centre<N extends Node | DraftNode = Node> {
   known: N[]
 }
 
-/** **[#221]** The bound of 41.5 on placed neighbours, **[#232]** of 42.5: the parent, five next steps and their twenty-five. */
 export const MAX_PLACED = 31
-/** The bound of 11.2 on asides: the format's eight Options. */
-export const MAX_ASIDES = 8
-/** The bound of 11.2 on the aside chain: an aside of the centre, and the one Overlay a URL may name that is not. */
+export const MAX_ASIDES = 32
 export const MAX_CHAIN = 2
 
 /**
@@ -194,14 +191,15 @@ export async function neighbourhood<N extends Node | DraftNode>(tree: Readable<N
   const up = await upFrom(get, at, node, (steps) => steps)
   if (up) wanted.push(up)
 
-  // The second level is counted before deduplication, so a step's frames keep their places
-  // whichever of them another placement already took (41.5).
-  const children = linksOf(node).answers.map((answer) => followed(at, answer.target))
+  const localTargets = (current: N): string[] =>
+    linksOf(current).relations.flatMap((relation) => (relation.target.kind === 'local' ? [relation.target.nodeId] : []))
+
+  const children = localTargets(node).map((targetId) => followed(at, targetId))
   children.forEach((address, i) => wanted.push({ address, direction: 'down', x: across(i, children.length), y: 1 }))
   const grandchildren: PageAddress[] = []
   for (const child of children) {
     const below = await get(child.nodeId)
-    if (below) grandchildren.push(...linksOf(below).answers.map((answer) => followed(child, answer.target)))
+    if (below) grandchildren.push(...localTargets(below).map((targetId) => followed(child, targetId)))
   }
   // No button of the page leads there, so both arrangements share one line (42.5).
   grandchildren.forEach((address, k) => {
@@ -225,7 +223,7 @@ export async function neighbourhood<N extends Node | DraftNode>(tree: Readable<N
 }
 
 /** Everything a page renders from: the address it was asked for, its centre and chain, and the centre's neighbourhood. */
-export interface NodePage<N extends Node | DraftNode = Node> {
+export interface NodePage<N extends Node | DraftNode = DraftNode> {
   /** The address the URL names, whole: the page's own, which the share link and the language switch carry. */
   address: PageAddress
   centre: Centre<N>
@@ -241,11 +239,11 @@ export interface NodePage<N extends Node | DraftNode = Node> {
 export async function loadPage(tree: Tree, address: PageAddress): Promise<NodePage | null> {
   let centre = await centreOf(tree, address)
   if (!centre) return null
-  // **[#279]** A served Tree may hold a next step its creator has not finished (19.4): an
-  // explanation Node by its kind, which `centreOf` reads as an Overlay over the step before. Where
-  // that step names it as a next step, it is the centre, as in the preview (`draftCentre`, 40.2).
-  // No valid Tree has such a Link (V-ANSWERS), so nothing changes for one.
-  for (let first = centre.chain[0]; first && linksOf(centre.node).answers.some((answer) => answer.target === first!.node.id); first = centre.chain[0]) {
+  for (
+    let first = centre.chain[0];
+    first && linksOf(centre.node).relations.some((relation) => relation.target.kind === 'local' && relation.target.nodeId === first!.node.id);
+    first = centre.chain[0]
+  ) {
     centre = { address: first.address, node: first.node, chain: centre.chain.slice(1), known: centre.known }
   }
   const neighbours = await neighbourhood(tree, centre.address, centre.node, centre.known)
@@ -296,9 +294,8 @@ export async function editorNeighbours<N extends Node | DraftNode>(draft: Readab
   const wanted: Wanted[] = []
   const up = await upFrom(get, at, node, editorRow)
   if (up) wanted.push(up)
-  const steps = linksOf(node).answers
-  steps.forEach((answer, i) => wanted.push({ address: followed(at, answer.target), direction: 'down', x: across(i, editorRow(steps.length)), y: 1 }))
-  // The format holds five next steps at most; the slice states the contract of 42.8.
+  const steps = linksOf(node).relations.flatMap((relation) => (relation.target.kind === 'local' ? [relation.target.nodeId] : []))
+  steps.forEach((targetId, i) => wanted.push({ address: followed(at, targetId), direction: 'down', x: across(i, editorRow(steps.length)), y: 1 }))
   return (await place(get, node, wanted)).slice(0, MAX_EDITOR_PLACED)
 }
 
@@ -336,8 +333,10 @@ async function upFrom<N extends Node | DraftNode>(
   if (at.trail.length === 0) return null
   const index = at.trail.length - 1
   const parent = await get(at.trail[index]!)
-  const steps = parent ? linksOf(parent).answers : []
-  const step = steps.findIndex((answer) => answer.target === node.id)
+  const steps = parent
+    ? linksOf(parent).relations.flatMap((relation) => (relation.target.kind === 'local' ? [relation.target.nodeId] : []))
+    : []
+  const step = steps.findIndex((targetId) => targetId === node.id)
   const down = step === -1 ? { row: 0, rows: 0 } : across(step, buttons(steps.length))
   // `0 -`, not `-`: a button in the middle mirrors to 0, not -0.
   return {
@@ -354,7 +353,7 @@ async function upFrom<N extends Node | DraftNode>(
  */
 async function place<N extends Node | DraftNode>(get: (id: string) => Promise<N | null>, node: N, wanted: Wanted[]): Promise<Placed<N>[]> {
   const placed: Placed<N>[] = []
-  const seen = new Set([node.id])
+  const seen = new Set<string>([node.id])
   for (const { address, direction, x, y } of wanted) {
     if (seen.has(address.nodeId)) continue
     const neighbour = await get(address.nodeId)

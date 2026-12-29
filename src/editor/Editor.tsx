@@ -128,7 +128,7 @@ export function Editor({
   /** The page's language: what every field edits (28.2). */
   lang: string
   /** The draft's declared languages, in the manifest's order: the explainer Sheet's sections (32.2). */
-  languages: string[]
+  languages: readonly string[]
   words: EditorWords
   loginWords: LoginWords
   /** `/admin` in the chrome language: the link out of the session Sheet (29.6). */

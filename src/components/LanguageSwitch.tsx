@@ -32,7 +32,7 @@ export function LanguageSwitch({
   edit,
 }: {
   address: PageAddress
-  languages: string[]
+  languages: readonly string[]
   /** **[#138]** Edit mode (34.1): the links stay behind `/admin/trees`. Absent on every public page. */
   edit?: EditMode
 }) {

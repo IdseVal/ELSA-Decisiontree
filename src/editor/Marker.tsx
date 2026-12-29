@@ -11,8 +11,7 @@
  */
 import { explainerMarks, syntaxSpans } from '../markdown.ts'
 
-/** At most eight explainers on a Node (tree-format.md 5.7, 5.9). */
-export const MAX_EXPLAINERS = 8
+export const MAX_EXPLAINERS = 32
 
 /** The chrome words the button says; strings, because a client component takes no module. */
 export interface MarkerWords {

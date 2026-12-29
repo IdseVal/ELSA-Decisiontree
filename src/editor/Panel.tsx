@@ -135,7 +135,7 @@ export function Panel({
   names: Record<string, string>
   /** The Tree's root URL on the public site (4.1). */
   publicHref: string
-  languages: string[]
+  languages: readonly string[]
   /** **[#147]** The language the page is shown in: kept on the address after a language write while it is declared. */
   lang: string
   /** **[#147]** The written texts per declared language at load, which removing one names (33.5). */
@@ -244,7 +244,7 @@ export function Panel({
         setError({ where: 'languages', text: refused })
         return
       }
-      const declared = answer.body.manifest.languages
+      const declared: readonly string[] = answer.body.manifest.languages
       setLanguages(declared)
       setTree(answer.body.tree)
       const address = new URL(window.location.href)

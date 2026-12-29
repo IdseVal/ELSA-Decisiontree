@@ -5,7 +5,7 @@
 import { CHROME_LANGUAGES, type ChromeLanguage } from './chrome.ts'
 import { parseRelationTarget } from './tree/grammar.ts'
 import type { Readable, Tree } from './tree/loader.ts'
-import type { CrossTreeResolution, DraftNode, Node, NodeId, TreeId } from './tree/types.ts'
+import type { CrossTreeResolution, DraftNode, Manifest, Node, NodeId, TreeId } from './tree/types.ts'
 
 export const MAX_PATH_IDS = 50
 export const MAX_TRAIL_ENTRIES = 50
@@ -41,18 +41,18 @@ export function parseUrl(path: string, lang: string, tree: Readable<Node | Draft
   }
 }
 
-export function contentLanguage(tree: Pick<Tree, 'manifest'>, lang: string): string {
-  return tree.manifest.languages.includes(lang) ? lang : tree.manifest.defaultLanguage
+export function contentLanguage(tree: { manifest: Manifest }, lang: string): string {
+  return (tree.manifest.languages as readonly string[]).includes(lang) ? lang : tree.manifest.defaultLanguage
 }
 
-export function startPageHref(tree: Pick<Tree, 'id' | 'manifest'>, lang: string): string {
+export function startPageHref(tree: { id: string; manifest: Manifest }, lang: string): string {
   const resolved = contentLanguage(tree, lang)
   return resolved === tree.manifest.defaultLanguage
     ? `/${tree.id}`
     : `/${tree.id}?lang=${encodeURIComponent(resolved)}`
 }
 
-export function rootHref(tree: Pick<Tree, 'id' | 'manifest'>, lang: string): string {
+export function rootHref(tree: { id: string; manifest: Manifest }, lang: string): string {
   return nodeHref({
     treeId: tree.id,
     trail: [],
@@ -62,11 +62,11 @@ export function rootHref(tree: Pick<Tree, 'id' | 'manifest'>, lang: string): str
   })
 }
 
-export function entryHref(tree: Pick<Tree, 'id' | 'manifest'>, lang: string): string {
+export function entryHref(tree: { id: string; manifest: Manifest }, lang: string): string {
   return tree.manifest.startPage ? startPageHref(tree, lang) : rootHref(tree, lang)
 }
 
-export function editorRootHref(tree: Pick<Tree, 'id' | 'manifest'>, lang: string): string {
+export function editorRootHref(tree: { id: string; manifest: Manifest }, lang: string): string {
   return `/admin/trees${rootHref(tree, lang)}`
 }
 
@@ -195,7 +195,7 @@ export function absolute(href: string, base: URL): string {
   return new URL(href, base).href
 }
 
-export function startPageAddressSet(tree: Pick<Tree, 'id' | 'manifest'>, base: URL): AddressSet {
+export function startPageAddressSet(tree: { id: string; manifest: Manifest }, base: URL): AddressSet {
   const { languages, defaultLanguage } = tree.manifest
   const addresses = languages.map((lang) => ({
     lang,
@@ -212,7 +212,7 @@ export function startPageAddressSet(tree: Pick<Tree, 'id' | 'manifest'>, base: U
   return { addresses, alternates }
 }
 
-export function addressSet(tree: Pick<Tree, 'id' | 'manifest'>, nodeId: string, base: URL): AddressSet {
+export function addressSet(tree: { id: string; manifest: Manifest }, nodeId: string, base: URL): AddressSet {
   const { languages, defaultLanguage } = tree.manifest
   const addresses = languages.map((lang) => ({
     lang,

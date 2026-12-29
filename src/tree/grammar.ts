@@ -16,7 +16,7 @@ const FONT_FILE = /^[a-z0-9]+([._-][a-z0-9]+)*\.woff2$/
 const BACKGROUND_IMAGE_FILE = /^[a-z0-9]+([._-][a-z0-9]+)*\.(png|jpg|jpeg|webp)$/
 const THEME_FILE = /^[a-z0-9]+([._-][a-z0-9]+)*\.(svg|png|jpg|jpeg|webp|ico|woff2)$/
 
-export function isId(value: unknown): value is string {
+export function isId(value: unknown): value is TreeId | NodeId {
   return typeof value === 'string' && value.length >= 1 && value.length <= 64 && ID.test(value)
 }
 

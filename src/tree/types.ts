@@ -271,6 +271,14 @@ export interface ExternalTargetNode {
   readonly title: LocalisedText
 }
 
+export interface ExternalTargetNodesResponse {
+  readonly treeId: TreeId
+  readonly title: LocalisedText
+  readonly languages: readonly LanguageTag[]
+  readonly defaultLanguage: LanguageTag
+  readonly nodes: readonly ExternalTargetNode[]
+}
+
 export interface Violation {
   readonly file: string
   readonly keyPath: string

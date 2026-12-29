@@ -87,19 +87,15 @@ export function editorWords(ui: Chrome): EditorWords {
  * The paths edited in place: #138's, **[#140]** an Image's two texts in the enlarged view (31.3),
  * **[#179]** a Terminal's words on its badge (36.3), and **[#222]** a next step's on its button (41.7 item 2).
  */
-const EDITED = /^(title|description|sources\[\d+\]\.(label|kind|url)|images\[\d+\]\.(description|credit)|options\[\d+\]\.title|answers\[\d+\]\.label|terminal\.label)$/
+const EDITED = /^(title|description|sources\[\d+\]\.(label|kind|url)|images\[\d+\]\.(description|credit)|options\[\d+\]\.title|relations\[\d+\]\.label|terminal\.label)$/
 
-/** Which paths hold a localised text: the page's language is appended to their key path (22.2). */
-const LOCALISED = /^(title|description|sources\[\d+\]\.label|images\[\d+\]\.description|options\[\d+\]\.title|answers\[\d+\]\.label|terminal\.label)$/
+const LOCALISED = /^(title|description|sources\[\d+\]\.label|images\[\d+\]\.description|options\[\d+\]\.title|relations\[\d+\]\.label|terminal\.label)$/
 
-/** The most Images a Node may hold (V-COUNT, 5.7): the strip's `+` is absent at that many (31.1). */
-const MAX_IMAGES = 10
+const MAX_IMAGES = 25
 
-/** **[#174]** An Image's two texts, which the enlarged view shows with a hint behind their labels (31.3). */
 const IMAGE_TEXT = /^images\[(\d+)\]\.(credit|description)$/
 
-/** The maximum length of an Option's title (tree-format.md 5.7): what a title that follows the aside's is cut to (30.5). */
-const OPTION_TITLE = { characters: 60 }
+const OPTION_TITLE = { characters: 120 }
 
 /** What a click or Enter on a marked term dispatches in the editor (32.3). */
 const TERM_EVENT = 'elsa-term'
@@ -110,7 +106,7 @@ const TITLE_MARK = '\u0000'
 const KINDS: Source['kind'][] = ['legal', 'case-law', 'literature']
 
 /** The edit mode of the page at `address`, whose draft declares `languages`; `structure` for the slots of 30. */
-export function editMode(address: PageAddress, languages: string[], structure: Structure): EditMode {
+export function editMode(address: PageAddress, languages: readonly string[], structure: Structure): EditMode {
   const lang = address.lang
   const ui = chrome(lang)
   const uiLang = chromeLang(lang)
@@ -221,7 +217,7 @@ export function editMode(address: PageAddress, languages: string[], structure: S
     structure(node) {
       const has = linksOf(node)
       const here = hereOf(node.id)
-      if (here === null || has.terminal !== undefined || has.answers.length >= MAX_NEXT_STEPS) return []
+      if (here === null || has.terminal !== undefined) return []
       const formWords = {
         addNextStep: ui.addNextStep,
         treeEndsHere: ui.treeEndsHere,
@@ -246,9 +242,9 @@ export function editMode(address: PageAddress, languages: string[], structure: S
               key="add"
               nodeId={node.id}
               lang={lang}
-              count={has.answers.length}
-              fills={has.answers.length + 1 === MAX_NEXT_STEPS}
-              canEnd={has.answers.length === 0}
+              count={has.relations.length}
+              fills={false}
+              canEnd={has.relations.length === 0}
               words={formWords}
             />,
           ]}
@@ -259,10 +255,8 @@ export function editMode(address: PageAddress, languages: string[], structure: S
       ]
     },
 
-    // **[#222]** The order of a step's next steps (41.7 item 4): each button but the first can go
-    // one place earlier, each but the last one place later.
     answerMoves(node, index) {
-      const count = linksOf(node).answers.length
+      const count = linksOf(node).relations.length
       if (hereOf(node.id) === null || count < 2) return null
       return <AnswerMoves nodeId={node.id} index={index} count={count} words={{ moveEarlier: ui.moveEarlier, moveLater: ui.moveLater }} />
     },

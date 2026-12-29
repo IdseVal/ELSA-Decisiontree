@@ -46,7 +46,7 @@ export interface ExplainerMark {
 /** What a description's marks are rendered with (application.md 10.8). */
 export interface ExplainerContext {
   /** The explainers of the Node the description belongs to. */
-  explainers: Explainer[]
+  explainers: readonly Explainer[]
   /** The language the panels are written in. */
   lang: string
   /** Prepended to every panel id, for a copy of the text in a neighbour frame or an Overlay. */

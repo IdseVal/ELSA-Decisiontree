@@ -37,8 +37,8 @@ export interface TagsWords {
 }
 
 /** tree-format.md 5.7: a tag is at most 30 characters, a Tree has at most eight. */
-const TAG_LIMIT: FieldLimit = { characters: 30 }
-const MAX_TAGS = 8
+const TAG_LIMIT: FieldLimit = { characters: 40 }
+const MAX_TAGS = 16
 
 export function TagsField({
   treeId,
@@ -53,11 +53,11 @@ export function TagsField({
   /** The Tree's first language: a chip empty in `lang` shows its text there as a placeholder. */
   defaultLanguage: string
   /** The draft's tags at load. */
-  tags: LocalisedText[]
+  tags: readonly LocalisedText[]
   words: TagsWords
 }) {
   const { setTree, readOnly } = useEditor()
-  const [tags, setTags] = useState(initialTags)
+  const [tags, setTags] = useState<readonly LocalisedText[]>(initialTags)
   const [fresh, setFresh] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
