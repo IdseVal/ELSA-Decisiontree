@@ -111,16 +111,20 @@ test('admin manages Labs in /admin/labs with live preview, strict upload validat
   expect(tempLab.status()).toBe(201)
   await page.reload()
   const tempRow = page.locator('.lab-row[data-lab="temporary-lab"]')
-  await tempRow.locator('summary', { hasText: 'Rename' }).click()
-  await tempRow.locator('input[name="name"]').fill('Temporary Lab Renamed')
-  await tempRow.getByRole('button', { name: 'Save' }).click()
+  const renameSheet = tempRow.locator('details.account-sheet', { has: page.locator('summary', { hasText: 'Rename' }) })
+  await renameSheet.locator('summary').click()
+  await renameSheet.locator('input[name="name"]').fill('Temporary Lab Renamed')
+  await renameSheet.locator('button[type="submit"]').click()
   await expect(page.locator('.lab-row[data-lab="temporary-lab"] .admin-row-name')).toHaveText('Temporary Lab Renamed')
 
   await page.locator('.lab-row[data-lab="temporary-lab"]').getByRole('button', { name: 'Archive' }).click()
   await expect(page.locator('.lab-row[data-lab="temporary-lab"] .admin-row-state')).toHaveText('Archived')
 
-  await page.locator('.lab-row[data-lab="temporary-lab"]').locator('summary', { hasText: 'Delete lab' }).click()
-  await page.locator('.lab-row[data-lab="temporary-lab"]').getByRole('button', { name: 'Delete lab' }).click()
+  const deleteSheet = page.locator('.lab-row[data-lab="temporary-lab"] details.account-sheet', {
+    has: page.locator('summary', { hasText: 'Delete lab' }),
+  })
+  await deleteSheet.locator('summary').click()
+  await deleteSheet.locator('button[type="submit"]').click()
   await expect(page.locator('.lab-row[data-lab="temporary-lab"]')).toHaveCount(0)
 })
 
@@ -130,15 +134,17 @@ test('admin assigns Labs to accounts on /admin/accounts, displays Lab next to na
 
   const annaRow = page.locator(`.admin-row[data-email="${ANNA.email}"]`)
   await expect(annaRow.locator('.admin-row-lab')).toHaveText('No lab')
-  await annaRow.locator('summary', { hasText: 'Set lab' }).click()
-  await annaRow.locator('select[name="labId"]').selectOption('elsa-lab-agrifood')
-  await annaRow.getByRole('button', { name: 'Save' }).click()
+  const annaLabSheet = annaRow.locator('details.account-sheet', { has: page.locator('summary', { hasText: 'Set lab' }) })
+  await annaLabSheet.locator('summary').click()
+  await annaLabSheet.locator('select[name="labId"]').selectOption('elsa-lab-agrifood')
+  await annaLabSheet.locator('button[type="submit"]').click()
   await expect(page.locator(`.admin-row[data-email="${ANNA.email}"] .admin-row-lab`)).toHaveText('ELSA Lab Agrifood')
 
   const bramRow = page.locator(`.admin-row[data-email="${BRAM.email}"]`)
-  await bramRow.locator('summary', { hasText: 'Set lab' }).click()
-  await bramRow.locator('select[name="labId"]').selectOption('elsa-lab-health')
-  await bramRow.getByRole('button', { name: 'Save' }).click()
+  const bramLabSheet = bramRow.locator('details.account-sheet', { has: page.locator('summary', { hasText: 'Set lab' }) })
+  await bramLabSheet.locator('summary').click()
+  await bramLabSheet.locator('select[name="labId"]').selectOption('elsa-lab-health')
+  await bramLabSheet.locator('button[type="submit"]').click()
   await expect(page.locator(`.admin-row[data-email="${BRAM.email}"] .admin-row-lab`)).toHaveText('ELSA Lab Health')
 
   const newAccountSheet = page.locator('.admin-toolbar details.account-sheet')

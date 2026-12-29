@@ -51,7 +51,11 @@ export function AccountsList({
             <li key={account.id} className="admin-row" data-email={account.email ?? undefined} data-lab={account.labId ?? undefined}>
               <span className="admin-row-identity">
                 <span className="admin-row-name">{account.name}</span>
-                <span className={account.labName ? 'admin-row-lab' : 'admin-row-lab admin-row-lab--none'}>
+                <span
+                  className={account.labName ? 'admin-row-lab' : 'admin-row-lab admin-row-lab--none'}
+                  data-clamp=""
+                  title={account.labName ?? undefined}
+                >
                   {account.labName ?? words.noLab}
                 </span>
               </span>

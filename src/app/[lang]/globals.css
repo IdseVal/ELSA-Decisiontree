@@ -2806,12 +2806,6 @@ fieldset:disabled .admin-submit {
   .admin-chrome:not(.editor-chrome) .admin-nav {
     gap: 3px;
   }
-
-  .admin-chrome:not(.editor-chrome) .admin-link,
-  .admin-chrome:not(.editor-chrome) .language {
-    padding: 2px 5px;
-    font-size: 10.5px;
-  }
 }
 
 /*
@@ -3480,6 +3474,42 @@ fieldset:disabled .admin-submit {
     min-width: 0;
     font-size: 11px;
     line-height: 14px;
+  }
+}
+
+@media (max-width: 395px) {
+  .admin-chrome:not(.editor-chrome) {
+    padding: 0 5px;
+    gap: 3px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .page-controls,
+  .admin-chrome:not(.editor-chrome) .admin-nav {
+    gap: 3px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .admin-link,
+  .admin-chrome:not(.editor-chrome) .language {
+    padding: 2px 3px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 359px) {
+  .admin-chrome:not(.editor-chrome) {
+    padding: 0 4px;
+    gap: 2px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .page-controls,
+  .admin-chrome:not(.editor-chrome) .admin-nav {
+    gap: 2px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .admin-link,
+  .admin-chrome:not(.editor-chrome) .language {
+    padding: 2px 3px;
+    font-size: 9px;
   }
 }
 
