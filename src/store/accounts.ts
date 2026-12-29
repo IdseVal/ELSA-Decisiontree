@@ -13,6 +13,7 @@ import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:c
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Environment } from '../config.ts'
+import type { Labs } from './labs.ts'
 import { writeAtomic } from './write.ts'
 
 /** One account (20.1, 38.2). */
@@ -33,12 +34,21 @@ export interface Account {
   active: boolean
   /** True on exactly one account, set by the server alone (20.3). */
   administrator: boolean
+  /** Assigned Lab ID, or null when unaffiliated. Admin-only writable. */
+  labId: string | null
   /** ISO 8601. */
   createdAt: string
 }
 
 /** What a route may answer about an account: everything but the hash (25.3). */
 export type PublicAccount = Omit<Account, 'passwordHash'>
+
+export interface ActiveAccountSummary {
+  readonly id: string
+  readonly name: string
+  readonly labId: string | null
+  readonly labName: string | null
+}
 
 /** The change `update` applies (22.1, 38.2, `PATCH /admin/api/accounts/<id>`). */
 export interface AccountChange {
@@ -47,6 +57,7 @@ export interface AccountChange {
   active?: boolean
   password?: string
   currentPassword?: string
+  labId?: string | null
 }
 
 /**
@@ -58,7 +69,7 @@ export interface AccountChange {
  */
 export class AccountError extends Error {
   readonly status: 403 | 404 | 422
-  readonly field: 'name' | 'email' | 'password' | 'currentPassword' | 'active' | null
+  readonly field: 'name' | 'email' | 'password' | 'currentPassword' | 'active' | 'labId' | null
 
   constructor(status: AccountError['status'], field: AccountError['field'], code: string) {
     super(code)
@@ -89,9 +100,9 @@ export interface Accounts {
   byEmail(email: string): Account | null
   /** Every account, deactivated ones too, in creation order: the administrator's accounts page (25.3). */
   all(): Account[]
-  /** Active accounts for an invitation, by name and nothing else (21.4, 38.5). */
-  listActive(): Pick<Account, 'id' | 'name'>[]
-  create(by: Account, name: string, email: string, password: string): Promise<Account>
+  /** Active accounts for an invitation, by name and Lab metadata only (never email or hash). */
+  listActive(): ActiveAccountSummary[]
+  create(by: Account, name: string, email: string, password: string, labId?: string | null): Promise<Account>
   update(by: Account, id: string, change: AccountChange): Promise<Account>
   /**
    * Whether this start gave the administrator a password other than the one it had, from
@@ -202,9 +213,14 @@ export function normaliseEmail(input: unknown): string | null {
  * Rejects -- the server does not start -- when a variable is not usable, or absent where the
  * store needs it. Neither value is ever printed.
  */
-export async function openAccounts(root: string, env: Environment): Promise<Accounts> {
+const EMPTY_LABS: Pick<Labs, 'get'> = { get: () => null }
+
+export async function openAccounts(root: string, env: Environment, labs: Pick<Labs, 'get'> = EMPTY_LABS): Promise<Accounts> {
   const file = path.join(/* turbopackIgnore: true */ root, 'accounts.json')
   const accounts: Account[] = await readAccounts(file)
+  for (const account of accounts) {
+    account.labId = typeof account.labId === 'string' ? account.labId : null
+  }
   const save = (): Promise<void> => writeAtomic(file, `${JSON.stringify(accounts, null, 2)}\n`)
   let changed = false
 
@@ -254,7 +270,7 @@ export async function openAccounts(root: string, env: Environment): Promise<Acco
         adminPasswordReplaced = true
       } else {
         // Its address is given below: a first start without ELSA_ADMIN_EMAIL was refused above.
-        admin = { id: newId(), name: 'Administrator', email: null, passwordHash, active: true, administrator: true, createdAt: new Date().toISOString() }
+        admin = { id: newId(), name: 'Administrator', email: null, passwordHash, active: true, administrator: true, labId: null, createdAt: new Date().toISOString() }
         accounts.push(admin)
       }
       changed = true
@@ -299,6 +315,15 @@ export async function openAccounts(root: string, env: Environment): Promise<Acco
     }
   }
 
+  const checkLabId = (labId: unknown, currentLabId: string | null): string | null => {
+    if (labId === null) return null
+    if (typeof labId !== 'string') throw new AccountError(422, 'labId', 'malformed')
+    const lab = labs.get(labId)
+    if (!lab) throw new AccountError(422, 'labId', 'lab-not-found')
+    if (labId !== currentLabId && !lab.active) throw new AccountError(422, 'labId', 'lab-inactive')
+    return labId
+  }
+
   return {
     adminPasswordReplaced,
 
@@ -316,7 +341,6 @@ export async function openAccounts(root: string, env: Environment): Promise<Acco
       const verified = account.passwordHash
       if (!isCurrent(verified)) {
         const rehashed = await hashPassword(password)
-        // A change that landed while scrypt ran -- a reset, a deactivation -- wins over this rehash.
         if (account.passwordHash !== verified) return null
         account.passwordHash = rehashed
         await save()
@@ -327,16 +351,25 @@ export async function openAccounts(root: string, env: Environment): Promise<Acco
     get: (id) => byId(id) ?? null,
     byEmail: (email) => byEmail(email) ?? null,
     all: () => [...accounts],
-    listActive: () => accounts.filter((account) => account.active).map(({ id, name }) => ({ id, name })),
+    listActive: () =>
+      accounts
+        .filter((account) => account.active)
+        .map(({ id, name, labId }) => ({
+          id,
+          name,
+          labId,
+          labName: labId ? (labs.get(labId)?.name ?? null) : null,
+        })),
 
-    async create(by, name, email, password) {
+    async create(by, name, email, password, labId = null) {
       if (!by.administrator) throw new AccountError(403, null, 'forbidden')
       const checkedName = checkName(name)
       const address = normaliseEmail(email)
       if (!address) throw new AccountError(422, 'email', 'email-invalid')
+      checkLabId(labId, null)
       const passwordHash = await hashPassword(checkPassword(password))
-      // After scrypt, not before: a second creation sent at once is refused here, by the first.
       refuseTaken(undefined, checkedName, address)
+      const checkedLabId = checkLabId(labId, null)
       const account: Account = {
         id: newId(),
         name: checkedName,
@@ -344,6 +377,7 @@ export async function openAccounts(root: string, env: Environment): Promise<Acco
         passwordHash,
         active: true,
         administrator: false,
+        labId: checkedLabId,
         createdAt: new Date().toISOString(),
       }
       accounts.push(account)
@@ -357,11 +391,9 @@ export async function openAccounts(root: string, env: Environment): Promise<Acco
       const self = by.id === id
       if (!by.administrator && !self) throw new AccountError(403, null, 'forbidden')
       if (!account) throw new AccountError(404, null, 'not-found')
-      // Every field is checked before any is applied, so a refused field changes nothing.
       const name = change.name === undefined ? undefined : checkName(change.name)
       let email: string | undefined
       if (change.email !== undefined) {
-        // The administrator alone changes an address, the holder's own included (38.5).
         if (!by.administrator) throw new AccountError(403, 'email', 'forbidden')
         const address = normaliseEmail(change.email)
         if (!address) throw new AccountError(422, 'email', 'email-invalid')
@@ -372,11 +404,13 @@ export async function openAccounts(root: string, env: Environment): Promise<Acco
         if (!by.administrator) throw new AccountError(403, 'active', 'forbidden')
         if (account.administrator) throw new AccountError(403, 'active', 'forbidden')
       }
+      if (change.labId !== undefined) {
+        if (!by.administrator) throw new AccountError(403, 'labId', 'forbidden')
+        checkLabId(change.labId, account.labId)
+      }
       let passwordHash: string | undefined
       if (change.password !== undefined) {
         const password = checkPassword(change.password)
-        // Changing one's own asks for the current one; the administrator sets another's
-        // without it, which is the reset of 25.3.
         if (self) {
           const current = typeof change.currentPassword === 'string' ? change.currentPassword : ''
           if (!(await verifyPassword(current, account.passwordHash))) {
@@ -385,17 +419,15 @@ export async function openAccounts(root: string, env: Environment): Promise<Acco
         }
         passwordHash = await hashPassword(password)
       }
-      // After scrypt, not before: another change may have taken the name or the address meanwhile.
       refuseTaken(account, name, email)
-      // Only the fields this change names, and only after the awaits: a copy taken before
-      // scrypt ran would write back what another request changed meanwhile, a deactivation too.
+      const checkedLabId = change.labId === undefined ? undefined : checkLabId(change.labId, account.labId)
       if (name !== undefined) account.name = name
       if (email !== undefined) account.email = email
       if (change.active !== undefined) account.active = change.active
+      if (checkedLabId !== undefined) account.labId = checkedLabId
       if (passwordHash !== undefined) account.passwordHash = passwordHash
       await save()
-      // Fixed words, never the caller's keys or values: a request's text does not reach the log (20.8, 38.8).
-      const what = (['name', 'email', 'active', 'password'] as const).filter((key) => change[key] !== undefined)
+      const what = (['name', 'email', 'active', 'password', 'labId'] as const).filter((key) => change[key] !== undefined)
       console.log(`account ${account.id} changed (${what.join(', ')}) by account ${by.id} at ${new Date().toISOString()}`)
       return account
     },

@@ -6,11 +6,11 @@
  */
 import { describe, expect, test } from 'vitest'
 import type { Account } from '../../src/store/accounts.ts'
-import { authorsOf } from '../../src/store/authors.ts'
+import { authorsOf, publicAuthorsOf } from '../../src/store/authors.ts'
+import type { Lab } from '../../src/store/labs.ts'
 
-/** An account of the table below: active, no administrator, unless `change` says otherwise. */
 function account(id: string, name: string, change: Partial<Account> = {}): Account {
-  return { id, name, email: `${id}@example.org`, passwordHash: '', active: true, administrator: false, createdAt: '2026-10-04T00:00:00.000Z', ...change }
+  return { id, name, email: `${id}@example.org`, passwordHash: '', active: true, administrator: false, labId: null, createdAt: '2026-10-04T00:00:00.000Z', ...change }
 }
 
 const ACCOUNTS = [
@@ -62,5 +62,34 @@ describe('authorsOf (39.3)', () => {
 
   test('an id written twice into joined by hand is named once, in its first place', () => {
     expect(authorsOf({ creator: 'anna', collaborators: ['bram'], joined: ['bram', 'anna', 'bram'] }, accounts)).toEqual(['Bram Jansen', 'Anna de Vries'])
+  })
+})
+
+describe('publicAuthorsOf', () => {
+  test('projects only safe display name and Lab metadata, omitting account IDs, emails, hashes, and the administrator', () => {
+    const labMap = new Map<string, Lab>([
+      ['elsa-lab-agrifood', { id: 'elsa-lab-agrifood', name: 'ELSA Lab Agrifood', image: 'logo-12345678.png', active: true, createdAt: '2026-12-29T00:00:00.000Z' }],
+      ['elsa-lab-archived', { id: 'elsa-lab-archived', name: 'ELSA Lab Archived', image: null, active: false, createdAt: '2026-12-29T00:00:00.000Z' }],
+    ])
+    const table = [
+      account('admin', 'Administrator', { administrator: true, labId: 'elsa-lab-agrifood' }),
+      account('anna', 'Anna de Vries', { labId: 'elsa-lab-agrifood' }),
+      account('bram', 'Bram Jansen', { labId: 'elsa-lab-archived' }),
+      account('cees', 'Cees Bakker', { labId: null }),
+    ]
+    const result = publicAuthorsOf(
+      { creator: 'anna', collaborators: ['admin', 'bram', 'cees'], joined: ['admin', 'anna', 'bram', 'cees'] },
+      { get: (id) => table.find((entry) => entry.id === id) ?? null },
+      { get: (id) => labMap.get(id) ?? null },
+    )
+    expect(result).toEqual([
+      { name: 'Anna de Vries', lab: { id: 'elsa-lab-agrifood', name: 'ELSA Lab Agrifood' } },
+      { name: 'Bram Jansen', lab: { id: 'elsa-lab-archived', name: 'ELSA Lab Archived' } },
+      { name: 'Cees Bakker', lab: null },
+    ])
+    for (const author of result) {
+      expect(Object.keys(author).sort()).toEqual(['lab', 'name'])
+      if (author.lab) expect(Object.keys(author.lab).sort()).toEqual(['id', 'name'])
+    }
   })
 })

@@ -188,14 +188,14 @@ test("**[#196]** the accounts by address (38.2, 38.5): me answers the caller's o
   // To any logged-in account, every active account's id and name, and no address (21.4).
   const list = await api(page, cees, 'GET', '/accounts')
   const listed = (await list.json()) as Record<string, unknown>[]
-  expect(listed.map((entry) => Object.keys(entry))).toEqual(listed.map(() => ['id', 'name']))
+  expect(listed.map((entry) => Object.keys(entry))).toEqual(listed.map(() => ['id', 'name', 'labId', 'labName']))
   expect(listed.map(({ name }) => name).sort()).toEqual(['Administrator', 'Anna', 'Cees'])
   expect(await list.text()).not.toContain('@')
 
   const created = await api(page, admin, 'POST', '/accounts', { name: 'Dora', email: ' Dora@Example.org ', password: 'doras first password' })
   expect(created.status()).toBe(201)
   const dora = (await created.json()) as { id: string }
-  expect(dora).toEqual({ id: expect.stringMatching(/^[0-9a-f]{32}$/), name: 'Dora', email: 'dora@example.org', active: true, administrator: false, createdAt: expect.any(String) })
+  expect(dora).toEqual({ id: expect.stringMatching(/^[0-9a-f]{32}$/), name: 'Dora', email: 'dora@example.org', active: true, administrator: false, labId: null, createdAt: expect.any(String) })
   for (const [body, field, error] of [
     [{ name: 'Erik', email: 'erik', password: 'eriks first password' }, 'email', 'email-invalid'],
     // A body that still sends `login` sends no address.

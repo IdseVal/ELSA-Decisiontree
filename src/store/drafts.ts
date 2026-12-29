@@ -109,7 +109,7 @@ export type Swap = (id: string, tree: Tree | null) => void
  * Tree ids that would collide with a route (application.md 4.3): the two moved-from file
  * addresses, the schema, and the admin area's whole prefix.
  */
-export const RESERVED_TREE_IDS: readonly string[] = ['images', 'theme', 'schemas', 'admin']
+export const RESERVED_TREE_IDS: readonly string[] = ['images', 'theme', 'schemas', 'admin', 'labs']
 
 /** A Tree as this module holds it between writes. */
 interface Held {
