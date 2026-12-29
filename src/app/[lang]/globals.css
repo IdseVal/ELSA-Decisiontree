@@ -2774,15 +2774,43 @@ fieldset:disabled .admin-submit {
 }
 
 /* **[#249]** Below 480 the pills stand 4 apart, as the bar's controls do: `website` from `logout` too. */
-@media (max-width: 479px) {
+@media (max-width: 767px) {
+  .admin-chrome:not(.editor-chrome) {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .page-brand,
+  .admin-chrome:not(.editor-chrome) .page-controls {
+    gap: 6px;
+  }
+
   .admin-chrome:not(.editor-chrome) .admin-nav {
-    gap: 4px;
+    gap: 5px;
   }
 
   .admin-chrome:not(.editor-chrome) .admin-link,
   .admin-chrome:not(.editor-chrome) .language {
-    padding: 3px 6px;
+    padding: 3px 7px;
     font-size: 11px;
+  }
+}
+
+@media (max-width: 479px) {
+  .admin-chrome:not(.editor-chrome) {
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .page-controls,
+  .admin-chrome:not(.editor-chrome) .admin-nav {
+    gap: 3px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .admin-link,
+  .admin-chrome:not(.editor-chrome) .language {
+    padding: 2px 5px;
+    font-size: 10.5px;
   }
 }
 
@@ -2841,24 +2869,28 @@ fieldset:disabled .admin-submit {
  * stack at their usual gap of 12 inside the page's padding, and under the guaranteed height.
  */
 @media (max-width: 763px) and (max-height: 639px) {
+  .admin-page:has(.admin-cards) {
+    padding-block: 4px;
+  }
+
   .admin-cards .admin-field {
     grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr);
   }
 
   .admin-cards .admin-field input,
   .admin-cards .admin-field select {
-    height: 26px;
+    height: 24px;
   }
 
   .admin-cards .admin-submit {
-    min-height: 28px;
-    padding: 4px 12px;
+    min-height: 26px;
+    padding: 3px 12px;
   }
 
   .admin-cards .admin-hint,
   .admin-cards .admin-note {
-    font-size: 11px;
-    line-height: 13px;
+    font-size: 10.5px;
+    line-height: 12.5px;
   }
 
   .admin-cards {
@@ -2866,14 +2898,14 @@ fieldset:disabled .admin-submit {
   }
 
   .admin-cards .admin-card {
-    padding-block: 5px;
+    padding: 4px 10px;
     gap: 3px;
   }
 
   .admin-cards .admin-card h1,
   .admin-cards .admin-card h2 {
-    font-size: 15px;
-    line-height: 19px;
+    font-size: 14px;
+    line-height: 18px;
   }
 }
 
