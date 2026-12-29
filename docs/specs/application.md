@@ -728,7 +728,7 @@ The table above and `CRAWLERS` in `src/findability/robots.ts` are verified ident
   - **`WebPage`** (every Starting Page and Node page): `@id` and `url` matching canonical URL, `name`, `description` (`cut`), `inLanguage`, `isPartOf: { "@id": "<base>/<tree-id>#dataset" }`.
   - **`Question`** (`mainEntity` on `StepNode` pages only): `name` (Node title), `text` (full `reduced` description), `inLanguage`, and `suggestedAnswer` containing one `Answer` (`{ "@type": "Answer", text, url }`) for each outgoing named `relation` whose target is local OR an **available** external cross-tree target (unavailable external targets are omitted so JSON-LD never publishes broken URLs).
 
-### 16.5 `llms.txt` (`src/findability/llms.txt`)
+### 16.5 `llms.txt` (`src/findability/llms.ts`)
 
 `GET /llms.txt`, `text/plain; charset=utf-8`, `Cache-Control: public, max-age=3600`.
 Signpost listing site summary, disclaimer, every published Tree (linking to its entry page `/<tree-id>` when `startPage` is enabled or `/<tree-id>/<root>` otherwise), each Tree's dataset URL (`/<tree-id>/tree.json`) and lightweight topology URL (`/<tree-id>/graph.json`), `/schemas/elsa-graph-1.json`, the V2 URL grammar (`/<tree-id>`, `/<tree-id>/<node-id>`, `?view=graph`, `?lang=<tag>`), declared languages, and MIT / CC BY 4.0 licences.
