@@ -23,13 +23,16 @@ import { formatViolation, openTree, readTreeText, TreeInvalid, violationsOf, typ
 import { treeBytes } from '../tree/serialise.ts'
 import { isMapping } from '../tree/validate.ts'
 import { openAccounts, type Accounts } from './accounts.ts'
-import { authorsOf } from './authors.ts'
+import { publicAuthorsOf, type PublicAuthor } from './authors.ts'
 import { openDrafts, RESERVED_TREE_IDS, type Drafts } from './drafts.ts'
+import { openLabs, type LabReferences, type Labs, type PublicLab } from './labs.ts'
 import { loginLimit, type LoginLimit } from './login-limit.ts'
+import { labsOf, normalizePanelLogo, panelLogoFilePath, resolvePanelLogo, themeLogoOf, type ResolvedPanelLogo } from './panel-logo.ts'
 import { openSessions, type Sessions } from './sessions.ts'
 import { writeAtomic } from './write.ts'
 
 export { RESERVED_TREE_IDS }
+export type { PublicAuthor, PublicLab, ResolvedPanelLogo }
 
 /** The 1.0 variables and what replaced each; set, the server refuses to start (17.1). */
 const RETIRED: Readonly<Record<string, string>> = {
@@ -47,21 +50,29 @@ export interface Refused {
   reason: string
 }
 
-/**
- * What the routes ask of the store. Nothing here can return a draft, a `meta.json` or an account
- * (23.1); **[#197]** `authors` reads the two files for names, and answers nothing else (39.8).
- */
-export interface Store {
+/** Public read surface safe for all unauthenticated routes. */
+export interface PublicStoreSurface {
   /** A servable published Tree; null for a hidden, unservable, unknown or reserved id. */
   published(id: string): Tree | null
   /** Every servable published Tree's id, in id order. */
   publishedIds(): string[]
-  /**
-   * **[#197]** The names of the Authors of the servable published Tree `id`, in the order they
-   * joined it (39.3); `[]` for every id `published` answers null for, one case as 23.1 has it.
-   * The one member a public route reads an account through, and it answers names only (39.8).
-   */
+  /** Safe public Lab record (never counts or admin flags); null if unknown. */
+  publicLab(id: string): PublicLab | null
+  /** Authors of a servable published Tree in join order; `[]` for hidden/unknown/unservable. */
+  authorsOfTree(id: string): PublicAuthor[]
+  /** Display names of the Authors of a servable published Tree, in join order; `[]` if not served. */
   authors(id: string): string[]
+  /** Participating Labs of a servable published Tree, deduplicated in join order; `[]` if not served. */
+  labsOfTree(id: string): PublicLab[]
+  /** Resolved panel logo for a servable published Tree; `null` if not served. */
+  panelLogoOfTree(id: string): ResolvedPanelLogo | null
+  /** Safe filesystem path for `GET /labs/<lab-id>/<file>`, or `null`. */
+  labImagePath(labId: string, file: string): string | null
+  /** Safe filesystem path for `GET /<tree-id>/panel-logo/<file>` (servable published Trees only), or `null`. */
+  panelLogoImagePath(treeId: string, file: string): string | null
+}
+
+export interface Store extends PublicStoreSurface {
   /** The published Trees that failed validation at start, in id order (18.3). */
   refused(): Refused[]
   /**
@@ -70,6 +81,8 @@ export interface Store {
    * autosave, so the set follows the store without a restart (18.2).
    */
   swap(id: string, tree: Tree | null): void
+  /** Administrator-managed Labs (`labs.json` + `labs/<id>/`). */
+  labs: Labs
   /** **[#135]** The accounts of `accounts.json` (20.1 to 20.3). */
   accounts: Accounts
   /** **[#135]** The sessions of `sessions.json` (20.4). */
@@ -96,7 +109,17 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
   await takeLock(root)
   const treesDir = path.join(/* turbopackIgnore: true */ root, 'trees')
   await removeTemporaries(root, treesDir)
-  const accounts = await openAccounts(root, env)
+  let boundRefs: LabReferences = {
+    countAccounts: () => 0,
+    countActiveTrees: () => 0,
+    clearStaleTreeReferences: async () => undefined,
+  }
+  const labs = await openLabs(root, {
+    countAccounts: (labId) => boundRefs.countAccounts(labId),
+    countActiveTrees: (labId) => boundRefs.countActiveTrees(labId),
+    clearStaleTreeReferences: (labId) => boundRefs.clearStaleTreeReferences(labId),
+  })
+  const accounts = await openAccounts(root, env, labs)
   const admin = accounts.all().find((account) => account.administrator)!
   const sessions = await openSessions(root, accounts)
   // A reset from the environment is the recovery of a leaked password: every session of the
@@ -140,18 +163,57 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
     const at = refused.findIndex((entry) => entry.id === id)
     if (at >= 0) refused.splice(at, 1)
   }
-  const { drafts, roles } = await openDrafts(treesDir, accounts, swap, (id) => served.has(id))
+  const { drafts, roles, panelLogoContext, countActiveLabTrees, clearStaleLabReferences } = await openDrafts(
+    treesDir,
+    accounts,
+    swap,
+    (id) => served.has(id),
+    labs,
+  )
+  boundRefs = {
+    countAccounts: (labId) => accounts.all().filter((account) => account.labId === labId).length,
+    countActiveTrees: countActiveLabTrees,
+    clearStaleTreeReferences: clearStaleLabReferences,
+  }
+
+  const authorsOfTree = (id: string): PublicAuthor[] => {
+    const held = served.has(id) ? roles(id) : null
+    return held ? publicAuthorsOf(held, accounts, labs) : []
+  }
 
   return {
     published: (id) => served.get(id) ?? null,
     publishedIds: () => [...served.keys()].sort(),
-    authors: (id) => {
-      // Gated on the served set, so a hidden Tree's names reach no public route (39.8).
+    publicLab: (id) => labs.publicLab(id),
+    authorsOfTree,
+    authors: (id) => authorsOfTree(id).map((author) => author.name),
+    labsOfTree: (id) => {
       const held = served.has(id) ? roles(id) : null
-      return held ? authorsOf(held, accounts) : []
+      return held ? labsOf(held, accounts, labs) : []
+    },
+    panelLogoOfTree: (id) => {
+      const tree = served.get(id)
+      const ctx = tree ? panelLogoContext(id) : null
+      if (!tree || !ctx) return null
+      return resolvePanelLogo({
+        treeId: id,
+        participatingLabs: labsOf(ctx.meta, accounts, labs),
+        choice: normalizePanelLogo(ctx.meta.panelLogo),
+        hasCustomFile: (file) => ctx.panelLogoFiles.has(file),
+        themeLogo: themeLogoOf(id, tree.manifest, 'public'),
+        hrefMode: 'public',
+      })
+    },
+    labImagePath: (labId, file) => labs.imagePath(labId, file),
+    panelLogoImagePath: (treeId, file) => {
+      if (!served.has(treeId)) return null
+      const ctx = panelLogoContext(treeId)
+      if (!ctx) return null
+      return panelLogoFilePath(ctx.dir, normalizePanelLogo(ctx.meta.panelLogo), file, ctx.panelLogoFiles)
     },
     refused: () => [...refused],
     swap,
+    labs,
     accounts,
     sessions,
     loginLimit: loginLimit(),
@@ -337,9 +399,18 @@ function isAlive(pid: number): boolean {
   }
 }
 
-/** Deletes what an interrupted write or seed left behind: every `.tmp`, file or folder (17.3). */
 async function removeTemporaries(root: string, treesDir: string): Promise<void> {
-  const folders = [root, treesDir, ...(await listFolders(treesDir)).map((id) => path.join(/* turbopackIgnore: true */ treesDir, id))]
+  const labsDir = path.join(/* turbopackIgnore: true */ root, 'labs')
+  const treeIds = await listFolders(treesDir)
+  const labIds = await listFolders(labsDir)
+  const folders = [
+    root,
+    labsDir,
+    ...labIds.map((id) => path.join(/* turbopackIgnore: true */ labsDir, id)),
+    treesDir,
+    ...treeIds.map((id) => path.join(/* turbopackIgnore: true */ treesDir, id)),
+    ...treeIds.map((id) => path.join(/* turbopackIgnore: true */ treesDir, id, 'panel-logo')),
+  ]
   for (const folder of folders) {
     for (const name of await listNames(folder)) {
       if (name.endsWith('.tmp')) await rm(path.join(/* turbopackIgnore: true */ folder, name), { recursive: true, force: true })

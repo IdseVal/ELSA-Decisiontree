@@ -25,7 +25,19 @@ import { isId, isImageFile, isThemeFile, validateTree, type Mapping, type RawTre
 import type { Account, Accounts } from './accounts.ts'
 import { applyField, applyLanguageOperation, applyOperation, createNode, eachText, deleteNode, freshNodeId, newDraft, setFontFamily, type Field, type Operation } from './edits.ts'
 import { malformed, StoreError } from './errors.ts'
-import { imageName, MAX_IMAGE_BYTES, sniff, sniffTheme, themeName } from './images.ts'
+import { imageName, MAX_IMAGE_BYTES, sniff, sniffTheme, themeName, validateLogoUpload } from './images.ts'
+import type { Labs } from './labs.ts'
+import {
+  isActiveLabLogoReference,
+  labsOf,
+  normalizePanelLogo,
+  panelLogoFilePath,
+  resolvePanelLogo,
+  themeLogoOf,
+  validatePanelLogoAlt,
+  type PanelLogoChoice,
+  type PanelLogoState,
+} from './panel-logo.ts'
 import { mayCreate, permit, type Action, type TreeMeta } from './permissions.ts'
 import { woff2FamilyName } from './woff2.ts'
 import { writeAtomic } from './write.ts'
@@ -98,6 +110,10 @@ export interface Drafts {
    * file states a usable one (37.4).
    */
   uploadThemeFile(by: Account, id: string, bytes: Uint8Array, clientName: string): Promise<{ file: string; family?: string }>
+  panelLogoState(by: Account, id: string): PanelLogoState
+  setPanelLogo(by: Account, id: string, input: unknown): Promise<PanelLogoState>
+  uploadPanelLogo(by: Account, id: string, bytes: Uint8Array, clientName: string, alt?: unknown): Promise<PanelLogoState>
+  draftPanelLogoPath(by: Account, id: string, file: string): string | null
   /** Puts a Tree folder the store has just imported (17.4) into the set this module holds. */
   adopt(id: string): Promise<void>
 }
@@ -122,6 +138,7 @@ interface Held {
   blocking: Violation[]
   images: Set<string>
   themeFiles: Set<string>
+  panelLogoFiles: Set<string>
   published: boolean
   /** The pictures the published copy names: never removable while it names them (22.6). */
   publishedImages: Set<string>
@@ -138,12 +155,23 @@ interface Held {
  * it holds none for. The store's `authors` reads it for a published Tree (39.8); it is no member
  * of `Drafts`, so nothing a route is given answers a `meta.json` without a permission.
  */
+export interface DraftsInternal {
+  drafts: Drafts
+  roles: (id: string) => Readonly<Pick<TreeMeta, 'creator' | 'collaborators' | 'joined'>> | null
+  panelLogoContext: (id: string) => { meta: Readonly<TreeMeta>; dir: string; panelLogoFiles: ReadonlySet<string> } | null
+  countActiveLabTrees: (labId: string) => number
+  clearStaleLabReferences: (labId: string) => Promise<void>
+}
+
+const EMPTY_LABS: Pick<Labs, 'get'> = { get: () => null }
+
 export async function openDrafts(
   treesDir: string,
   accounts: Accounts,
   swap: Swap,
   servable: (id: string) => boolean,
-): Promise<{ drafts: Drafts; roles: (id: string) => Readonly<Pick<TreeMeta, 'creator' | 'collaborators' | 'joined'>> | null }> {
+  labs: Pick<Labs, 'get'> = EMPTY_LABS,
+): Promise<DraftsInternal> {
   const held = new Map<string, Held>()
   const admin = (): Account => accounts.all().find((account) => account.administrator)!
   for (const id of await listFolders(treesDir)) {
@@ -224,6 +252,21 @@ export async function openDrafts(
     await writeAtomic(path.join(tree.dir, 'meta.json'), `${JSON.stringify(tree.meta, null, 2)}\n`)
   }
 
+  function panelLogoStateOf(tree: Held): PanelLogoState {
+    const participatingLabs = labsOf(tree.meta, accounts, labs)
+    const panelLogo = normalizePanelLogo(tree.meta.panelLogo)
+    const manifest = tree.raw ? draftOf(rawOf(tree, tree.raw), tree.dir, []).manifest : null
+    const resolved = resolvePanelLogo({
+      treeId: tree.id,
+      participatingLabs,
+      choice: panelLogo,
+      hasCustomFile: (file) => tree.panelLogoFiles.has(file),
+      themeLogo: themeLogoOf(tree.id, manifest, 'admin'),
+      hrefMode: 'admin',
+    })
+    return { panelLogo, resolved, participatingLabs }
+  }
+
   /** The write response of 22.3 for the Node `nodeId` of `draft`, or the manifest's for null. */
   async function respond(tree: Held, draft: Draft, nodeId: string | null, also: string[] = []): Promise<WriteResponse> {
     const where = nodeId ?? 'manifest'
@@ -270,6 +313,7 @@ export async function openDrafts(
         blocking: [],
         images: new Set(),
         themeFiles: new Set(),
+        panelLogoFiles: new Set(),
         published: false,
         publishedImages: new Set(),
         queue: Promise.resolve(),
@@ -502,13 +546,142 @@ export async function openDrafts(
       return path.join(tree.dir, 'images', file)
     },
 
+    panelLogoState(by, id) {
+      return panelLogoStateOf(allowed(by, id, 'read'))
+    },
+
+    async setPanelLogo(by, id, input) {
+      const tree = allowed(by, id, 'edit')
+      return serial(tree, async () => {
+        if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+          throw new StoreError(422, 'malformed')
+        }
+        const body = input as Record<string, unknown>
+        const participating = labsOf(tree.meta, accounts, labs)
+        const previous = normalizePanelLogo(tree.meta.panelLogo)
+        let nextChoice: PanelLogoChoice
+
+        if (body.kind === 'auto') {
+          nextChoice = { kind: 'auto' }
+        } else if (body.kind === 'lab') {
+          if (typeof body.labId !== 'string' || body.labId.length === 0) {
+            throw new StoreError(422, 'malformed')
+          }
+          if (participating.length < 2) {
+            throw new StoreError(422, 'multi-lab-required')
+          }
+          const chosen = participating.find((lab) => lab.id === body.labId)
+          if (!chosen) {
+            throw new StoreError(422, 'lab-not-participating')
+          }
+          if (chosen.imageHref === null) {
+            throw new StoreError(422, 'lab-has-no-logo')
+          }
+          nextChoice = { kind: 'lab', labId: chosen.id }
+        } else if (body.kind === 'custom') {
+          if (previous.kind !== 'custom') {
+            throw new StoreError(422, 'malformed')
+          }
+          const checkedAlt = validatePanelLogoAlt(body.alt)
+          if (!checkedAlt.ok) {
+            throw new StoreError(422, 'malformed')
+          }
+          nextChoice = checkedAlt.value ? { kind: 'custom', file: previous.file, alt: checkedAlt.value } : { kind: 'custom', file: previous.file }
+        } else {
+          throw new StoreError(422, 'malformed')
+        }
+
+        tree.meta = { ...tree.meta, panelLogo: nextChoice }
+        await writeMeta(tree)
+        if (previous.kind === 'custom' && nextChoice.kind !== 'custom') {
+          await rm(path.join(tree.dir, 'panel-logo', previous.file), { force: true }).catch(() => undefined)
+          tree.panelLogoFiles.delete(previous.file)
+        }
+        return panelLogoStateOf(tree)
+      })
+    },
+
+    async uploadPanelLogo(by, id, bytes, clientName, alt) {
+      const tree = allowed(by, id, 'upload')
+      return serial(tree, async () => {
+        const participating = labsOf(tree.meta, accounts, labs)
+        if (participating.length < 2) {
+          throw new StoreError(422, 'multi-lab-required')
+        }
+        const checkedAlt = validatePanelLogoAlt(alt)
+        if (!checkedAlt.ok) {
+          throw new StoreError(422, 'malformed')
+        }
+        const validated = validateLogoUpload(bytes, clientName)
+        if (!validated.ok) {
+          throw new StoreError(validated.status, validated.error)
+        }
+        const nextFile = validated.value.file
+        const folder = path.resolve(tree.dir, 'panel-logo')
+        const target = path.resolve(folder, nextFile)
+        if (!target.startsWith(`${folder}${path.sep}`)) {
+          throw new StoreError(422, 'malformed')
+        }
+        await mkdir(folder, { recursive: true })
+        await writeAtomic(target, bytes)
+        tree.panelLogoFiles.add(nextFile)
+
+        const previous = normalizePanelLogo(tree.meta.panelLogo)
+        const nextChoice: PanelLogoChoice = checkedAlt.value
+          ? { kind: 'custom', file: nextFile, alt: checkedAlt.value }
+          : { kind: 'custom', file: nextFile }
+        tree.meta = { ...tree.meta, panelLogo: nextChoice }
+        await writeMeta(tree)
+
+        if (previous.kind === 'custom' && previous.file !== nextFile) {
+          await rm(path.join(folder, previous.file), { force: true }).catch(() => undefined)
+          tree.panelLogoFiles.delete(previous.file)
+        }
+        return panelLogoStateOf(tree)
+      })
+    },
+
+    draftPanelLogoPath(by, id, file) {
+      const tree = allowed(by, id, 'read')
+      return panelLogoFilePath(tree.dir, normalizePanelLogo(tree.meta.panelLogo), file, tree.panelLogoFiles)
+    },
+
     async adopt(id) {
       const tree = await load(treesDir, id, admin().id)
       held.set(id, tree)
       if (tree.published) swap(id, await openTree(tree.dir, { served: true }))
     },
   }
-  return { drafts, roles: (id) => held.get(id)?.meta ?? null }
+
+  return {
+    drafts,
+    roles: (id) => held.get(id)?.meta ?? null,
+    panelLogoContext: (id) => {
+      const tree = held.get(id)
+      return tree ? { meta: tree.meta, dir: tree.dir, panelLogoFiles: tree.panelLogoFiles } : null
+    },
+    countActiveLabTrees: (labId) => {
+      let count = 0
+      for (const tree of held.values()) {
+        if (isActiveLabLogoReference(tree.meta, labId, accounts, labs)) count += 1
+      }
+      return count
+    },
+    clearStaleLabReferences: async (labId) => {
+      for (const tree of held.values()) {
+        const current = normalizePanelLogo(tree.meta.panelLogo)
+        if (current.kind === 'lab' && current.labId === labId && !isActiveLabLogoReference(tree.meta, labId, accounts, labs)) {
+          await serial(tree, async () => {
+            const latest = normalizePanelLogo(tree.meta.panelLogo)
+            if (latest.kind === 'lab' && latest.labId === labId && !isActiveLabLogoReference(tree.meta, labId, accounts, labs)) {
+              tree.meta = { ...tree.meta, panelLogo: { kind: 'auto' } }
+              await writeMeta(tree)
+            }
+          })
+        }
+      }
+    },
+  }
 
   /**
    * **[#180]** `use-library-font` (37.3): the library family's two files copied into the Tree's
@@ -624,6 +797,7 @@ async function load(treesDir: string, id: string, administrator: string): Promis
     blocking: [],
     images: new Set(await listFiles(path.join(dir, 'images'))),
     themeFiles: new Set(await listFiles(path.join(dir, 'theme'))),
+    panelLogoFiles: new Set(await listFiles(path.join(dir, 'panel-logo'))),
     published: false,
     publishedImages: new Set(),
     queue: Promise.resolve(),
