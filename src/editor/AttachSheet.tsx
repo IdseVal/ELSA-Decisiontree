@@ -30,8 +30,7 @@ import { Hint } from './Hint.tsx'
 import type { FieldLimit } from './mode.ts'
 import { deleteImage, type Uploaded } from './writes.ts'
 
-/** The credit and the description are 120 characters each (tree-format.md 5.7). */
-const LIMIT: FieldLimit = { characters: 120 }
+const LIMIT: FieldLimit = { characters: 300 }
 
 /** The chrome words the Sheet says; strings, because a client component takes no module. */
 export interface AttachWords {

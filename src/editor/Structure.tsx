@@ -30,8 +30,8 @@ import { keyOf, plainLine } from './fields.ts'
 import type { FieldLimit } from './mode.ts'
 import type { Answer, Change, Refusal, WriteResponse } from './writes.ts'
 
-/** **[#179]** The ending's words, and **[#222]** a next step's, are at most 19 characters (tree-format.md 5.7). */
-const WORDS_LIMIT: FieldLimit = { characters: 19 }
+const RELATION_LIMIT: FieldLimit = { characters: 80 }
+const ENDING_LIMIT: FieldLimit = { characters: 40 }
 
 /**
  * The address of a Node under the page `here` (4.1): `/<here's path>/<id>`, the query
@@ -194,9 +194,8 @@ export function WordsForm({ nodeId, lang, count, fills, canEnd, words }: { nodeI
     setBusy(true)
     setError(null)
     const form = event.currentTarget
-    const link = ends ? 'end' : 'answer'
-    // At five the `+` goes with the Sheet, so the new words take the focus once the page has them.
-    const focus = link === 'answer' && fills ? keyOf(nodeId, `answers[${count}].label.${lang}`) : undefined
+    const link = ends ? 'end' : 'relation'
+    const focus = link === 'relation' && fills ? keyOf(nodeId, `relations[${count}].label.${lang}`) : undefined
     api.operate(nodeId, { create: { from: { node: nodeId, link, label: { [lang]: text.trim() } } } }, focus, (answer) => {
       setBusy(false)
       if (!accepted(answer)) {
@@ -204,12 +203,13 @@ export function WordsForm({ nodeId, lang, count, fills, canEnd, words }: { nodeI
         return
       }
       closeSheetAround(form)
-      if (link === 'answer') form.closest('details')?.querySelector('summary')?.focus()
+      if (link === 'relation') form.closest('details')?.querySelector('summary')?.focus()
     })
   }
 
   const id = `${nodeId}-add-words`
   const name = ends ? words.endingText : words.nextStepWords
+  const activeLimit = ends ? ENDING_LIMIT : RELATION_LIMIT
   return (
     <form ref={root} className={`structure-form structure-form--${ends ? 'end' : 'next'}`} noValidate onSubmit={onSubmit}>
       <h2>{words.addNextStep}</h2>
@@ -240,11 +240,11 @@ export function WordsForm({ nodeId, lang, count, fills, canEnd, words }: { nodeI
             value={text}
             placeholder={name}
             disabled={api.readOnly}
-            onChange={(event) => setText(heldToLimit(event.target, text, plainLine(event.target.value), WORDS_LIMIT))}
+            onChange={(event) => setText(heldToLimit(event.target, text, plainLine(event.target.value), activeLimit))}
           />
           <span className="editor-pill structure-ending-count">
             <span aria-label={words.characters}>
-              {countedLength(text)} / {WORDS_LIMIT.characters}
+              {countedLength(text)} / {activeLimit.characters}
             </span>
           </span>
         </span>
@@ -277,7 +277,7 @@ export function AnswerMoves({ nodeId, index, count, words }: { nodeId: string; i
   const api = useEditor()
   const move = (event: MouseEvent, to: number): void => {
     event.preventDefault()
-    api.operate(nodeId, { op: 'move-answer', index, to })
+    api.operate(nodeId, { op: 'reorder-relations', index, to })
   }
   return (
     <>

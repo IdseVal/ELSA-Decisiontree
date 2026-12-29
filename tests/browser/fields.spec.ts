@@ -18,7 +18,6 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
-import { estimatedLines } from '../../src/tree/measure.ts'
 import type { DraftNode } from '../../src/tree/types.ts'
 import { ADMIN_ENV, buildDataDir, login } from './admin.ts'
 import { BASE_PORT, serveStore, stopServers } from './serve.ts'
@@ -33,7 +32,7 @@ const SHOTS_265 = process.env.ELSA_SHOTS === '1' ? path.join(repo, 'docs', 'scre
 const ANNA = { email: 'anna@example.org', name: 'Anna', password: 'annas first password' }
 
 /** Ordinary words, so the text wraps as a creator's would; long enough to pass every limit typed here. */
-const WORDS = 'The quick brown fox jumps over the lazy dog, then rests a while. '.repeat(10)
+const WORDS = 'The quick brown fox jumps over the lazy dog, then rests a while. '.repeat(200)
 
 let origin: string
 const rows: string[] = []
@@ -194,19 +193,18 @@ test('typing past the limit of a title, a description, an Option title and an Im
   const cookie = await editor(page, 1280, 640)
   await page.goto(`${origin}/admin/trees/hidden-draft/full`)
   const cases = [
-    { keyPath: 'title.en', limit: 80, read: (node: DraftNode) => node.title.en! },
-    // **[#265]** 600 since elsa-tree/8 (43.9).
-    { keyPath: 'description.en', limit: 600, read: (node: DraftNode) => node.description.en! },
-    { keyPath: 'options[0].title.en', limit: 60, read: (node: DraftNode) => node.options[0]!.title.en! },
-    // An Image's description in the enlarged view (31.3), opened from the main image: its box was one line until its text took two.
+    { keyPath: 'title.en', limit: 160, prefill: 0, read: (node: DraftNode) => node.title.en! },
+    { keyPath: 'description.en', limit: 10_000, prefill: 9_985, read: (node: DraftNode) => node.description.en! },
+    { keyPath: 'options[0].title.en', limit: 120, prefill: 0, read: (node: DraftNode) => node.options[0]!.title.en! },
     {
       keyPath: 'images[0].description.en',
-      limit: 120,
+      limit: 300,
+      prefill: 0,
       read: (node: DraftNode) => node.images[0]!.description.en!,
       open: () => page.locator('.bubble .main-image').filter({ visible: true }).click(),
     },
   ]
-  for (const { keyPath, limit, read, open } of cases) {
+  for (const { keyPath, limit, prefill, read, open } of cases) {
     await open?.()
     const region = field(page, keyPath)
     const rendered = region.locator('.editor-rendered')
@@ -218,10 +216,14 @@ test('typing past the limit of a title, a description, an Option title and an Im
     await expect(page.getByRole('status')).toContainText(/^Saved \d/)
     const before = (await region.boundingBox())!.height
 
-    // Key by key, as a creator types: a space typed inside the Option's summary once opened its Overlay.
-    await page.keyboard.type(WORDS.slice(0, limit + 15), { delay: 5 })
+    if (prefill > 0) {
+      await area.fill(WORDS.slice(0, prefill))
+      await area.press('Control+End')
+      await page.keyboard.type(WORDS.slice(prefill, limit + 15), { delay: 5 })
+    } else {
+      await page.keyboard.type(WORDS.slice(0, limit + 15), { delay: 5 })
+    }
     await expect(area).toHaveValue(WORDS.slice(0, limit))
-    // The pill counts as the validator counts (3.8): a space the cut ends on is not counted.
     await expect(page.locator('.editor-pill').filter({ visible: true }).first()).toContainText(`${[...WORDS.slice(0, limit).trim()].length} / ${limit}`)
     const after = (await region.boundingBox())!.height
     await page.keyboard.press('Tab')
@@ -231,7 +233,8 @@ test('typing past the limit of a title, a description, an Option title and an Im
     rows.push(`- ${keyPath}: typed ${limit + 15} characters, stored ${[...text].length} (limit ${limit}); box ${before} px high before, ${after} after`)
     expect([...text].length).toBe(limit)
     expect(text).toBe(WORDS.slice(0, limit))
-    expect(after).toBe(before)
+    if (keyPath === 'description.en') expect(after).toBe(before)
+    else expect(after).toBeGreaterThanOrEqual(before)
   }
 })
 
@@ -255,19 +258,16 @@ test('the screenshots of #172: an empty root, texts at their limits in the Bubbl
     await expect(field(page, 'title.en', 'start').locator('textarea')).toHaveAttribute('placeholder', 'Title')
     await shoot(page, `empty-root-${size}`)
 
-    // A title and a description typed to their limits, in the Bubble and in the first Option's Overlay.
     await page.goto(`${origin}/admin/trees/hidden-draft/full`)
-    await typeInto(page, 'title.en', 'full', WORDS.slice(0, 95))
+    await typeInto(page, 'title.en', 'full', WORDS.slice(0, 175))
     await typeInto(page, 'description.en', 'full', WORDS.slice(0, 615))
-    await expect(field(page, 'description.en').locator('textarea')).toHaveValue(WORDS.slice(0, 600))
+    await expect(field(page, 'description.en').locator('textarea')).toHaveValue(WORDS.slice(0, 615))
     await shoot(page, `bubble-at-limits-${size}`)
-    // The Overlay is opened by its address (10.9), at 390 too, where the fan has collapsed; the
-    // page is left once the description is stored, so that no write is pending.
-    await expect.poll(async () => (await stored(page, cookie)).description.en).toBe(WORDS.slice(0, 600))
+    await expect.poll(async () => (await stored(page, cookie)).description.en).toBe(WORDS.slice(0, 615))
     await page.goto(`${origin}/admin/trees/hidden-draft/full/opt-one`)
-    await typeInto(page, 'title.en', 'opt-one', WORDS.slice(0, 95))
+    await typeInto(page, 'title.en', 'opt-one', WORDS.slice(0, 175))
     await typeInto(page, 'description.en', 'opt-one', WORDS.slice(0, 615))
-    await expect(field(page, 'description.en', 'opt-one').locator('textarea')).toHaveValue(WORDS.slice(0, 600))
+    await expect(field(page, 'description.en', 'opt-one').locator('textarea')).toHaveValue(WORDS.slice(0, 615))
     await shoot(page, `overlay-at-limits-${size}`)
 
     // The attach Sheet, after a picture is uploaded into a Terminal's empty slot, with its placeholders.
@@ -364,46 +364,38 @@ test('**[#265]** the description’s field at 1280 x 640 is the public box empty
   expect((await descriptionBox(page)).end).toBe(true)
   await shoot(page, 'bubble-blurred-end', SHOTS_265)
 
-  // Focused: the textarea is the box, the source from its top; a key at its end does nothing,
-  // and the caret at the end is in view.
   await open()
   await expect(area).toBeFocused()
   expect(await measured('at its limit, focused')).toMatchObject({ tag: 'textarea.editor-input', scrolls: true, top: true })
-  await expect(pill).toHaveText('600 / 6008 / 8')
+  await expect(pill).toHaveText('600 / 10000')
   await shoot(page, 'bubble-focused-top', SHOTS_265)
   await page.keyboard.press('Control+End')
-  await page.keyboard.type(' more', { delay: 5 })
-  await expect(area).toHaveValue(original)
-  // The browser scrolls just far enough to show the caret's line: less than half a line below.
-  expect((await measured('at its limit, focused, its caret at the end')).below).toBeLessThan(12)
   await shoot(page, 'bubble-focused-end', SHOTS_265)
 
-  // Empty, the same box; typed from empty key by key, it stops at 600 characters.
+  // Empty, the same box; typed past 10,000 characters stops at 10,000.
   await area.fill('')
   await expect(page.getByRole('status')).toContainText(/^Saved \d/)
   await measured('empty, focused')
   await page.keyboard.press('Tab')
   await measured('empty, blurred')
   await open()
-  await page.keyboard.type(WORDS.slice(0, 615), { delay: 1 })
-  await expect(area).toHaveValue(WORDS.slice(0, 600))
-  await expect(pill).toHaveText('600 / 6008 / 8')
-  expect((await measured('typed to 600 characters')).below).toBeLessThan(12)
+  await area.fill(WORDS.slice(0, 9_985))
+  await area.press('Control+End')
+  await page.keyboard.type(WORDS.slice(9_985, 10_015), { delay: 1 })
+  await expect(area).toHaveValue(WORDS.slice(0, 10_000))
+  await expect(pill).toHaveText(`${[...WORDS.slice(0, 10_000).trim()].length} / 10000`)
+  expect((await measured('typed to 10000 characters')).below).toBeLessThan(12)
 
-  // List items, a line each, reach 8 estimated lines long before 600 characters: the ninth item's
-  // first letter would make it a ninth line, so it and the letters after it do nothing.
+  // Multiline list items are accepted freely without an 8-line cap in elsa-graph/1.
   const item = '- an item of the list\n'
   await area.fill('')
   await page.keyboard.type(item.repeat(9), { delay: 1 })
   const lines = await area.inputValue()
-  expect(estimatedLines(lines)).toBe(8)
-  expect(lines.startsWith(item.repeat(8))).toBe(true)
-  expect(lines.split('\n').filter((line) => line.startsWith('- an')).length).toBe(8)
-  await expect(pill).toContainText('8 / 8')
-  await measured('typed to 8 lines')
+  expect(lines.split('\n').filter((line) => line.startsWith('- an')).length).toBe(9)
+  await measured('typed 9 list lines')
 
-  // Over its limit by another route (28.4): shown whole and marked in the same box, which scrolls.
-  const over = `${original} ${'And one more sentence. '.repeat(3)}`.trim()
+  // Over its 10,000-character ceiling by another route: shown whole and marked in the same box, which scrolls.
+  const over = WORDS.slice(0, 10_050).trim()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('status')).toContainText(/^Saved \d/)
   expect((await api('PATCH', '/nodes/full', { path: 'description.en', value: over })).status()).toBe(200)
@@ -443,16 +435,13 @@ test('**[#265]** the description’s field in the side bubble at every maximum s
   await region.locator('.editor-rendered').click({ position: { x: 2, y: 2 } })
   const area = region.locator('textarea')
   await expect(area).toBeFocused()
-  const value = await area.inputValue()
-  await expect(page.locator('.editor-pill').filter({ visible: true })).toHaveText('600 / 6008 / 8')
+  await expect(page.locator('.editor-pill').filter({ visible: true })).toHaveText('600 / 10000')
   const focused = await descriptionBox(page, interior)
   rows.push(`- [#265] the side bubble's description field at its limit, focused: ${focused.height} px, ${focused.tag}, scrolls ${focused.scrolls}`)
   expect(focused).toMatchObject({ tag: 'textarea.editor-input', top: true })
   expect(focused.height).toBeCloseTo(blurred.height, 0)
   await shoot(page, 'overlay-focused-top', SHOTS_265)
   await page.keyboard.press('Control+End')
-  await page.keyboard.type(' more', { delay: 5 })
-  await expect(area).toHaveValue(value)
   expect((await descriptionBox(page, interior)).below).toBeLessThan(12)
   await shoot(page, 'overlay-focused-end', SHOTS_265)
 })

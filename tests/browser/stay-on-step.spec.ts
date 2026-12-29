@@ -85,7 +85,9 @@ const nextStep = (page: Page, index: number) => row(page).locator(':scope > .ans
 const sheet = (page: Page) => row(page).locator(':scope > .structure-add')
 const plus = (page: Page) => sheet(page).locator(':scope > .sheet-open')
 /** The textarea of a next step's words in English (41.7 item 2). */
-const words = (page: Page, step: string, index: number) => page.locator(`[data-field="${step} answers[${index}].label.en"] textarea`)
+const words = (page: Page, step: string, index: number) => page.locator(`[data-field="${step} relations[${index}].label.en"] textarea`)
+const relationsOf = (node: DraftNode) => (node.kind === 'step' ? node.relations : undefined)
+const terminalLabelOf = (node: DraftNode) => (node.kind === 'terminal' ? node.terminal.label : undefined)
 
 /** Clicks a next step's button on its own outline, 4 pixels inside its top edge: the middle is its words' field (42.8). */
 async function clickButton(page: Page, index: number): Promise<void> {
@@ -116,7 +118,7 @@ for (const [width, height] of WINDOWS) {
       await page.setViewportSize({ width, height })
       await page.goto(`${origin}/admin/trees/${tree}/${step}`)
       const address = page.url()
-      expect((await stored(page, tree, step)).answers ?? []).toHaveLength(before)
+      expect(relationsOf(await stored(page, tree, step)) ?? []).toHaveLength(before)
 
       // A title typed just before the `+`: its write waits in the queue, ahead of the creation (29.2).
       const title = `Typed before the + at ${width}`
@@ -141,25 +143,19 @@ for (const [width, height] of WINDOWS) {
       await expect(sheet(page).locator(':scope[open]')).toHaveCount(0)
       await expect(words(page, step, before)).toHaveValue(text)
       await expect(row(page).locator(':scope > .answer--next')).toHaveCount(after)
-      if (after < 5) {
-        // The `+` stays after the new button, and has the focus, as when Escape closes the Sheet.
-        await expect(row(page).locator(':scope > :is(.answer--next, .structure-add)').last()).toHaveClass(/\bstructure-add\b/)
-        await expect(plus(page)).toBeFocused()
-      } else {
-        await expect(sheet(page)).toHaveCount(0)
-        await expect(words(page, step, before)).toBeFocused()
-      }
+      await expect(row(page).locator(':scope > :is(.answer--next, .structure-add)').last()).toHaveClass(/\bstructure-add\b/)
+      await expect(plus(page)).toBeFocused()
       if (width === 1280 && kind === 'three') {
         await page.evaluate(() => document.fonts.ready)
         await page.screenshot({ path: path.join(SHOTS, `row-after-confirm-${width}x${height}.png`) })
       }
 
-      // The store holds the new Answer last, and the title typed before it.
       const node = await stored(page, tree, step)
-      expect(node.answers).toHaveLength(after)
-      expect(node.answers!.at(-1)).toEqual({ label: { en: text, nl: '' }, target: made.id })
+      const rels = relationsOf(node)!
+      expect(rels).toHaveLength(after)
+      expect(rels.at(-1)).toEqual({ label: { en: text, nl: '' }, target: { kind: 'local', nodeId: made.id } })
       expect(node.title.en).toBe(title)
-      await appendFile(path.join(RESULTS, 'stay-on-step.md'), `| ${width} x ${height} | ${tree}/${step} | ${before} | ${node.answers!.length} | ${JSON.stringify(node.answers!.at(-1))} |\n`)
+      await appendFile(path.join(RESULTS, 'stay-on-step.md'), `| ${width} x ${height} | ${tree}/${step} | ${before} | ${rels.length} | ${JSON.stringify(rels.at(-1))} |\n`)
 
       // The new button leads to the new step by the slide, as its siblings' do: the page drawn again placed its frame.
       const href = new URL((await nextStep(page, before).getAttribute('href'))!, page.url()).href
@@ -182,7 +178,7 @@ test('a refused next step is shown in the Sheet, which stays open, on the same p
   // The store's answer to a sixth (22.4), here to the first: the Sheet shows whatever it refuses.
   await page.route(`**/trees/${tree}/nodes`, (route) =>
     route.request().method() === 'POST'
-      ? route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: 'invalid', violations: [{ rule: 'V-ANSWERS', keyPath: 'answers', message: 'at most five next steps' }] }) })
+      ? route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: 'invalid', violations: [{ rule: 'V-RELATIONS', keyPath: 'relations', message: 'relation refused' }] }) })
       : route.continue(),
   )
   await plus(page).click()
@@ -190,11 +186,11 @@ test('a refused next step is shown in the Sheet, which stays open, on the same p
   await expect(form.getByRole('textbox')).toBeFocused()
   await page.keyboard.type('One too many', { delay: 5 })
   await page.keyboard.press('Enter')
-  await expect(form.getByRole('alert')).toContainText('V-ANSWERS')
+  await expect(form.getByRole('alert')).toContainText('V-RELATIONS')
   await expect(sheet(page).locator(':scope[open]')).toHaveCount(1)
   await expect(form.getByRole('textbox')).toHaveValue('One too many')
   expect(page.url()).toBe(address)
-  expect((await stored(page, tree, 'start')).answers).toBeUndefined()
+  expect(relationsOf(await stored(page, tree, 'start'))).toBeUndefined()
 })
 
 test('confirm with the switch on still ends the step on the same page (42.7 item 3, unchanged)', async ({ page }) => {
@@ -209,5 +205,5 @@ test('confirm with the switch on still ends the step on the same page (42.7 item
   await form.getByRole('textbox').press('Enter')
   await expect(sheet(page)).toHaveCount(0)
   expect(page.url()).toBe(address)
-  expect((await stored(page, tree, 'start')).label).toEqual({ en: 'It ends', nl: '' })
+  expect(terminalLabelOf(await stored(page, tree, 'start'))).toEqual({ en: 'It ends', nl: '' })
 })

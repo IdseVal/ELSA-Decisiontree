@@ -1,6 +1,6 @@
 {
-  "$schema": "/schemas/elsa-tree-9.json",
-  "format": "elsa-tree/9",
+  "$schema": "/schemas/elsa-graph-1.json",
+  "format": "elsa-graph/1",
   "languages": [
     "en"
   ],
@@ -27,33 +27,187 @@
         {
           "kind": "legal",
           "label": {
-            "en": "Article 1"
+            "en": "Source 1"
           },
-          "url": "https://example.org/article-1"
+          "url": "https://example.org/s/1"
         },
         {
           "kind": "legal",
           "label": {
-            "en": "Article 2"
+            "en": "Source 2"
           },
-          "url": "https://example.org/article-2"
+          "url": "https://example.org/s/2"
         },
         {
           "kind": "legal",
           "label": {
-            "en": "Article 3"
+            "en": "Source 3"
           },
-          "url": "https://example.org/article-3"
+          "url": "https://example.org/s/3"
         },
         {
           "kind": "legal",
           "label": {
-            "en": "Article 4"
+            "en": "Source 4"
           },
-          "url": "https://example.org/article-4"
+          "url": "https://example.org/s/4"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 5"
+          },
+          "url": "https://example.org/s/5"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 6"
+          },
+          "url": "https://example.org/s/6"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 7"
+          },
+          "url": "https://example.org/s/7"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 8"
+          },
+          "url": "https://example.org/s/8"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 9"
+          },
+          "url": "https://example.org/s/9"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 10"
+          },
+          "url": "https://example.org/s/10"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 11"
+          },
+          "url": "https://example.org/s/11"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 12"
+          },
+          "url": "https://example.org/s/12"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 13"
+          },
+          "url": "https://example.org/s/13"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 14"
+          },
+          "url": "https://example.org/s/14"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 15"
+          },
+          "url": "https://example.org/s/15"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 16"
+          },
+          "url": "https://example.org/s/16"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 17"
+          },
+          "url": "https://example.org/s/17"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 18"
+          },
+          "url": "https://example.org/s/18"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 19"
+          },
+          "url": "https://example.org/s/19"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 20"
+          },
+          "url": "https://example.org/s/20"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 21"
+          },
+          "url": "https://example.org/s/21"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 22"
+          },
+          "url": "https://example.org/s/22"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 23"
+          },
+          "url": "https://example.org/s/23"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 24"
+          },
+          "url": "https://example.org/s/24"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 25"
+          },
+          "url": "https://example.org/s/25"
+        },
+        {
+          "kind": "legal",
+          "label": {
+            "en": "Source 26"
+          },
+          "url": "https://example.org/s/26"
         }
       ],
-      "answers": [
+      "relations": [
         {
           "label": {
             "en": "Yes"

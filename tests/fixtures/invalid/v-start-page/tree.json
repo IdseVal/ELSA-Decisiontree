@@ -1,6 +1,6 @@
 {
-  "$schema": "/schemas/elsa-tree-9.json",
-  "format": "elsa-tree/9",
+  "$schema": "/schemas/elsa-graph-1.json",
+  "format": "elsa-graph/1",
   "languages": [
     "en"
   ],
@@ -23,12 +23,12 @@
       "metadata": {
         "version": "1.0"
       },
-      "answers": [
+      "relations": [
         {
           "label": {
             "en": "Yes"
           },
-          "target": "other-tree:yes-end"
+          "target": "yes-end"
         },
         {
           "label": {
@@ -36,35 +36,32 @@
           },
           "target": "no-end"
         }
-      ],
-      "options": [
-        {
-          "title": {
-            "en": "What does it mean?"
-          },
-          "target": "detail"
-        }
       ]
     },
     {
-      "id": "detail",
+      "id": "yes-end",
       "title": {
-        "en": "What it means"
+        "en": "Yes"
       },
       "description": {
-        "en": "This is explanation only. Go back to the previous step to answer."
+        "en": "Applies."
       },
       "metadata": {
         "version": "1.0"
+      },
+      "terminal": {
+        "label": {
+          "en": "Applies"
+        }
       }
     },
     {
       "id": "no-end",
       "title": {
-        "en": "It does not apply"
+        "en": "No"
       },
       "description": {
-        "en": "The walk ends here."
+        "en": "Does not apply."
       },
       "metadata": {
         "version": "1.0"
@@ -75,5 +72,20 @@
         }
       }
     }
-  ]
+  ],
+  "startPage": {
+    "title": {
+      "en": "Welcome"
+    },
+    "description": {
+      "en": "Intro text."
+    },
+    "image": {
+      "file": "missing.png",
+      "description": {
+        "en": "A missing cover image"
+      },
+      "credit": "Someone"
+    }
+  }
 }

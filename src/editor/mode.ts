@@ -20,7 +20,7 @@ export interface EditMode {
   /** The addresses and the pictures (34.3): `/admin/trees/...` and the admin image route. */
   links: Links
   /** The draft's declared languages, for the rim's tags (28.3). */
-  languages: string[]
+  languages: readonly string[]
   /** The chrome strings the editor's client components say, as strings. */
   words: EditorWords
   slots: EditorSlots

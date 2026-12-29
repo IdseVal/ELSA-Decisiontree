@@ -1,6 +1,6 @@
 {
-  "$schema": "/schemas/elsa-tree-9.json",
-  "format": "elsa-tree/9",
+  "$schema": "/schemas/elsa-graph-1.json",
+  "format": "elsa-graph/1",
   "languages": [
     "en",
     "nl"
@@ -21,13 +21,13 @@
         "nl": "Is het van toepassing?"
       },
       "description": {
-        "en": "[term 1](#term-1) [term 2](#term-2) [term 3](#term-3) [term 4](#term-4) [term 5](#term-5) [term 6](#term-6) [term 7](#term-7) [term 8](#term-8) [term 9](#term-9)",
-        "nl": "[term 1](#term-1) [term 2](#term-2) [term 3](#term-3) [term 4](#term-4) [term 5](#term-5) [term 6](#term-6) [term 7](#term-7) [term 8](#term-8) [term 9](#term-9)"
+        "en": "[e1](#e1) [e2](#e2) [e3](#e3) [e4](#e4) [e5](#e5) [e6](#e6) [e7](#e7) [e8](#e8) [e9](#e9) [e10](#e10) [e11](#e11) [e12](#e12) [e13](#e13) [e14](#e14) [e15](#e15) [e16](#e16) [e17](#e17) [e18](#e18) [e19](#e19) [e20](#e20) [e21](#e21) [e22](#e22) [e23](#e23) [e24](#e24) [e25](#e25) [e26](#e26) [e27](#e27) [e28](#e28) [e29](#e29) [e30](#e30) [e31](#e31) [e32](#e32) [e33](#e33) [e34](#e34) [e35](#e35) [e36](#e36) [e37](#e37) [e38](#e38) [e39](#e39) [e40](#e40) [e41](#e41) [e42](#e42) [e43](#e43) [e44](#e44) [e45](#e45) [e46](#e46) [e47](#e47) [e48](#e48) [e49](#e49) [e50](#e50) [e51](#e51)",
+        "nl": "[e1](#e1) [e2](#e2) [e3](#e3) [e4](#e4) [e5](#e5) [e6](#e6) [e7](#e7) [e8](#e8) [e9](#e9) [e10](#e10) [e11](#e11) [e12](#e12) [e13](#e13) [e14](#e14) [e15](#e15) [e16](#e16) [e17](#e17) [e18](#e18) [e19](#e19) [e20](#e20) [e21](#e21) [e22](#e22) [e23](#e23) [e24](#e24) [e25](#e25) [e26](#e26) [e27](#e27) [e28](#e28) [e29](#e29) [e30](#e30) [e31](#e31) [e32](#e32) [e33](#e33) [e34](#e34) [e35](#e35) [e36](#e36) [e37](#e37) [e38](#e38) [e39](#e39) [e40](#e40) [e41](#e41) [e42](#e42) [e43](#e43) [e44](#e44) [e45](#e45) [e46](#e46) [e47](#e47) [e48](#e48) [e49](#e49) [e50](#e50) [e51](#e51)"
       },
       "metadata": {
         "version": "1.0"
       },
-      "answers": [
+      "relations": [
         {
           "label": {
             "en": "Yes",
@@ -45,102 +45,564 @@
       ],
       "explainers": [
         {
-          "id": "term-1",
+          "id": "e1",
           "term": {
-            "en": "term 1",
-            "nl": "term 1"
+            "en": "Term e1",
+            "nl": "Term e1"
           },
           "text": {
-            "en": "Explanation 1.",
-            "nl": "Uitleg 1."
+            "en": "Explanation for e1.",
+            "nl": "Uitleg voor e1."
           }
         },
         {
-          "id": "term-2",
+          "id": "e2",
           "term": {
-            "en": "term 2",
-            "nl": "term 2"
+            "en": "Term e2",
+            "nl": "Term e2"
           },
           "text": {
-            "en": "Explanation 2.",
-            "nl": "Uitleg 2."
+            "en": "Explanation for e2.",
+            "nl": "Uitleg voor e2."
           }
         },
         {
-          "id": "term-3",
+          "id": "e3",
           "term": {
-            "en": "term 3",
-            "nl": "term 3"
+            "en": "Term e3",
+            "nl": "Term e3"
           },
           "text": {
-            "en": "Explanation 3.",
-            "nl": "Uitleg 3."
+            "en": "Explanation for e3.",
+            "nl": "Uitleg voor e3."
           }
         },
         {
-          "id": "term-4",
+          "id": "e4",
           "term": {
-            "en": "term 4",
-            "nl": "term 4"
+            "en": "Term e4",
+            "nl": "Term e4"
           },
           "text": {
-            "en": "Explanation 4.",
-            "nl": "Uitleg 4."
+            "en": "Explanation for e4.",
+            "nl": "Uitleg voor e4."
           }
         },
         {
-          "id": "term-5",
+          "id": "e5",
           "term": {
-            "en": "term 5",
-            "nl": "term 5"
+            "en": "Term e5",
+            "nl": "Term e5"
           },
           "text": {
-            "en": "Explanation 5.",
-            "nl": "Uitleg 5."
+            "en": "Explanation for e5.",
+            "nl": "Uitleg voor e5."
           }
         },
         {
-          "id": "term-6",
+          "id": "e6",
           "term": {
-            "en": "term 6",
-            "nl": "term 6"
+            "en": "Term e6",
+            "nl": "Term e6"
           },
           "text": {
-            "en": "Explanation 6.",
-            "nl": "Uitleg 6."
+            "en": "Explanation for e6.",
+            "nl": "Uitleg voor e6."
           }
         },
         {
-          "id": "term-7",
+          "id": "e7",
           "term": {
-            "en": "term 7",
-            "nl": "term 7"
+            "en": "Term e7",
+            "nl": "Term e7"
           },
           "text": {
-            "en": "Explanation 7.",
-            "nl": "Uitleg 7."
+            "en": "Explanation for e7.",
+            "nl": "Uitleg voor e7."
           }
         },
         {
-          "id": "term-8",
+          "id": "e8",
           "term": {
-            "en": "term 8",
-            "nl": "term 8"
+            "en": "Term e8",
+            "nl": "Term e8"
           },
           "text": {
-            "en": "Explanation 8.",
-            "nl": "Uitleg 8."
+            "en": "Explanation for e8.",
+            "nl": "Uitleg voor e8."
           }
         },
         {
-          "id": "term-9",
+          "id": "e9",
           "term": {
-            "en": "term 9",
-            "nl": "term 9"
+            "en": "Term e9",
+            "nl": "Term e9"
           },
           "text": {
-            "en": "Explanation 9.",
-            "nl": "Uitleg 9."
+            "en": "Explanation for e9.",
+            "nl": "Uitleg voor e9."
+          }
+        },
+        {
+          "id": "e10",
+          "term": {
+            "en": "Term e10",
+            "nl": "Term e10"
+          },
+          "text": {
+            "en": "Explanation for e10.",
+            "nl": "Uitleg voor e10."
+          }
+        },
+        {
+          "id": "e11",
+          "term": {
+            "en": "Term e11",
+            "nl": "Term e11"
+          },
+          "text": {
+            "en": "Explanation for e11.",
+            "nl": "Uitleg voor e11."
+          }
+        },
+        {
+          "id": "e12",
+          "term": {
+            "en": "Term e12",
+            "nl": "Term e12"
+          },
+          "text": {
+            "en": "Explanation for e12.",
+            "nl": "Uitleg voor e12."
+          }
+        },
+        {
+          "id": "e13",
+          "term": {
+            "en": "Term e13",
+            "nl": "Term e13"
+          },
+          "text": {
+            "en": "Explanation for e13.",
+            "nl": "Uitleg voor e13."
+          }
+        },
+        {
+          "id": "e14",
+          "term": {
+            "en": "Term e14",
+            "nl": "Term e14"
+          },
+          "text": {
+            "en": "Explanation for e14.",
+            "nl": "Uitleg voor e14."
+          }
+        },
+        {
+          "id": "e15",
+          "term": {
+            "en": "Term e15",
+            "nl": "Term e15"
+          },
+          "text": {
+            "en": "Explanation for e15.",
+            "nl": "Uitleg voor e15."
+          }
+        },
+        {
+          "id": "e16",
+          "term": {
+            "en": "Term e16",
+            "nl": "Term e16"
+          },
+          "text": {
+            "en": "Explanation for e16.",
+            "nl": "Uitleg voor e16."
+          }
+        },
+        {
+          "id": "e17",
+          "term": {
+            "en": "Term e17",
+            "nl": "Term e17"
+          },
+          "text": {
+            "en": "Explanation for e17.",
+            "nl": "Uitleg voor e17."
+          }
+        },
+        {
+          "id": "e18",
+          "term": {
+            "en": "Term e18",
+            "nl": "Term e18"
+          },
+          "text": {
+            "en": "Explanation for e18.",
+            "nl": "Uitleg voor e18."
+          }
+        },
+        {
+          "id": "e19",
+          "term": {
+            "en": "Term e19",
+            "nl": "Term e19"
+          },
+          "text": {
+            "en": "Explanation for e19.",
+            "nl": "Uitleg voor e19."
+          }
+        },
+        {
+          "id": "e20",
+          "term": {
+            "en": "Term e20",
+            "nl": "Term e20"
+          },
+          "text": {
+            "en": "Explanation for e20.",
+            "nl": "Uitleg voor e20."
+          }
+        },
+        {
+          "id": "e21",
+          "term": {
+            "en": "Term e21",
+            "nl": "Term e21"
+          },
+          "text": {
+            "en": "Explanation for e21.",
+            "nl": "Uitleg voor e21."
+          }
+        },
+        {
+          "id": "e22",
+          "term": {
+            "en": "Term e22",
+            "nl": "Term e22"
+          },
+          "text": {
+            "en": "Explanation for e22.",
+            "nl": "Uitleg voor e22."
+          }
+        },
+        {
+          "id": "e23",
+          "term": {
+            "en": "Term e23",
+            "nl": "Term e23"
+          },
+          "text": {
+            "en": "Explanation for e23.",
+            "nl": "Uitleg voor e23."
+          }
+        },
+        {
+          "id": "e24",
+          "term": {
+            "en": "Term e24",
+            "nl": "Term e24"
+          },
+          "text": {
+            "en": "Explanation for e24.",
+            "nl": "Uitleg voor e24."
+          }
+        },
+        {
+          "id": "e25",
+          "term": {
+            "en": "Term e25",
+            "nl": "Term e25"
+          },
+          "text": {
+            "en": "Explanation for e25.",
+            "nl": "Uitleg voor e25."
+          }
+        },
+        {
+          "id": "e26",
+          "term": {
+            "en": "Term e26",
+            "nl": "Term e26"
+          },
+          "text": {
+            "en": "Explanation for e26.",
+            "nl": "Uitleg voor e26."
+          }
+        },
+        {
+          "id": "e27",
+          "term": {
+            "en": "Term e27",
+            "nl": "Term e27"
+          },
+          "text": {
+            "en": "Explanation for e27.",
+            "nl": "Uitleg voor e27."
+          }
+        },
+        {
+          "id": "e28",
+          "term": {
+            "en": "Term e28",
+            "nl": "Term e28"
+          },
+          "text": {
+            "en": "Explanation for e28.",
+            "nl": "Uitleg voor e28."
+          }
+        },
+        {
+          "id": "e29",
+          "term": {
+            "en": "Term e29",
+            "nl": "Term e29"
+          },
+          "text": {
+            "en": "Explanation for e29.",
+            "nl": "Uitleg voor e29."
+          }
+        },
+        {
+          "id": "e30",
+          "term": {
+            "en": "Term e30",
+            "nl": "Term e30"
+          },
+          "text": {
+            "en": "Explanation for e30.",
+            "nl": "Uitleg voor e30."
+          }
+        },
+        {
+          "id": "e31",
+          "term": {
+            "en": "Term e31",
+            "nl": "Term e31"
+          },
+          "text": {
+            "en": "Explanation for e31.",
+            "nl": "Uitleg voor e31."
+          }
+        },
+        {
+          "id": "e32",
+          "term": {
+            "en": "Term e32",
+            "nl": "Term e32"
+          },
+          "text": {
+            "en": "Explanation for e32.",
+            "nl": "Uitleg voor e32."
+          }
+        },
+        {
+          "id": "e33",
+          "term": {
+            "en": "Term e33",
+            "nl": "Term e33"
+          },
+          "text": {
+            "en": "Explanation for e33.",
+            "nl": "Uitleg voor e33."
+          }
+        },
+        {
+          "id": "e34",
+          "term": {
+            "en": "Term e34",
+            "nl": "Term e34"
+          },
+          "text": {
+            "en": "Explanation for e34.",
+            "nl": "Uitleg voor e34."
+          }
+        },
+        {
+          "id": "e35",
+          "term": {
+            "en": "Term e35",
+            "nl": "Term e35"
+          },
+          "text": {
+            "en": "Explanation for e35.",
+            "nl": "Uitleg voor e35."
+          }
+        },
+        {
+          "id": "e36",
+          "term": {
+            "en": "Term e36",
+            "nl": "Term e36"
+          },
+          "text": {
+            "en": "Explanation for e36.",
+            "nl": "Uitleg voor e36."
+          }
+        },
+        {
+          "id": "e37",
+          "term": {
+            "en": "Term e37",
+            "nl": "Term e37"
+          },
+          "text": {
+            "en": "Explanation for e37.",
+            "nl": "Uitleg voor e37."
+          }
+        },
+        {
+          "id": "e38",
+          "term": {
+            "en": "Term e38",
+            "nl": "Term e38"
+          },
+          "text": {
+            "en": "Explanation for e38.",
+            "nl": "Uitleg voor e38."
+          }
+        },
+        {
+          "id": "e39",
+          "term": {
+            "en": "Term e39",
+            "nl": "Term e39"
+          },
+          "text": {
+            "en": "Explanation for e39.",
+            "nl": "Uitleg voor e39."
+          }
+        },
+        {
+          "id": "e40",
+          "term": {
+            "en": "Term e40",
+            "nl": "Term e40"
+          },
+          "text": {
+            "en": "Explanation for e40.",
+            "nl": "Uitleg voor e40."
+          }
+        },
+        {
+          "id": "e41",
+          "term": {
+            "en": "Term e41",
+            "nl": "Term e41"
+          },
+          "text": {
+            "en": "Explanation for e41.",
+            "nl": "Uitleg voor e41."
+          }
+        },
+        {
+          "id": "e42",
+          "term": {
+            "en": "Term e42",
+            "nl": "Term e42"
+          },
+          "text": {
+            "en": "Explanation for e42.",
+            "nl": "Uitleg voor e42."
+          }
+        },
+        {
+          "id": "e43",
+          "term": {
+            "en": "Term e43",
+            "nl": "Term e43"
+          },
+          "text": {
+            "en": "Explanation for e43.",
+            "nl": "Uitleg voor e43."
+          }
+        },
+        {
+          "id": "e44",
+          "term": {
+            "en": "Term e44",
+            "nl": "Term e44"
+          },
+          "text": {
+            "en": "Explanation for e44.",
+            "nl": "Uitleg voor e44."
+          }
+        },
+        {
+          "id": "e45",
+          "term": {
+            "en": "Term e45",
+            "nl": "Term e45"
+          },
+          "text": {
+            "en": "Explanation for e45.",
+            "nl": "Uitleg voor e45."
+          }
+        },
+        {
+          "id": "e46",
+          "term": {
+            "en": "Term e46",
+            "nl": "Term e46"
+          },
+          "text": {
+            "en": "Explanation for e46.",
+            "nl": "Uitleg voor e46."
+          }
+        },
+        {
+          "id": "e47",
+          "term": {
+            "en": "Term e47",
+            "nl": "Term e47"
+          },
+          "text": {
+            "en": "Explanation for e47.",
+            "nl": "Uitleg voor e47."
+          }
+        },
+        {
+          "id": "e48",
+          "term": {
+            "en": "Term e48",
+            "nl": "Term e48"
+          },
+          "text": {
+            "en": "Explanation for e48.",
+            "nl": "Uitleg voor e48."
+          }
+        },
+        {
+          "id": "e49",
+          "term": {
+            "en": "Term e49",
+            "nl": "Term e49"
+          },
+          "text": {
+            "en": "Explanation for e49.",
+            "nl": "Uitleg voor e49."
+          }
+        },
+        {
+          "id": "e50",
+          "term": {
+            "en": "Term e50",
+            "nl": "Term e50"
+          },
+          "text": {
+            "en": "Explanation for e50.",
+            "nl": "Uitleg voor e50."
+          }
+        },
+        {
+          "id": "e51",
+          "term": {
+            "en": "Term e51",
+            "nl": "Term e51"
+          },
+          "text": {
+            "en": "Explanation for e51.",
+            "nl": "Uitleg voor e51."
           }
         }
       ]

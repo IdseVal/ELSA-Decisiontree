@@ -15,7 +15,7 @@ import { endonym, LanguageSwitch } from '../src/components/LanguageSwitch.tsx'
 import { TreeView } from '../src/components/TreeView.tsx'
 import { loadPage } from '../src/neighbourhood.ts'
 import { openTree, type Tree } from '../src/tree/loader.ts'
-import type { Node } from '../src/tree/types.ts'
+import type { DraftNode } from '../src/tree/types.ts'
 import { parseUrl } from '../src/url.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -173,7 +173,7 @@ describe('choosing a language', () => {
 
 describe('a Node that lacks a text in a language the Tree declares', () => {
   let tree: Tree
-  let damaged: Node
+  let damaged: DraftNode
 
   beforeAll(async () => {
     // V-L10N means `openTree` never hands out such a Node, and in `elsa-tree/2` there is

@@ -27,7 +27,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 const { openTree, TreeInvalid } = await import('../src/tree/loader.ts')
-const { countedLength, estimatedLines } = await import('../src/tree/validate.ts')
+const { countedLength } = await import('../src/tree/validate.ts')
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const fixture = (...parts: string[]): string => path.join(here, 'fixtures', ...parts)
@@ -52,7 +52,7 @@ describe('a Tree in two languages', () => {
     const tree = await openTree(exampleTree)
 
     expect(tree.id).toBe('ai-act-example')
-    expect(tree.manifest.format).toBe('elsa-tree/9')
+    expect(tree.manifest.format).toBe('elsa-graph/1')
     expect(tree.manifest.languages).toEqual(['en', 'nl'])
     expect(tree.manifest.defaultLanguage).toBe('en')
     expect(tree.manifest.root).toBe('start')
@@ -82,17 +82,15 @@ describe('a Tree in two languages', () => {
     }
   })
 
-  test('a question Node carries its two Answers, its Sources and its Images', async () => {
+  test('a step Node carries its Relations, its Sources and its Images', async () => {
     const tree = await openTree(exampleTree)
     const node = await tree.getNode('start')
 
-    expect(node!.kind).toBe('question')
-    // The narrowing the discriminated union of section 5.1 exists for.
-    if (node!.kind !== 'question') throw new Error('unreachable')
-    // **[#221]** In the order the buttons stand, each with its words (tree-format.md 5.3).
-    expect(node!.answers).toEqual([
-      { label: { en: 'Yes', nl: 'Ja' }, target: 'prohibited-practices' },
-      { label: { en: 'No', nl: 'Nee' }, target: 'outside-scope' },
+    expect(node!.kind).toBe('step')
+    if (node!.kind !== 'step') throw new Error('unreachable')
+    expect(node!.relations).toEqual([
+      { label: { en: 'Yes', nl: 'Ja' }, target: { kind: 'local', nodeId: 'prohibited-practices' } },
+      { label: { en: 'No', nl: 'Nee' }, target: { kind: 'local', nodeId: 'outside-scope' } },
     ])
     expect(node!.sources).toEqual([
       {
@@ -162,17 +160,17 @@ describe('a Tree in two languages', () => {
 
     expect(node!.kind).toBe('explanation')
     expect(node!.sources.map((source) => source.kind)).toEqual(['legal', 'case-law', 'literature'])
-    expect(node!).not.toHaveProperty('answers')
-    expect(node!).not.toHaveProperty('label')
+    expect(node!).not.toHaveProperty('relations')
+    expect(node!).not.toHaveProperty('terminal')
   })
 
-  test('**[#179]** a Terminal carries its own words in every language (tree-format.md 5.5)', async () => {
+  test('a Terminal carries its own words in every language (tree-format.md 5.5)', async () => {
     const tree = await openTree(exampleTree)
     const node = await tree.getNode('prohibited')
 
     expect(node!.kind).toBe('terminal')
     if (node!.kind !== 'terminal') throw new Error('unreachable')
-    expect(node!.label).toEqual({ en: 'Prohibited', nl: 'Verboden' })
+    expect(node!.terminal.label).toEqual({ en: 'Prohibited', nl: 'Verboden' })
     expect(node!).not.toHaveProperty('outcome')
     expect(node!.options).toEqual([])
   })
@@ -197,7 +195,9 @@ describe('a Tree in two languages', () => {
       const node = (await tree.getNode(id))!
       expect(node.images.length, `${id} carries no Image`).toBeGreaterThan(0)
       expect(node.images[0]!.credit, `${id}: first credit names no licence`).toMatch(/CC0 1\.0|CC BY(-SA)? [0-9.]+|public domain/)
-      if (node.kind === 'question') queue.push(...node.answers.map((answer) => answer.target))
+      if (node.kind === 'step') {
+        queue.push(...node.relations.flatMap((relation) => (relation.target.kind === 'local' ? [relation.target.nodeId] : [])))
+      }
       queue.push(...node.options.map((option) => option.target))
     }
     expect(seen.size, 'Nodes walked from the root').toBe(7)
@@ -377,10 +377,10 @@ describe('an invalid Tree is rejected, naming the Node and the rule', () => {
     ['V-NULL', 'schema'], ['V-EMPTY', 'schema'], ['V-LANG', 'schema'], ['V-ROOT', 'rules'],
     ['V-TITLE', 'schema'], ['V-META', 'schema'], ['V-KEYS', 'schema'], ['V-REACH', 'rules'],
     ['V-THEME', 'schema'], ['V-L10N', 'rules'], ['V-PLAIN', 'rules'], ['V-HTML', 'rules'],
-    ['V-LENGTH', 'rules'], ['V-LINES', 'rules'], ['V-COUNT', 'rules'], ['V-NODE', 'schema'],
-    ['V-KIND', 'schema'], ['V-ANSWERS', 'schema'], ['V-OPTIONS', 'rules'], ['V-ORPHAN', 'rules'],
-    ['V-TERMINAL', 'schema'], ['V-SOURCE', 'schema'], ['V-IMAGE', 'rules'],
-    ['V-EXPLAINER', 'rules'], ['V-MARK', 'rules'], ['V-CROSS', 'schema'],
+    ['V-LENGTH', 'rules'], ['V-COUNT', 'rules'], ['V-NODE', 'schema'], ['V-KIND', 'schema'],
+    ['V-RELATIONS', 'rules'], ['V-OPTIONS', 'rules'], ['V-ORPHAN', 'rules'], ['V-TERMINAL', 'schema'],
+    ['V-SOURCE', 'schema'], ['V-IMAGE', 'rules'], ['V-EXPLAINER', 'rules'], ['V-MARK', 'rules'],
+    ['V-START-PAGE', 'rules'], ['V-POSITION', 'schema'], ['V-TAGS', 'rules'],
   ]
 
   test('every rule of section 7 has a fixture, and every fixture a rule', async () => {
@@ -427,7 +427,7 @@ describe('an invalid Tree is rejected, naming the Node and the rule', () => {
       { file: 'tree.json', keyPath: '/nodes/0', rule: 'schema', message: 'must NOT have additional properties: "notes"' },
     ])
     expect(content).toEqual([
-      { file: 'start', keyPath: 'title.en', rule: 'V-LENGTH', message: '81 characters; at most 80' },
+      { file: 'start', keyPath: 'title.en', rule: 'V-LENGTH', message: '161 characters; at most 160' },
     ])
   })
 
@@ -438,7 +438,7 @@ describe('an invalid Tree is rejected, naming the Node and the rule', () => {
     )
 
     expect(error!.violations).toEqual([
-      { file: 'start', keyPath: 'title.en', rule: 'V-LENGTH', message: '81 characters; at most 80' },
+      { file: 'start', keyPath: 'title.en', rule: 'V-LENGTH', message: '161 characters; at most 160' },
     ])
   })
 
@@ -465,7 +465,7 @@ describe('an invalid Tree is rejected, naming the Node and the rule', () => {
     )
 
     expect(error!.violations).toEqual([
-      { file: 'start', keyPath: 'description.en', rule: 'V-MARK', message: '"[deployer](#deployer)" names no explainer of this Node' },
+      { file: 'start', keyPath: 'description.en', rule: 'V-MARK', message: '"[deployer](#deployer)" names no explainer declared here' },
     ])
   })
 
@@ -494,17 +494,16 @@ describe('a Tree whose Links, Sources or Images are broken is rejected', () => {
   // above requires. A dangling Answer, for one, also strands the Node it used to reach.
   const cases: Array<[string, Violation[]]> = [
     [
-      // The Link to a missing Node the issue asks for by name.
       'answer-to-missing-node',
       [
-        { file: 'start', keyPath: 'answers[0].target', rule: 'V-ANSWERS', message: '"no-such-node" is not a Node of this Tree' },
-        { file: 'yes-end', keyPath: '', rule: 'V-REACH', message: 'not reachable from root "start" by following Answers and Options' },
+        { file: 'start', keyPath: 'relations[0].target', rule: 'V-RELATIONS', message: '"no-such-node" is not a Node of this Tree' },
+        { file: 'yes-end', keyPath: '', rule: 'V-REACH', message: 'not reachable from root "start" by following local relations and options' },
       ],
     ],
     [
       'answer-to-explanation',
       [
-        { file: 'start', keyPath: 'answers[0].target', rule: 'V-ANSWERS', message: '"detail" is an explanation Node; an Answer must lead to a question Node or a Terminal' },
+        { file: 'start', keyPath: 'relations[0].target', rule: 'V-RELATIONS', message: '"detail" is an explanation Node; a relation must lead to a step or terminal Node' },
       ],
     ],
     [
@@ -534,7 +533,7 @@ describe('a Tree whose Links, Sources or Images are broken is rejected', () => {
     [
       'explainer-malformed',
       [
-        { file: 'start', keyPath: 'explainers[1].id', rule: 'V-EXPLAINER', message: 'explainer id "provider" is used twice on this Node' },
+        { file: 'start', keyPath: 'explainers[1].id', rule: 'V-EXPLAINER', message: 'explainer id "provider" is used twice here' },
       ],
     ],
     [
@@ -567,17 +566,16 @@ describe('a Tree whose Links, Sources or Images are broken is rejected', () => {
       ],
     ],
     [
-      // The limits of explainers are the length and count rules of 5.7, not a rule of their own.
       'too-many-explainers',
       [
-        { file: 'start', keyPath: 'explainers', rule: 'V-COUNT', message: '9 entries; at most 8' },
+        { file: 'start', keyPath: 'explainers', rule: 'V-COUNT', message: '51 entries; at most 50' },
       ],
     ],
     [
       'explainer-too-long',
       [
-        { file: 'start', keyPath: 'explainers[0].term.en', rule: 'V-LENGTH', message: '41 characters; at most 40' },
-        { file: 'start', keyPath: 'explainers[0].text.nl', rule: 'V-LENGTH', message: '201 characters; at most 200' },
+        { file: 'start', keyPath: 'explainers[0].term.en', rule: 'V-LENGTH', message: '81 characters; at most 80' },
+        { file: 'start', keyPath: 'explainers[0].text.nl', rule: 'V-LENGTH', message: '1001 characters; at most 1000' },
       ],
     ],
   ]
@@ -716,21 +714,11 @@ describe('how text is measured (tree-format.md 3.8)', () => {
     expect(countedLength('  café  ')).toBe(4)
   })
 
-  test("the spec's worked example lays out over exactly two lines", async () => {
-    // Section 3.8: one block of 117 characters and no break, which is ceil(117 / 75) = 2 --
-    // exactly the maximum until elsa-tree/8 (**[#264]** 8 since). The text is the root Node of section 8.
+  test('a long multiline description has no V-LINES restriction in elsa-graph/1', async () => {
     const tree = await openTree(exampleTree)
     const start = (await tree.getNode('start'))!
 
-    expect(estimatedLines(start.description.en!)).toBe(2)
     expect(countedLength(start.description.en!)).toBe(117)
-  })
-
-  test('a list of short entries takes a line each, however short the text is', () => {
-    const text = 'One paragraph.\n\n- one\n- two\n- three'
-
-    expect(countedLength(text)).toBe(35)
-    expect(estimatedLines(text)).toBe(5)
   })
 })
 
@@ -775,12 +763,11 @@ describe('the Node index the sitemap reads (#118)', () => {
     const tree = await openTree(exampleTree)
 
     expect(tree.filePath).toBe(path.join(exampleTree, 'tree.json'))
-    expect(JSON.parse(await readFile(tree.filePath, 'utf8')).format).toBe('elsa-tree/9')
+    expect(JSON.parse(await readFile(tree.filePath, 'utf8')).format).toBe('elsa-graph/1')
   })
 })
 
-describe('**[#264]** a Node\'s description is at most 600 counted characters and 8 estimated lines (tree-format.md 5.7, application.md 43.1)', () => {
-  /** The violations of a copy of `long-full-node`, whose Node `full` is given `description`; empty when it loads. */
+describe('a Node description sanity ceiling is 10,000 counted characters with no V-LINES rule (tree-format.md 5.9)', () => {
   async function withDescription(description: Record<string, string>): Promise<Violation[]> {
     const work = await mkdtemp(path.join(tmpdir(), 'elsa-description-'))
     try {
@@ -800,49 +787,19 @@ describe('**[#264]** a Node\'s description is at most 600 counted characters and
     }
   }
 
-  test('long-full-node\'s full Node holds 600 characters and 8 lines in both languages, and is valid', async () => {
-    const full = (await (await openTree(fixture('long-full-node'))).getNode('full'))!
-    for (const lang of ['en', 'nl']) {
-      expect(countedLength(full.description[lang]!), lang).toBe(600)
-      expect(estimatedLines(full.description[lang]!), lang).toBe(8)
-    }
-    const big = (await (await openTree(fixture('long-overlay'))).getNode('big'))!
-    for (const lang of ['en', 'nl']) {
-      expect(countedLength(big.description[lang]!), lang).toBe(600)
-      expect(estimatedLines(big.description[lang]!), lang).toBe(8)
-    }
-  })
-
-  /** `full`'s explainer mark, one counted character, which every text here keeps (V-EXPLAINER). */
   const MARK = '[x](#bubble)'
 
-  test('601 characters are V-LENGTH at description.<lang>, naming the field', async () => {
-    // One block of 601 is also ceil(601 / 75) = 9 lines, so V-LINES comes with it; V-LENGTH
-    // is the one that names the length.
-    const violations = await withDescription({ nl: MARK + 'x'.repeat(600) })
-
-    expect(violations).toContainEqual({ file: 'full', keyPath: 'description.nl', rule: 'V-LENGTH', message: '601 characters; at most 600' })
-    // 600 in one block of 8 lines is within both limits.
-    expect(await withDescription({ nl: MARK + 'x'.repeat(599) })).toEqual([])
-  })
-
-  test('8 estimated lines are within the limit, and 9 are V-LINES', async () => {
-    // Four blocks of 75 characters and three breaks: 7 lines. A list item adds a block (8); a
-    // paragraph adds a block and a break (9).
-    const seven = [MARK + 'a'.repeat(74), ...Array.from({ length: 3 }, () => 'a'.repeat(75))].join('\n\n')
-    expect(estimatedLines(seven)).toBe(7)
-    expect(estimatedLines(`${seven}\n\nb`)).toBe(9)
-    expect(estimatedLines(`${seven}\n- b`)).toBe(8)
-
-    expect(await withDescription({ en: `${seven}\n- b` })).toEqual([])
-    expect(await withDescription({ en: `${seven}\n\nb` })).toEqual([
-      { file: 'full', keyPath: 'description.en', rule: 'V-LINES', message: '9 estimated lines; at most 8' },
+  test('10,000 characters and multi-paragraph prose pass with zero violations; 10,001 is V-LENGTH', async () => {
+    const manyParagraphs = [MARK, ...Array.from({ length: 20 }, (_, i) => `Paragraph ${i + 1} with rich legal analysis.`)].join('\n\n')
+    expect(await withDescription({ en: manyParagraphs })).toEqual([])
+    expect(await withDescription({ nl: MARK + 'x'.repeat(9999) })).toEqual([])
+    expect(await withDescription({ nl: MARK + 'x'.repeat(10_000) })).toEqual([
+      { file: 'full', keyPath: 'description.nl', rule: 'V-LENGTH', message: '10001 characters; at most 10000' },
     ])
   })
 })
 
-describe('**[#179]** a Terminal\'s words are a plain localised text of at most 19 characters (V-TERMINAL, application.md 36.5)', () => {
-  /** The violations of a copy of `carousel`, whose one Terminal `done` (the fourth Node) is given `terminal`. */
+describe('a Terminal label is a plain localised text of at most 40 characters (V-TERMINAL, tree-format.md 5.9)', () => {
   async function withTerminal(terminal: unknown): Promise<Violation[]> {
     const work = await mkdtemp(path.join(tmpdir(), 'elsa-ending-'))
     try {
@@ -859,12 +816,12 @@ describe('**[#179]** a Terminal\'s words are a plain localised text of at most 1
     }
   }
 
-  test('19 characters are within the limit, and 20 are V-LENGTH at terminal.label.<lang>', async () => {
+  test('40 characters are within the limit, and 41 are V-LENGTH at terminal.label.<lang>', async () => {
     const tree = await openTree(fixture('carousel'))
-    expect((await tree.getNode('done'))!).toMatchObject({ label: { en: 'Does not apply', nl: 'Niet van toepassing' } })
+    expect((await tree.getNode('done'))!).toMatchObject({ terminal: { label: { en: 'Does not apply', nl: 'Niet van toepassing' } } })
 
-    expect(await withTerminal({ label: { en: 'Mandatory safeguards', nl: 'Maatregelen vereist' } })).toEqual([
-      { file: 'done', keyPath: 'terminal.label.en', rule: 'V-LENGTH', message: '20 characters; at most 19' },
+    expect(await withTerminal({ label: { en: 'a'.repeat(41), nl: 'Maatregelen vereist' } })).toEqual([
+      { file: 'done', keyPath: 'terminal.label.en', rule: 'V-LENGTH', message: '41 characters; at most 40' },
     ])
   })
 

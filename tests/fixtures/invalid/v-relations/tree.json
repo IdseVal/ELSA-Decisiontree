@@ -1,6 +1,6 @@
 {
-  "$schema": "/schemas/elsa-tree-9.json",
-  "format": "elsa-tree/9",
+  "$schema": "/schemas/elsa-graph-1.json",
+  "format": "elsa-graph/1",
   "languages": [
     "en"
   ],
@@ -23,62 +23,34 @@
       "metadata": {
         "version": "1.0"
       },
-      "sources": [
+      "relations": [
         {
-          "id": "art-1",
-          "kind": "legal",
           "label": {
-            "en": "Article 1"
+            "en": "Loop"
           },
-          "url": "https://example.org/article-1"
-        }
-      ],
-      "images": [
-        {
-          "file": "pic.png",
-          "description": {
-            "en": "A picture"
-          },
-          "credit": "Picture: Example, CC0",
-          "source": "art-1"
-        }
-      ],
-      "answers": [
+          "target": "start"
+        },
         {
           "label": {
             "en": "Yes"
           },
           "target": "yes-end"
-        }
-      ],
-      "options": [
+        },
         {
-          "title": {
-            "en": "What does it mean?"
+          "label": {
+            "en": "No"
           },
-          "target": "detail"
+          "target": "no-end"
         }
       ]
     },
     {
-      "id": "detail",
-      "title": {
-        "en": "What it means"
-      },
-      "description": {
-        "en": "This is explanation only. Go back to the previous step to answer."
-      },
-      "metadata": {
-        "version": "1.0"
-      }
-    },
-    {
       "id": "yes-end",
       "title": {
-        "en": "It applies"
+        "en": "Yes"
       },
       "description": {
-        "en": "The walk ends here."
+        "en": "Applies."
       },
       "metadata": {
         "version": "1.0"
@@ -86,6 +58,23 @@
       "terminal": {
         "label": {
           "en": "Applies"
+        }
+      }
+    },
+    {
+      "id": "no-end",
+      "title": {
+        "en": "No"
+      },
+      "description": {
+        "en": "Does not apply."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "terminal": {
+        "label": {
+          "en": "Does not apply"
         }
       }
     }

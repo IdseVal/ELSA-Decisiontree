@@ -43,12 +43,12 @@ import { Sheet, type SheetWords } from './Sheet.tsx'
 
 /** The maximum lengths of tree-format.md 5.7 the Interior's fields are counted against (28.1); **[#265]** the description's since elsa-tree/8 (43.9). */
 const LIMIT = {
-  title: { characters: 80 },
-  description: { characters: 600, lines: 8 },
-  sourceLabel: { characters: 60 },
-  imageDescription: { characters: 120 },
-  credit: { characters: 120 },
-  terminalLabel: { characters: 19 },
+  title: { characters: 160 },
+  description: { characters: 10_000 },
+  sourceLabel: { characters: 160 },
+  imageDescription: { characters: 300 },
+  credit: { characters: 300 },
+  terminalLabel: { characters: 40 },
 } as const
 
 /**
@@ -60,7 +60,7 @@ export function marked(text: Shown): ReactNode {
 }
 
 /** The most Sources a Node may hold (5.7): `+ addSource` is absent at that many. */
-const MAX_SOURCES = 3
+const MAX_SOURCES = 25
 
 export function Bubble({
   node,

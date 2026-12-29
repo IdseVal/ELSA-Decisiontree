@@ -13,7 +13,7 @@ import type { DraftNode, LocalisedText, Manifest, Theme, Violation } from '../tr
  * in the page's language (36.3).
  */
 export interface Creation {
-  from: { node: string; link: 'answer' | 'option' | 'end'; label?: Record<string, string> }
+  from: { node: string; link: 'relation' | 'option' | 'end'; label?: Record<string, string> }
   title?: Record<string, string>
 }
 

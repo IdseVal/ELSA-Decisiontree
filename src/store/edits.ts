@@ -1,15 +1,6 @@
 /**
- * The unit of a write (docs/specs/application.md 22.2, 22.4; ADR-132-editor-api decisions 3
- * and 6), applied to a draft held in memory: one field of the manifest or of one Node, one
- * operation of a closed set on one Node, creating a Node with its Link, deleting a Node with
- * every Link to it. Pure: each function changes the parsed draft it is given -- the store
- * hands it a copy -- and the store validates the result before a byte reaches the disk.
- *
- * What is refused here is what the format's key set refuses before anything is applied: a
- * path the format does not define (V-KEYS), a language the manifest does not declare
- * (V-L10N), an index or a Node that is not there -- and **[#175]** a ninth Option and
- * **[#221]** a fifth next step, the two counts the store closes at the write. Everything else -- a wrong type, a bad URL, an Answer
- * on a Terminal -- is left to the validator, which answers it with the rule the format names.
+ * Pure field and structural write reducers for `elsa-graph/1` drafts
+ * (docs/specs/application.md 13.2).
  */
 import { randomBytes } from 'node:crypto'
 import { isLanguageTag } from '../tree/grammar.ts'
@@ -17,32 +8,27 @@ import type { FontFamily } from '../tree/types.ts'
 import { isId, MAX, type Mapping } from '../tree/validate.ts'
 import { malformed, StoreError } from './errors.ts'
 
-/** One field: a key path the format defines, and the string it becomes (22.2). */
 export interface Field {
   path: string
   value: unknown
 }
 
-/** One operation of 22.2's closed set, with its own arguments. */
 export interface Operation {
   op: string
   [argument: string]: unknown
 }
 
-/** The manifest's fields (22.1): its title and description per language, and `root`. */
-const MANIFEST_FIELD = /^(?:(title|description)\.([^.[\]]+)|root)$/
+const MANIFEST_STRING_FIELDS: RegExp[] = [
+  /^(title|description)\.([^.[\]]+)$/,
+  /^(root)$/,
+  /^(startPage)\.(title|description|buttonLabel)\.([^.[\]]+)$/,
+  /^(startPage)\.(image)\.(description)\.([^.[\]]+)$/,
+  /^(startPage)\.(image)\.(credit)$/,
+  /^(startPage)\.(explainers)\[(\d+)\]\.(term|text)\.([^.[\]]+)$/,
+]
 
-/**
- * **[#144]** The Theme's three parts (tree-format.md 4.3; application.md 33.8): each written
- * whole or removed, never a key at a time, because each part is complete or absent and a
- * write that left half a palette would be refused by the schema anyway.
- */
-const THEME_PART = /^theme\.(logo|fonts|colours|background-image)$/
+const THEME_PART = /^theme\.(logo|fonts|colours|background-image|bubbleShape)$/
 
-/**
- * A Node's fields (22.2), each with the key path's segments as capture groups. A language
- * segment is anything without a dot or a bracket, then checked against the declared ones.
- */
 const NODE_FIELDS: RegExp[] = [
   /^(title|description)\.([^.[\]]+)$/,
   /^(sources)\[(\d+)\]\.(label)\.([^.[\]]+)$/,
@@ -51,22 +37,16 @@ const NODE_FIELDS: RegExp[] = [
   /^(images)\[(\d+)\]\.(credit|source)$/,
   /^(explainers)\[(\d+)\]\.(term|text)\.([^.[\]]+)$/,
   /^(options)\[(\d+)\]\.(title)\.([^.[\]]+)$/,
-  /^(answers)\[(\d+)\]\.(label)\.([^.[\]]+)$/,
+  /^(relations)\[(\d+)\]\.(label)\.([^.[\]]+)$/,
   /^(terminal)\.(label)\.([^.[\]]+)$/,
 ]
 
-/** The keys whose value is a localised text: the segment after one of them is a language. */
-const LOCALISED = new Set(['title', 'description', 'label', 'term', 'text'])
+const LOCALISED = new Set(['title', 'description', 'buttonLabel', 'label', 'term', 'text'])
 
-/**
- * A new, empty draft (22.1 `POST /admin/api/trees`, 27.2): the manifest from the creation
- * form's three fields and one root Node `start` with nothing in it yet. Hidden, and not
- * published: the manifest's `version` is the publish count, `"0"` until the first (19.6).
- */
 export function newDraft(languages: string[], title: Mapping): Mapping {
   return {
-    $schema: '/schemas/elsa-tree-9.json',
-    format: 'elsa-tree/9',
+    $schema: '/schemas/elsa-graph-1.json',
+    format: 'elsa-graph/1',
     languages,
     root: 'start',
     title: localisedInput(title, languages, 'manifest', 'title'),
@@ -75,25 +55,35 @@ export function newDraft(languages: string[], title: Mapping): Mapping {
   }
 }
 
-/** The Node of `tree` with `id`; 404 when there is none. */
 export function nodeOf(tree: Mapping, id: string): Mapping {
   const node = (tree.nodes as Mapping[]).find((candidate) => candidate.id === id)
   if (!node) throw new StoreError(404, 'no-node')
   return node
 }
 
-/**
- * Sets one field of the manifest (`nodeId` null) or of one Node to `value` (22.2), replacing
- * that field and no other, so two collaborators in two fields never touch each other's text
- * (22.5). A localised text a Node does not have yet is created with the one language.
- */
 export function applyField(tree: Mapping, nodeId: string | null, field: Field): void {
   const where = nodeId ?? 'manifest'
   const { path, value } = field
   if (typeof path !== 'string') throw malformed(where, '', 'V-KEYS', 'a field write names a path')
-  const part = nodeId === null ? THEME_PART.exec(path)?.[1] : undefined
-  if (part) return setThemePart(tree, part, value)
-  if (nodeId === null && path === 'tags') return setTags(tree, value)
+
+  if (nodeId === null) {
+    const part = THEME_PART.exec(path)?.[1]
+    if (part) return setThemePart(tree, part, value)
+    if (path === 'tags') return setTags(tree, value)
+    if (path === 'startPage.image') return setStartPageImage(tree, value)
+    if (path === 'startPage.buttonLabel' && value === null) {
+      const startPage = requireStartPage(tree, path)
+      delete startPage.buttonLabel
+      return
+    }
+    if (path === 'startPage.explainers') return setStartPageExplainers(tree, value)
+  } else if (path === 'position') {
+    const node = nodeOf(tree, nodeId)
+    if (value === null) delete node.position
+    else node.position = value
+    return
+  }
+
   if (typeof value !== 'string') throw malformed(where, path, 'schema', 'a field holds a string')
   const segments = nodeId === null ? manifestSegments(path) : nodeSegments(path)
   if (!segments) throw malformed(where, path, 'V-KEYS', `"${path}" is not a field the editor writes`)
@@ -110,6 +100,12 @@ export function applyField(tree: Mapping, nodeId: string | null, field: Field): 
       i += 1
       continue
     }
+    if (key === 'startPage' && !('startPage' in holder)) {
+      throw malformed(where, path, 'V-START-PAGE', 'startPage is not enabled')
+    }
+    if (key === 'image' && holder === tree.startPage && !('image' in holder)) {
+      throw malformed(where, path, 'V-START-PAGE', 'startPage has no cover image')
+    }
     if (LOCALISED.has(key as string) && i + 1 === segments.length - 1 && !languages.includes(next)) {
       throw malformed(where, path, 'V-L10N', `"${next}" is not a language the manifest declares`)
     }
@@ -118,16 +114,61 @@ export function applyField(tree: Mapping, nodeId: string | null, field: Field): 
     holder = holder[key as string] as Mapping
   }
   const last = segments[segments.length - 1] as string
-  // An Image's `source` is optional: emptied, the key goes, as the format writes an absent field (3.7).
   if (last === 'source' && value === '') delete holder.source
   else holder[last] = value
 }
 
-/**
- * **[#144]** One part of the Theme replaced by `value`, or removed by null. What the part holds
- * is the validator's to judge (V-THEME, the schema); the last part removed takes `theme` with
- * it, since no empty object is ever written (22.4, V-EMPTY).
- */
+function requireStartPage(tree: Mapping, path: string): Mapping {
+  const startPage = tree.startPage as Mapping | undefined
+  if (!startPage) throw malformed('manifest', path, 'V-START-PAGE', 'startPage is not enabled')
+  return startPage
+}
+
+function setStartPageImage(tree: Mapping, value: unknown): void {
+  const startPage = requireStartPage(tree, 'startPage.image')
+  if (value === null) {
+    delete startPage.image
+    return
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw malformed('manifest', 'startPage.image', 'schema', 'startPage.image must be an object or null')
+  }
+  const input = value as Mapping
+  const languages = tree.languages as string[]
+  startPage.image = {
+    file: input.file,
+    description: localisedInput(input.description ?? {}, languages, 'manifest', 'startPage.image.description'),
+    credit: input.credit ?? '',
+  }
+}
+
+function setStartPageExplainers(tree: Mapping, value: unknown): void {
+  const startPage = requireStartPage(tree, 'startPage.explainers')
+  if (value === null) {
+    delete startPage.explainers
+    return
+  }
+  if (!Array.isArray(value)) {
+    throw malformed('manifest', 'startPage.explainers', 'schema', 'startPage.explainers must be a list')
+  }
+  if (value.length === 0) {
+    delete startPage.explainers
+    return
+  }
+  const languages = tree.languages as string[]
+  startPage.explainers = value.map((entry, idx) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      throw malformed('manifest', `startPage.explainers[${idx}]`, 'schema', 'an explainer must be an object')
+    }
+    const item = entry as Mapping
+    return {
+      id: item.id,
+      term: localisedInput(item.term ?? {}, languages, 'manifest', `startPage.explainers[${idx}].term`),
+      text: localisedInput(item.text ?? {}, languages, 'manifest', `startPage.explainers[${idx}].text`),
+    }
+  })
+}
+
 function setThemePart(tree: Mapping, part: string, value: unknown): void {
   const theme = { ...((tree.theme as Mapping | undefined) ?? {}) }
   if (value === null) delete theme[part]
@@ -136,13 +177,6 @@ function setThemePart(tree: Mapping, part: string, value: unknown): void {
   else delete tree.theme
 }
 
-/**
- * **[#273]** The manifest's tags replaced by `value`, a list of localised texts, written whole as a
- * Theme part is (application.md 33.5): adding, removing and rewording a tag are one write each,
- * and a list is never half one Tree's and half another's. Each text is copied with every declared
- * language it lacks as `""`, V-L10N's to-do; an empty list or null takes the key away (V-EMPTY).
- * What the texts hold -- their line, length, count and V-TAGS -- is the validator's to judge.
- */
 function setTags(tree: Mapping, value: unknown): void {
   if (value !== null && !Array.isArray(value)) throw malformed('manifest', 'tags', 'schema', 'tags are a list of localised texts')
   const languages = tree.languages as string[]
@@ -151,11 +185,6 @@ function setTags(tree: Mapping, value: unknown): void {
   else delete tree.tags
 }
 
-/**
- * **[#180]** `family` as its role's entry of `theme.fonts` (37.3): it replaces that role's
- * entry, `body` stays before `heading`, and `theme` and `fonts` are created when absent. What
- * the entry holds is the validator's to judge, as for a part written whole.
- */
 export function setFontFamily(tree: Mapping, family: FontFamily): void {
   const theme = { ...((tree.theme as Mapping | undefined) ?? {}) }
   const others = ((theme.fonts as Mapping[] | undefined) ?? []).filter((entry) => entry.role !== family.role)
@@ -164,9 +193,11 @@ export function setFontFamily(tree: Mapping, family: FontFamily): void {
 }
 
 function manifestSegments(path: string): Array<string | number> | null {
-  const match = MANIFEST_FIELD.exec(path)
-  if (!match) return null
-  return match[1] ? [match[1], match[2]!] : ['root']
+  for (const pattern of MANIFEST_STRING_FIELDS) {
+    const match = pattern.exec(path)
+    if (match) return match.slice(1).map((segment) => (/^\d+$/.test(segment) ? Number(segment) : segment))
+  }
+  return null
 }
 
 function nodeSegments(path: string): Array<string | number> | null {
@@ -177,11 +208,6 @@ function nodeSegments(path: string): Array<string | number> | null {
   return null
 }
 
-/**
- * Applies one operation of 22.2's closed set to the Node `nodeId`. Answers the ids of the
- * other Nodes it created or changed, for the write response's `also`. No list is ever left
- * empty and no `answers` without an Answer: the key goes instead (22.4, V-EMPTY).
- */
 export function applyOperation(tree: Mapping, nodeId: string, operation: Operation, newId: () => string): string[] {
   const node = nodeOf(tree, nodeId)
   const languages = tree.languages as string[]
@@ -199,13 +225,13 @@ export function applyOperation(tree: Mapping, nodeId: string, operation: Operati
     }
     case 'remove-source': {
       const [removed] = removeAt(node, 'sources', index(node, 'sources', operation.index, fail))
-      // An Image may point at the Source by its id; a pointer to nothing is not left behind.
       for (const image of (node.images as Mapping[] | undefined) ?? []) {
         if (removed?.id !== undefined && image.source === removed.id) delete image.source
       }
       return []
     }
-    case 'add-image': {
+    case 'add-image':
+    case 'attach-image': {
       const image: Mapping = {
         file: operation.file,
         description: localisedInput(operation.description ?? {}, languages, nodeId, 'images'),
@@ -217,9 +243,10 @@ export function applyOperation(tree: Mapping, nodeId: string, operation: Operati
     case 'remove-image':
       removeAt(node, 'images', index(node, 'images', operation.index, fail))
       return []
-    case 'move-image': {
+    case 'move-image':
+    case 'reorder-images': {
       const images = node.images as Mapping[]
-      const from = index(node, 'images', operation.from, fail)
+      const from = index(node, 'images', operation.from ?? operation.index, fail)
       const to = index(node, 'images', operation.to, fail)
       images.splice(to, 0, images.splice(from, 1)[0]!)
       return []
@@ -235,7 +262,6 @@ export function applyOperation(tree: Mapping, nodeId: string, operation: Operati
       const explainers = (node.explainers as Mapping[] | undefined) ?? []
       const at = explainers.findIndex((explainer) => explainer.id === operation.id)
       if (at < 0) throw fail('explainers', `no explainer "${String(operation.id)}" on this Node`)
-      // Its marks stay: a mark is text the author wrote, and V-MARK reports it (19.2).
       removeAt(node, 'explainers', at)
       return []
     }
@@ -257,31 +283,32 @@ export function applyOperation(tree: Mapping, nodeId: string, operation: Operati
       removeAt(node, 'options', at)
       return []
     }
-    // **[#221]** A next step by its place in `answers` (41.7 item 6), its words kept. The place
-    // after the last appends one, as `set-answer` gave a step its missing yes or no in /5: with
-    // `label`, or "" in every language, a to-do; a fifth is refused.
-    case 'set-answer': {
-      const answers = (node.answers as Mapping[] | undefined) ?? []
-      if (operation.index === answers.length) {
-        roomForAnswer(node, nodeId)
-        append(node, 'answers', { label: localisedInput(operation.label ?? {}, languages, nodeId, 'answers.label'), target: operation.target })
-      } else answers[index(node, 'answers', operation.index, fail)]!.target = operation.target
+    case 'add-relation': {
+      const label = localisedInput(operation.label ?? {}, languages, nodeId, 'relations.label')
+      append(node, 'relations', { label, target: operation.target })
       return []
     }
-    case 'remove-answer':
-      removeAt(node, 'answers', index(node, 'answers', operation.index, fail))
-      return []
-    case 'move-answer': {
-      const answers = node.answers as Mapping[]
-      const from = index(node, 'answers', operation.index, fail)
-      const to = index(node, 'answers', operation.to, fail)
-      answers.splice(to, 0, answers.splice(from, 1)[0]!)
+    case 'repoint-relation': {
+      const relations = node.relations as Mapping[] | undefined
+      const at = index(node, 'relations', operation.index, fail)
+      relations![at]!.target = operation.target
       return []
     }
+    case 'reorder-relations': {
+      const relations = node.relations as Mapping[]
+      const from = index(node, 'relations', operation.index ?? operation.from, fail)
+      const to = index(node, 'relations', operation.to, fail)
+      relations.splice(to, 0, relations.splice(from, 1)[0]!)
+      return []
+    }
+    case 'remove-relation':
+      removeAt(node, 'relations', index(node, 'relations', operation.index, fail))
+      return []
     case 'set-terminal':
       node.terminal = { label: localisedInput(operation.label, languages, nodeId, 'terminal.label') }
       return []
     case 'remove-terminal':
+    case 'clear-terminal':
       if (!('terminal' in node)) throw fail('terminal', 'this Node is not a Terminal')
       delete node.terminal
       return []
@@ -290,22 +317,64 @@ export function applyOperation(tree: Mapping, nodeId: string, operation: Operati
   }
 }
 
-/** **[#147]** The manifest's operations (22.2): the three on its languages. */
-const LANGUAGE_OPERATIONS = ['add-language', 'remove-language', 'set-default-language']
+export function applyManifestOperation(tree: Mapping, operation: Operation): string[] {
+  const languages = tree.languages as string[]
 
-/**
- * **[#147]** One of the manifest's three language operations (33.5), applied across the
- * draft. `add-language` appends the tag and writes `""` for it into every localised text of
- * the manifest and every Node, so V-L10N lists each as a to-do (19.2); `remove-language`
- * drops the tag and every text under it, and is 409 for the default language -- which is
- * also the only one when one is left; `set-default-language` moves the tag to the front
- * (3.3). Answers the ids of the Nodes whose texts changed, for the write response's `also`.
- */
+  switch (operation.op) {
+    case 'enable-start-page': {
+      const startPage: Mapping = {
+        title: localisedInput(operation.title ?? (tree.title as Mapping | undefined) ?? {}, languages, 'manifest', 'startPage.title'),
+        description: localisedInput(
+          operation.description ?? (tree.description as Mapping | undefined) ?? {},
+          languages,
+          'manifest',
+          'startPage.description',
+        ),
+      }
+      if (operation.buttonLabel !== undefined) {
+        startPage.buttonLabel = localisedInput(operation.buttonLabel, languages, 'manifest', 'startPage.buttonLabel')
+      }
+      tree.startPage = startPage
+      return []
+    }
+    case 'disable-start-page': {
+      delete tree.startPage
+      return []
+    }
+    case 'add-start-page-explainer': {
+      const startPage = requireStartPage(tree, 'startPage.explainers')
+      append(startPage, 'explainers', {
+        id: operation.id,
+        term: localisedInput(operation.term ?? {}, languages, 'manifest', 'startPage.explainers'),
+        text: localisedInput(operation.text ?? {}, languages, 'manifest', 'startPage.explainers'),
+      })
+      return []
+    }
+    case 'remove-start-page-explainer': {
+      const startPage = requireStartPage(tree, 'startPage.explainers')
+      const explainers = (startPage.explainers as Mapping[] | undefined) ?? []
+      const at = explainers.findIndex((explainer) => explainer.id === operation.id)
+      if (at < 0) throw malformed('manifest', 'startPage.explainers', 'V-KEYS', `no explainer "${String(operation.id)}" on startPage`)
+      removeAt(startPage, 'explainers', at)
+      return []
+    }
+    case 'add-language':
+    case 'remove-language':
+    case 'set-default-language':
+    case 'default-language':
+      return applyLanguageOperation(tree, operation)
+    default:
+      throw malformed('manifest', '', 'V-KEYS', `"${String(operation.op)}" is not an operation on the manifest`)
+  }
+}
+
+const LANGUAGE_OPERATIONS = new Set(['add-language', 'remove-language', 'set-default-language', 'default-language'])
+
 export function applyLanguageOperation(tree: Mapping, operation: Operation): string[] {
   const languages = tree.languages as string[]
   const { tag } = operation
   const fail = (message: string): StoreError => malformed('manifest', 'languages', 'V-LANG', message)
-  if (!LANGUAGE_OPERATIONS.includes(operation.op)) {
+  if (!LANGUAGE_OPERATIONS.has(operation.op)) {
     throw malformed('manifest', '', 'V-KEYS', `"${String(operation.op)}" is not an operation on the manifest`)
   }
   if (!isLanguageTag(tag)) throw fail('a language is a lowercase BCP 47 tag such as "en" or "pt-br" (tree-format.md 3.3)')
@@ -325,29 +394,36 @@ export function applyLanguageOperation(tree: Mapping, operation: Operation): str
       return eachText(tree, (text) => {
         if (!(tag in text)) return false
         delete text[tag]
-        // A text written only in the removed language is left with the rest as to-dos, never the `{}` V-EMPTY blocks.
         if (Object.keys(text).length === 0) for (const other of rest) text[other] = ''
         return true
       })
     }
-    default: // set-default-language
+    default:
       if (!languages.includes(tag)) throw fail(`"${tag}" is not a language the manifest declares`)
       tree.languages = [tag, ...languages.filter((other) => other !== tag)]
       return []
   }
 }
 
-/**
- * **[#147]** Calls `visit` on every localised text of the draft (3.3, 3.4): the manifest's
- * title, description, **[#273]** tags and logo text, and each Node's title, description, Source labels, Image
- * descriptions, Option titles and explainers, **[#179]** a Terminal's words and **[#221]** each
- * next step's (22.2). Answers
- * the ids of the Nodes for which `visit` said it changed something.
- */
 export function eachText(tree: Mapping, visit: (text: Mapping) => boolean): string[] {
   const logo = (tree.theme as Mapping | undefined)?.logo as Mapping | undefined
   const tags = (tree.tags as Mapping[] | undefined) ?? []
-  for (const text of [tree.title, tree.description, ...tags, logo?.alt]) if (text) visit(text as Mapping)
+  const startPage = tree.startPage as Mapping | undefined
+  const startPageExplainers = (startPage?.explainers as Mapping[] | undefined) ?? []
+  const startPageImage = startPage?.image as Mapping | undefined
+  const manifestTexts = [
+    tree.title,
+    tree.description,
+    ...tags,
+    logo?.alt,
+    startPage?.title,
+    startPage?.description,
+    startPage?.buttonLabel,
+    startPageImage?.description,
+    ...startPageExplainers.flatMap((explainer) => [explainer.term, explainer.text]),
+  ]
+  for (const text of manifestTexts) if (text) visit(text as Mapping)
+
   const changed: string[] = []
   for (const node of tree.nodes as Mapping[]) {
     const list = (key: string): Mapping[] => (node[key] as Mapping[] | undefined) ?? []
@@ -357,7 +433,7 @@ export function eachText(tree: Mapping, visit: (text: Mapping) => boolean): stri
       ...list('sources').map((source) => source.label),
       ...list('images').map((image) => image.description),
       ...list('options').map((option) => option.title),
-      ...list('answers').map((answer) => answer.label),
+      ...list('relations').map((relation) => relation.label),
       ...list('explainers').flatMap((explainer) => [explainer.term, explainer.text]),
       (node.terminal as Mapping | undefined)?.label,
     ]
@@ -368,14 +444,6 @@ export function eachText(tree: Mapping, visit: (text: Mapping) => boolean): stri
   return changed
 }
 
-/**
- * Creates a Node and the Link to it from `from.node` in one write (22.4): an Answer --
- * **[#221]** a next step appended last, with `from.label`, its words, `""` for every declared
- * language it lacks (41.7 items 1 and 3) -- or an Option, the new Node empty but for `title`. `end` creates no Node: it gives
- * `from.node` a terminal holding **[#179]** the ending's words, `from.label`, with `""` for
- * every declared language it lacks (30.3, 36.3). Answers the id of the Node the response is
- * about -- the new one, or `from.node` for an end.
- */
 export function createNode(
   tree: Mapping,
   from: { node: unknown; link: unknown; label?: unknown },
@@ -389,11 +457,10 @@ export function createNode(
     case 'end':
       parent.terminal = { label: localisedInput(from.label, languages, from.node, 'terminal.label') }
       return from.node
-    case 'answer': {
-      roomForAnswer(parent, from.node)
-      const label = localisedInput(from.label, languages, from.node, 'answers.label')
+    case 'relation': {
+      const label = localisedInput(from.label ?? {}, languages, from.node, 'relations.label')
       createEmptyNode(tree, id, title === undefined ? undefined : localisedInput(title, languages, id, 'title'))
-      append(parent, 'answers', { label, target: id })
+      append(parent, 'relations', { label, target: id })
       return id
     }
     case 'option': {
@@ -404,15 +471,10 @@ export function createNode(
       return id
     }
     default:
-      throw malformed(from.node, 'from.link', 'V-KEYS', "link is 'answer', 'option' or 'end'")
+      throw malformed(from.node, 'from.link', 'V-KEYS', "link is 'relation', 'option' or 'end'")
   }
 }
 
-/**
- * Deletes the Node `id` and every Answer and Option that names it, in one write (22.4). The
- * root is never deleted (409); what the Node led to stays. Answers the ids of the Nodes that
- * lost a Link.
- */
 export function deleteNode(tree: Mapping, id: string): string[] {
   nodeOf(tree, id)
   if (tree.root === id) throw new StoreError(409, 'root')
@@ -420,8 +482,7 @@ export function deleteNode(tree: Mapping, id: string): string[] {
   const referrers: string[] = []
   for (const node of tree.nodes as Mapping[]) {
     let lost = false
-    // **[#221]** Every next step to it goes, the others keep their order (41.7 item 5).
-    for (const key of ['answers', 'options']) {
+    for (const key of ['relations', 'options']) {
       const links = node[key] as Mapping[] | undefined
       if (!links?.some((link) => link.target === id)) continue
       const kept = links.filter((link) => link.target !== id)
@@ -434,10 +495,6 @@ export function deleteNode(tree: Mapping, id: string): string[] {
   return referrers
 }
 
-/**
- * A new Node's id (22.4): `n-` and six lowercase base32 characters, drawn again while taken.
- * Ids are in every URL, so the server draws them; a request may name a free, valid one.
- */
 export function freshNodeId(tree: Mapping, requested?: unknown): string {
   const taken = new Set((tree.nodes as Mapping[]).map((node) => node.id))
   if (requested !== undefined) {
@@ -452,12 +509,6 @@ export function freshNodeId(tree: Mapping, requested?: unknown): string {
   }
 }
 
-/**
- * **[#175]** Refuses a ninth Option on `node` (tree-format.md 5.7) as a blocking write: 422,
- * nothing stored (22.3). Eight is a cap no write passes, not only the number the fan draws,
- * and V-COUNT is advisory in a draft (19.2), so the validator alone would store the ninth as
- * a to-do. A hand-made file with nine stays V-COUNT's, as before.
- */
 function roomForOption(node: Mapping, nodeId: string): void {
   const count = ((node.options as Mapping[] | undefined) ?? []).length
   if (count < MAX.options) return
@@ -466,20 +517,6 @@ function roomForOption(node: Mapping, nodeId: string): void {
   ])
 }
 
-/**
- * **[#221]** Refuses a fifth next step, **[#232]** a sixth, on `node` (application.md 42.1, 41.7 item 3) with
- * V-ANSWERS, as `roomForOption` refuses a ninth Option: 422, nothing stored. The schema's
- * `maxItems` would refuse it too, but in its own words, as a JSON Pointer; this names the rule.
- */
-function roomForAnswer(node: Mapping, nodeId: string): void {
-  const count = ((node.answers as Mapping[] | undefined) ?? []).length
-  if (count < MAX.answers) return
-  throw new StoreError(422, 'blocking', [
-    { file: nodeId, keyPath: 'answers', rule: 'V-ANSWERS', message: `${count + 1} next steps; at most ${MAX.answers}`, advisory: false },
-  ])
-}
-
-/** A Node with nothing in it yet (30.2): an id, a version, and a title when one was given. */
 function createEmptyNode(tree: Mapping, id: string, title?: Mapping): Mapping {
   const node: Mapping = { id }
   if (title) node.title = title
@@ -488,11 +525,6 @@ function createEmptyNode(tree: Mapping, id: string, title?: Mapping): Mapping {
   return node
 }
 
-/**
- * A localised text from a request: an object of strings, copied into a fresh object (so a
- * key such as `__proto__` is an own key, never a prototype), with every declared language it
- * lacks added as `""` -- V-L10N's advisory, and never the `{}` V-EMPTY blocks.
- */
 function localisedInput(value: unknown, languages: string[], where: string, keyPath: string): Mapping {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw malformed(where, keyPath, 'schema', 'a localised text is an object of language tags to strings')
@@ -505,7 +537,6 @@ function append(node: Mapping, key: string, entry: Mapping): void {
   node[key] = [...((node[key] as Mapping[] | undefined) ?? []), entry]
 }
 
-/** Removes one entry; the key goes with the last one (22.4). */
 function removeAt(node: Mapping, key: string, at: number): Mapping[] {
   const list = node[key] as Mapping[]
   const removed = list.splice(at, 1)

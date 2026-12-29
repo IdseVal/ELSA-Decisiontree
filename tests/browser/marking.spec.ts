@@ -126,7 +126,7 @@ test('marking "provider" writes the mark and an explainer; both languages are wr
   const textEn = sheet(page).locator('[data-field="no-end explainers[0].text.en"] textarea')
   await expect(textEn).toBeFocused()
   await page.keyboard.type(EN_TEXT)
-  await expect(page.locator('.editor-pill')).toHaveText(`${EN_TEXT.length} / 200`)
+  await expect(page.locator('.editor-pill')).toHaveText(`${EN_TEXT.length} / 1000`)
   await shoot(page, 'explainer-text-being-written')
 
   // Dutch: its own section, not marked in the Dutch description yet (V-EXPLAINER).
@@ -180,33 +180,42 @@ test('marking "provider" writes the mark and an explainer; both languages are wr
   console.log(JSON.stringify({ explainers: published.explainers, description: published.description }, null, 2))
 })
 
-test('the ninth mark is disabled with explainerLimit', async ({ browser }) => {
-  const { page } = await loggedIn(browser)
+test('the fifty-first mark is disabled with explainerLimit', async ({ browser }) => {
+  const { page, cookie } = await loggedIn(browser)
+  const existing = (await nodeOf(page, cookie, 'start')).explainers.length
+  for (let i = existing; i < 50; i += 1) {
+    const res = await api(page, cookie, 'PATCH', '/trees/marking/nodes/start', {
+      op: 'add-explainer',
+      id: `extra-${i}`,
+      term: { en: `Extra ${i}`, nl: `Extra ${i}` },
+      text: { en: 'Extra explanation.', nl: 'Extra uitleg.' },
+    })
+    expect(res.status()).toBe(200)
+  }
   await page.goto(`${origin}/admin/trees/marking/start`)
   await selectInDescription(page, 'start', 'en', 'Every')
   await expect(markButton(page)).toHaveAttribute('aria-disabled', 'true')
-  await expect(markButton(page)).toHaveAttribute('title', 'This step has eight explainers, the most it can hold.')
+  await expect(markButton(page)).toHaveAttribute('title', 'This step has fifty explainers, the most it can hold.')
   await expect(markButton(page)).toBeDisabled()
   await markButton(page).click({ force: true })
   await expect(sheet(page)).toHaveCount(0)
 })
 
-// **[#172]** Typing stops at the limit (28.4, amended 2026-10-02): this test typed 201 characters
-// and found them stored. A text over 200 now comes from another route -- the API here -- and is
-// shown whole and marked; a key at its end does nothing.
-test('a 201-character text stored by another route is shown over the limit at the field with V-LENGTH, cannot grow, and Publish is refused with V-LENGTH', async ({ browser }) => {
+test('a 1001-character text stored by another route is shown over the limit at the field with V-LENGTH, cannot grow, and lists a to-do with V-LENGTH', async ({ browser }) => {
   const { page, cookie } = await loggedIn(browser)
-  const long = 'x'.repeat(201)
+  const long = 'x'.repeat(1001)
   expect((await api(page, cookie, 'PATCH', '/trees/marking/nodes/no-end', { path: 'explainers[0].text.en', value: long })).status()).toBe(200)
   await page.goto(`${origin}/admin/trees/marking/start/no-end`)
-  await field(page, 'no-end', 'description.en').locator('.term').click()
+  const term = field(page, 'no-end', 'description.en').locator('.term')
+  await term.focus()
+  await page.keyboard.press('Enter')
   const text = sheet(page).locator('[data-field="no-end explainers[0].text.en"]')
   await expect(text.locator('textarea')).toHaveValue(long)
   await text.locator('textarea').click()
   await page.keyboard.press('Control+End')
   await page.keyboard.type('y')
   await expect(text.locator('textarea')).toHaveValue(long)
-  await expect(page.locator('.editor-pill--over')).toHaveText('201 / 200')
+  await expect(page.locator('.editor-pill--over')).toHaveText('1001 / 1000')
   await expect(text).toHaveAttribute('data-over', 'true')
   await expect(status(page).locator('.editor-violation')).toHaveAttribute('data-rule', 'V-LENGTH')
   await expect.poll(async () => (await nodeOf(page, cookie, 'no-end')).explainers[0]?.text.en).toBe(long)
@@ -224,7 +233,9 @@ test('a 201-character text stored by another route is shown over the limit at th
 test('unmark in one language leaves the explainer and the Sheet says notMarkedIn; in the last it removes it, and the published tree.json has no explainers key', async ({ browser }) => {
   const { page, cookie } = await loggedIn(browser)
   await page.goto(`${origin}/admin/trees/marking/start/no-end`)
-  await field(page, 'no-end', 'description.en').locator('.term').click()
+  const term = field(page, 'no-end', 'description.en').locator('.term')
+  await term.focus()
+  await page.keyboard.press('Enter')
   await sheet(page).getByRole('button', { name: 'Unmark' }).click()
   await expect(sheet(page).locator('details[data-lang="en"] .explainer-marked')).toHaveText('Not marked in the text')
   await expect(sheet(page).locator('details[data-lang="nl"] .explainer-marked')).toHaveText('Marked in the text')

@@ -204,8 +204,8 @@ test('**[#279]** publishing with to-dos open is accepted: the switch goes on, th
 function ownersLines(): Violation[] {
   const text = (en: string, nl: string): Record<string, string> => ({ en, nl })
   const tree: Mapping = {
-    $schema: '/schemas/elsa-tree-9.json',
-    format: 'elsa-tree/9',
+    $schema: '/schemas/elsa-graph-1.json',
+    format: 'elsa-graph/1',
     languages: ['en', 'nl'],
     root: 'start',
     title: text('A Tree', 'Een boom'),

@@ -1,182 +1,100 @@
 /**
- * Whether a Tree is valid, in the two passes docs/specs/tree-format.md section 7 fixes:
- * the JSON Schema of 3.9 first, for the shape, and then the content rules of section 7 for
- * everything a schema cannot compute -- the counted text of 3.8, the declared languages,
- * the Node graph and the files on disk. Neither pass translates the other's message: a
- * shape failure arrives as a JSON Pointer in the schema's own words, a content failure as
- * the Tree id, the Node id, the key path and a rule id (ADR-118-json-schema).
- *
- * The content rules run ONLY when the schema passed, so they may trust the shape: `nodes`
- * is a non-empty array, every Node has an id, a title, a description and a `metadata`, and
- * every localised text is an object of non-empty strings. That is what keeps one defect to
- * one voice -- a Tree whose `title` is a bare string is answered by the schema, not by the
- * schema and then by V-L10N saying the same thing in other words.
- *
- * Every failing rule inside a pass is collected; nothing stops at the first
- * (ADR-4-validity-rules). The file system belongs to loader.ts, which reports V-DIR and
- * V-JSON before this module is reached.
- *
- * **[#136]** A draft (application.md 19.2, ADR-132-draft-and-publish decision 2) is checked
- * by the same two passes in `draft` mode: the schema is a draft schema derived from the
- * published one in code, and every violation is tagged blocking or advisory by the Draft
- * column of section 7. In that mode the content pass meets what the draft schema lets
- * through -- a Node without `title` or `description`, **[#221]** a step of one next step, an empty
- * string in a localised text or a credit -- and reports each as an advisory.
+ * Two-pass `elsa-graph/1` validation (docs/specs/tree-format.md 3.9, 5.9, 7):
+ * JSON Schema pass first, then content, cross-field, cycle-safe graph, and asset rules.
  */
 import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js'
 import { explainerMarks } from '../markdown.ts'
-import { countedLength, isId, tagKey } from './grammar.ts'
-import { estimatedLines } from './measure.ts'
-import type { LocalisedText, NodeKind, Violation } from './types.ts'
-import schemaDocument from '../../schemas/elsa-tree-9.json' with { type: 'json' }
+import { countedLength, isId, isImageFile, isThemeFile, parseRelationTarget, refusedInFamily, tagKey } from './grammar.ts'
+import type { LocalisedText, NodeKind, RelationTarget, Violation } from './types.ts'
+import schemaDocument from '../../schemas/elsa-graph-1.json' with { type: 'json' }
 
-/**
- * **[#137]** The grammars and the counted length of 3.8 moved to `grammar.ts`, which a client
- * component can import; **[#138]** the estimated line count to `measure.ts`. Both are said
- * here as before, so no caller changes.
- */
-export { countedLength, countedText, isId } from './grammar.ts'
-export { estimatedLines } from './measure.ts'
+export { countedLength, countedText, isId, isImageFile, isThemeFile } from './grammar.ts'
 
-/** Which reading of section 7: every rule blocking, or the Draft column's (19.2). */
 export type Mode = 'published' | 'draft'
-
-/** A parsed JSON object whose shape is not yet trusted. */
 export type Mapping = Record<string, unknown>
 
-/** The parsed contents of a Tree folder. */
 export interface RawTree {
   id: string
-  /** The parsed `tree.json`: the manifest fields and `nodes` in one object (3.7, section 4). */
   tree: Mapping
-  /** The file names in `images/`. */
   images: Set<string>
-  /** The file names in `theme/`. */
   themeFiles: Set<string>
 }
 
-/**
- * The schema of 3.9, compiled once. It is a file of this build, never fetched from a
- * Tree's `$schema`: a Tree is third-party data and nothing here reaches another origin
- * at run time (ADR-118-json-schema, decision 7).
- */
 const validateShape = new Ajv2020({ allErrors: true }).compile(schemaDocument)
 
 /**
- * **[#136]** The draft schema (application.md 19.2): the published schema with exactly two
- * `minLength` keywords dropped -- a language whose text is not written yet, a picture whose
- * credit is not written yet -- and `title`, `description` out of a Node's `required`, and
- * **[#221]** `answers`' `minItems` lowered from 2 to 1 (ADR-220-elsa-tree-6 decision 3), so an
- * empty `answers` stays the schema's to refuse. Every other keyword stays, because each is the only place
- * a rule the Draft column keeps blocking is enforced. Derived, never a second file, so it
- * cannot drift from the first.
+ * Derives the draft JSON Schema programmatically from the published schema
+ * with the four relaxations specified in docs/specs/tree-format.md Section 3.9.
  */
 export function draftSchema(published: Mapping): Mapping {
   const schema = structuredClone(published) as { $defs: Record<string, Mapping & { required?: string[] }> }
   const defs = schema.$defs
   delete (defs.localisedText!.additionalProperties as Mapping).minLength
   delete ((defs.image!.properties as Mapping).credit as Mapping).minLength
+  delete ((defs.startPageImage!.properties as Mapping).credit as Mapping).minLength
   defs.node!.required = defs.node!.required!.filter((key) => key !== 'title' && key !== 'description')
-  defs.answers!.minItems = 1
+  defs.startPage!.required = defs.startPage!.required!.filter((key) => key !== 'title' && key !== 'description')
   return schema
 }
 
 const validateDraftShape = new Ajv2020({ allErrors: true }).compile(draftSchema(schemaDocument as Mapping))
 
-/**
- * The rules whose every violation is advisory in a draft (tree-format.md 7, Draft column):
- * completeness and size. A rule split between the two columns -- V-ROOT, V-ANSWERS,
- * V-OPTIONS, V-NODE, V-IMAGE, V-EXPLAINER, V-COUNT on explainers, and V-L10N's undeclared
- * language -- is tagged where it is found; every other rule is blocking.
- */
-const ADVISORY = new Set(['V-L10N', 'V-LENGTH', 'V-LINES', 'V-COUNT', 'V-REACH', 'V-ORPHAN', 'V-MARK'])
-
-const IMAGE_FILE = /^[a-z0-9]+([._-][a-z0-9]+)*\.(png|jpg|jpeg|gif|webp|svg)$/
-const THEME_FILE = /^[a-z0-9]+([._-][a-z0-9]+)*\.(svg|png|jpg|jpeg|webp|ico|woff2)$/
+const ADVISORY = new Set(['V-L10N', 'V-LENGTH', 'V-COUNT', 'V-REACH', 'V-ORPHAN'])
 const RAW_HTML = /<[a-zA-Z/!]/
+const LINE_BREAK = /[\r\n]/
 
-/** The maximum lengths and counts of tree-format.md 5.7; the same for every language. */
+/** Sanity ceilings from docs/specs/tree-format.md Section 5.9 (`relations` is unbounded). */
 export const MAX = {
-  title: 80,
-  treeDescription: 600,
-  treeLines: 8,
-  /* **[#264]** The box scrolls, so the limit no longer fits a height: the pair it had before #102 (application.md 43.1, ADR-263-description-limit). */
-  nodeDescription: 600,
-  nodeLines: 8,
-  optionTitle: 60,
-  /* The badge's words: one line in its narrowest room, 198 pixels at 480 wide (application.md 36.1, #171). */
-  terminalLabel: 19,
-  /* A next step's words, alone on its button: one line in 300 pixels at 1280 x 640 (application.md 41.2, 41.3, #220). */
-  answerLabel: 19,
-  sourceLabel: 60,
-  imageDescription: 120,
-  credit: 120,
-  logoAlt: 80,
+  title: 160,
+  treeDescription: 10_000,
+  startPageTitle: 160,
+  startPageDescription: 20_000,
+  startPageButtonLabel: 60,
+  startPageExplainers: 50,
+  nodeDescription: 10_000,
+  relationLabel: 80,
+  optionTitle: 120,
+  options: 32,
+  terminalLabel: 40,
+  sourceLabel: 160,
+  sources: 25,
+  imageDescription: 300,
+  credit: 300,
+  nodeImages: 25,
+  explainerTerm: 80,
+  explainerText: 1_000,
+  explainers: 50,
+  tag: 40,
+  tags: 16,
+  logoAlt: 120,
   fontFamily: 64,
   fontLicence: 200,
-  sources: 3,
-  options: 8,
-  /* Five buttons in one row of 1000 pixels and more, three then two below (application.md 42.1, 42.3, #231). */
-  answers: 5,
-  nodeImages: 10,
-  explainers: 8,
-  explainerTerm: 40,
-  explainerText: 200,
   fontFamilies: 2,
   fontFiles: 8,
-  /* **[#273]** A tag is a word or two in the overview's filter list, and a Tree names a handful (ADR-273-tags decision 2). */
-  tag: 30,
-  tags: 8,
-}
-
-/** Tree-format.md 3.5: a bare lowercase image file name, at most 128 characters. */
-export function isImageFile(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 128 && IMAGE_FILE.test(value)
-}
-
-/** Tree-format.md 3.6: a bare lowercase theme file name, at most 128 characters. */
-export function isThemeFile(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 128 && THEME_FILE.test(value)
-}
+} as const
 
 export function isMapping(value: unknown): value is Mapping {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/**
- * Tree-format.md 5.6: the kind follows from which of `answers` / `terminal` is present.
- * The schema has already refused a Node carrying both (V-KIND).
- */
-export function nodeKind(node: Mapping): NodeKind {
-  if ('answers' in node) return 'question'
+export function nodeKind(node: Mapping, targetedByOption = false): NodeKind {
+  if ('relations' in node) return 'step'
   if ('terminal' in node) return 'terminal'
-  return 'explanation'
+  return targetedByOption ? 'explanation' : 'draft-empty'
 }
 
-/**
- * Runs both passes and returns every violation found. In `draft` mode **[#136]** each
- * carries `advisory`: false for a violation the store never lets onto disk, true for one of
- * the creator's to-do list (19.2); in `published` mode none carries it.
- */
 export function validateTree(tree: RawTree, mode: Mode = 'published'): Violation[] {
   const shape = shapeViolations(tree.tree, mode)
   const found = shape.length > 0 ? shape : contentViolations(tree, mode)
   return mode === 'draft' ? found : found.map(({ advisory: _advisory, ...violation }) => violation)
 }
 
-/** The schema pass: the rules section 7 marks `schema` in its Where column. Every one blocks. */
 function shapeViolations(tree: Mapping, mode: Mode): Violation[] {
   const validate = mode === 'draft' ? validateDraftShape : validateShape
   if (validate(tree)) return []
   return (validate.errors ?? []).map((error) => ({ ...toViolation(error), advisory: false }))
 }
 
-/**
- * One schema failure as a violation: the JSON Pointer into the file where a content rule
- * writes a key path, `schema` where it writes a rule id, and the schema's own words as the
- * message. The key that broke the rule is named when the schema knows it, because
- * "must NOT have additional properties" on an object of ten keys is otherwise a search.
- */
 function toViolation(error: ErrorObject): Violation {
   const key = error.params.additionalProperty ?? error.params.propertyName
   const message = error.message ?? 'does not match the schema'
@@ -188,13 +106,11 @@ function toViolation(error: ErrorObject): Violation {
   }
 }
 
-/** The content pass: the rules section 7 marks `rules`, on a Tree whose shape is known good. */
 function contentViolations(tree: RawTree, mode: Mode): Violation[] {
   const out: Violation[] = []
-  // The whole file, manifest fields and `nodes` together (3.7); `manifest` below is the
-  // `where` of a violation the manifest's own fields cause, which is not the same thing.
   const top = tree.tree
   const context: Context = {
+    treeId: tree.id,
     languages: top.languages as string[],
     images: tree.images,
     themeFiles: tree.themeFiles,
@@ -204,9 +120,10 @@ function contentViolations(tree: RawTree, mode: Mode): Violation[] {
   const c = new DocumentChecker('manifest', context, out)
   c.localised(top.title, 'title', false, MAX.title)
   if ('description' in top) {
-    c.localised(top.description, 'description', true, MAX.treeDescription, MAX.treeLines)
-    checkMarks(c, top.description, null)
+    c.localised(top.description, 'description', true, MAX.treeDescription)
+    checkMarks(c, top.description, null, 'description')
   }
+  if ('startPage' in top) checkStartPage(c, top.startPage as Mapping)
   if ('tags' in top) checkTags(c, top.tags as Mapping[], context.languages)
   if ('theme' in top) checkTheme(c, top.theme as Mapping)
 
@@ -218,36 +135,35 @@ function contentViolations(tree: RawTree, mode: Mode): Violation[] {
     if (shapes.has(id)) nodeChecker.fail('id', 'V-NODE', `"${id}" is the id of two Nodes`, false)
     else shapes.set(id, shape)
   }
-  checkGraph(out, top.root as string, shapes)
+  checkGraph(out, tree.id, top.root as string, shapes)
   return out
 }
 
 interface Context {
+  treeId: string
   languages: string[]
   images: Set<string>
   themeFiles: Set<string>
-  /** **[#136]** Read under the draft schema: `title`, `description`, an Answer or a credit may be missing or empty. */
   draft: boolean
 }
 
-/** An outgoing Link, kept for the rules that need every Node to have been read. */
-interface Link {
+interface RelationLink {
+  keyPath: string
+  target: RelationTarget
+}
+
+interface OptionLink {
   keyPath: string
   target: string
 }
 
 interface NodeShape {
-  kind: NodeKind
-  answers: Link[]
-  options: Link[]
+  hasRelations: boolean
+  hasTerminal: boolean
+  relations: RelationLink[]
+  options: OptionLink[]
 }
 
-/**
- * Collects violations for the manifest or one Node; the small checks they share.
- *
- * The fields are assigned in the body rather than declared as constructor parameter
- * properties: Node's built-in type stripping, which runs scripts/validate.ts, rejects those.
- */
 class DocumentChecker {
   readonly where: string
   private readonly context: Context
@@ -259,35 +175,26 @@ class DocumentChecker {
     this.out = out
   }
 
-  /** `advisory` is the Draft column's (19.2); dropped again in published mode. */
   fail(keyPath: string, rule: string, message: string, advisory = ADVISORY.has(rule)): void {
     this.out.push({ file: this.where, keyPath, rule, message, advisory })
   }
 
-  /**
-   * V-L10N, then V-PLAIN or V-HTML depending on whether the text is rich, and the length
-   * rules V-LENGTH and V-LINES, per language (tree-format.md 3.8, 5.7). `maxLines` is the
-   * estimated line count rich text may take; plain text is one line by V-PLAIN.
-   */
-  localised(value: unknown, keyPath: string, rich: boolean, max: number, maxLines = 1): void {
+  localised(value: unknown, keyPath: string, rich: boolean, max: number): void {
     const localised = value as LocalisedText
     for (const lang of this.context.languages) {
       const text = localised[lang]
       const at = `${keyPath}.${lang}`
-      // The schema has refused an empty string; a string of only spaces still reaches here.
       if (typeof text !== 'string' || text.trim() === '') {
-        this.fail(at, 'V-L10N', `missing or empty text for the declared language "${lang}"`)
+        this.fail(at, 'V-L10N', `missing or empty text for the declared language "${lang}"`, true)
         continue
       }
       if (rich) {
-        if (RAW_HTML.test(text)) this.fail(at, 'V-HTML', 'raw HTML is not allowed in rich text')
-        const lines = estimatedLines(text)
-        if (lines > maxLines) this.fail(at, 'V-LINES', `${lines} estimated lines; at most ${maxLines}`)
-      } else if (text.trim().includes('\n')) {
-        this.fail(at, 'V-PLAIN', 'plain text must be a single line')
+        if (RAW_HTML.test(text)) this.fail(at, 'V-HTML', 'raw HTML is not allowed in rich text', false)
+      } else if (LINE_BREAK.test(text)) {
+        this.fail(at, 'V-PLAIN', 'plain text must be a single line', false)
       }
       const length = countedLength(text)
-      if (length > max) this.fail(at, 'V-LENGTH', `${length} characters; at most ${max}`)
+      if (length > max) this.fail(at, 'V-LENGTH', `${length} characters; at most ${max}`, true)
     }
     for (const lang of Object.keys(localised)) {
       if (!this.context.languages.includes(lang)) {
@@ -296,13 +203,11 @@ class DocumentChecker {
     }
   }
 
-  /** V-LENGTH for a string that is not localised: a credit, a font family, a licence. */
-  length(text: string, keyPath: string, max: number): void {
+  length(text: string, keyPath: string, max: number, advisory = true): void {
     const length = countedLength(text)
-    if (length > max) this.fail(keyPath, 'V-LENGTH', `${length} characters; at most ${max}`)
+    if (length > max) this.fail(keyPath, 'V-LENGTH', `${length} characters; at most ${max}`, advisory)
   }
 
-  /** V-COUNT: a list within the maximum entries of 5.7; `advisory` false where the Draft column blocks the count. */
   count(value: unknown[], keyPath: string, max: number, advisory = true): void {
     if (value.length > max) this.fail(keyPath, 'V-COUNT', `${value.length} entries; at most ${max}`, advisory)
   }
@@ -316,120 +221,158 @@ class DocumentChecker {
   }
 }
 
-/**
- * V-THEME, the half that reads the file system and the other families (section 7); the
- * keys, the grammars, the seven colour roles and every font descriptor are the schema's.
- */
+function checkStartPage(c: DocumentChecker, startPage: Mapping): void {
+  if ('title' in startPage) c.localised(startPage.title, 'startPage.title', false, MAX.startPageTitle)
+  else c.fail('startPage.title', 'V-START-PAGE', 'no title yet', true)
+
+  if ('description' in startPage) c.localised(startPage.description, 'startPage.description', true, MAX.startPageDescription)
+  else c.fail('startPage.description', 'V-START-PAGE', 'no description yet', true)
+
+  if ('buttonLabel' in startPage) {
+    c.localised(startPage.buttonLabel, 'startPage.buttonLabel', false, MAX.startPageButtonLabel)
+  }
+
+  if ('image' in startPage) {
+    const image = startPage.image as Mapping
+    const file = image.file as string
+    if (!c.hasImage(file)) c.fail('startPage.image.file', 'V-START-PAGE', `"${file}" is not in the Tree's images/ folder`, false)
+    c.localised(image.description, 'startPage.image.description', false, MAX.imageDescription)
+    const credit = image.credit as string
+    if (credit.trim() === '') c.fail('startPage.image.credit', 'V-START-PAGE', 'no credit yet', true)
+    else {
+      if (LINE_BREAK.test(credit)) c.fail('startPage.image.credit', 'V-PLAIN', 'plain text must be a single line', false)
+      c.length(credit, 'startPage.image.credit', MAX.credit)
+    }
+  }
+
+  const explainers = 'explainers' in startPage
+    ? checkExplainers(c, startPage.explainers as Mapping[], 'startPage.explainers', MAX.startPageExplainers, 'V-START-PAGE')
+    : []
+  checkMarks(c, startPage.description ?? {}, explainers, 'startPage.description')
+}
+
 function checkTheme(c: DocumentChecker, theme: Mapping): void {
   if ('logo' in theme) checkLogo(c, theme.logo as Mapping)
   if ('fonts' in theme) checkFonts(c, theme.fonts as Mapping[])
-  // **[#274]** The background picture's file is in `theme/` (4.3.4); its grammar and opacity are the schema's.
   const background = theme['background-image'] as Mapping | undefined
   if (background && typeof background.file === 'string' && !c.hasThemeFile(background.file)) {
-    c.fail('theme.background-image.file', 'V-THEME', `"${background.file}" is not in the Tree's theme/ folder`)
+    c.fail('theme.background-image.file', 'V-THEME', `"${background.file}" is not in the Tree's theme/ folder`, false)
   }
 }
 
-/** V-THEME for the logo (4.3.1): its files are in `theme/`, and its alt text fits. */
 function checkLogo(c: DocumentChecker, logo: Mapping): void {
   for (const key of ['light', 'dark', 'icon'] as const) {
     const file = logo[key]
     if (typeof file === 'string' && !c.hasThemeFile(file)) {
-      c.fail(`theme.logo.${key}`, 'V-THEME', `"${file}" is not in the Tree's theme/ folder`)
+      c.fail(`theme.logo.${key}`, 'V-THEME', `"${file}" is not in the Tree's theme/ folder`, false)
     }
   }
   c.localised(logo.alt, 'theme.logo.alt', false, MAX.logoAlt)
 }
 
-/** V-THEME for the fonts (4.3.2): at most one family per role, its files present, 5.7's limits. */
 function checkFonts(c: DocumentChecker, fonts: Mapping[]): void {
-  c.count(fonts, 'theme.fonts', MAX.fontFamilies)
+  c.count(fonts, 'theme.fonts', MAX.fontFamilies, false)
   const roles = new Set<string>()
   fonts.forEach((family, i) => {
     const at = `theme.fonts[${i}]`
     const role = family.role as string
-    if (roles.has(role)) c.fail(`${at}.role`, 'V-THEME', `a Theme has at most one family per role; "${role}" is used twice`)
+    if (roles.has(role)) c.fail(`${at}.role`, 'V-THEME', `a Theme has at most one family per role; "${role}" is used twice`, false)
     else roles.add(role)
-    c.length(family.family as string, `${at}.family`, MAX.fontFamily)
-    c.length(family.licence as string, `${at}.licence`, MAX.fontLicence)
+    const familyName = family.family as string
+    if (refusedInFamily(familyName)) {
+      c.fail(`${at}.family`, 'V-THEME', `font family "${familyName}" holds a character CSS refuses`, false)
+    }
+    c.length(familyName, `${at}.family`, MAX.fontFamily, false)
+    const licence = family.licence as string
+    if (LINE_BREAK.test(licence)) c.fail(`${at}.licence`, 'V-PLAIN', 'plain text must be a single line', false)
+    c.length(licence, `${at}.licence`, MAX.fontLicence, true)
     const files = family.files as Mapping[]
-    c.count(files, `${at}.files`, MAX.fontFiles)
+    c.count(files, `${at}.files`, MAX.fontFiles, false)
     files.forEach((face, j) => {
       const file = face.file as string
-      if (!c.hasThemeFile(file)) c.fail(`${at}.files[${j}].file`, 'V-THEME', `"${file}" is not in the Tree's theme/ folder`)
+      if (!c.hasThemeFile(file)) c.fail(`${at}.files[${j}].file`, 'V-THEME', `"${file}" is not in the Tree's theme/ folder`, false)
     })
   })
 }
 
 function checkNode(c: DocumentChecker, node: Mapping): NodeShape {
-  // Only the draft schema lets a Node through without these two (19.2).
   if ('title' in node) c.localised(node.title, 'title', false, MAX.title)
   else c.fail('title', 'V-NODE', 'no title yet', true)
-  if ('description' in node) c.localised(node.description, 'description', true, MAX.nodeDescription, MAX.nodeLines)
+  if ('description' in node) c.localised(node.description, 'description', true, MAX.nodeDescription)
   else c.fail('description', 'V-NODE', 'no description yet', true)
+
   const sourceIds = checkSources(c, node.sources as Mapping[] | undefined)
   checkImages(c, node.images as Mapping[] | undefined, sourceIds)
-  checkMarks(c, node.description ?? {}, 'explainers' in node ? checkExplainers(c, node.explainers as Mapping[]) : [])
-  const answers = 'answers' in node ? answerLinks(c, node.answers as Mapping[]) : []
+  const explainers = 'explainers' in node
+    ? checkExplainers(c, node.explainers as Mapping[], 'explainers', MAX.explainers, 'V-EXPLAINER')
+    : []
+  checkMarks(c, node.description ?? {}, explainers, 'description')
+
+  const relations = 'relations' in node ? relationLinks(c, node.relations as Mapping[]) : []
   const options = 'options' in node ? checkOptions(c, node.options as Mapping[]) : []
-  // **[#179]** The ending's words are a plain localised text like any other (V-TERMINAL): the
-  // schema has said `label` is there, and the rules say its languages, its line and its length.
   if ('terminal' in node) c.localised((node.terminal as Mapping).label, 'terminal.label', false, MAX.terminalLabel)
-  return { kind: nodeKind(node), answers, options }
+
+  return {
+    hasRelations: 'relations' in node,
+    hasTerminal: 'terminal' in node,
+    relations,
+    options,
+  }
 }
 
-/** V-SOURCE, the half the schema leaves: ids distinct within the Node, and 5.7's limits. */
 function checkSources(c: DocumentChecker, sources: Mapping[] | undefined): Set<string> {
   const ids = new Set<string>()
   if (sources === undefined) return ids
-  c.count(sources, 'sources', MAX.sources)
+  c.count(sources, 'sources', MAX.sources, true)
   sources.forEach((source, i) => {
     const at = `sources[${i}]`
     c.localised(source.label, `${at}.label`, false, MAX.sourceLabel)
     const id = source.id
     if (typeof id !== 'string') return
-    if (ids.has(id)) c.fail(`${at}.id`, 'V-SOURCE', `Source id "${id}" is used twice on this Node`)
+    if (ids.has(id)) c.fail(`${at}.id`, 'V-SOURCE', `Source id "${id}" is used twice on this Node`, false)
     else ids.add(id)
   })
   return ids
 }
 
-/** V-IMAGE, the half that reads `images/` and the Node's own Sources, and 5.7's limits. */
 function checkImages(c: DocumentChecker, images: Mapping[] | undefined, sourceIds: Set<string>): void {
   if (images === undefined) return
-  c.count(images, 'images', MAX.nodeImages)
+  c.count(images, 'images', MAX.nodeImages, true)
   images.forEach((image, i) => {
     const at = `images[${i}]`
     const file = image.file as string
-    if (!c.hasImage(file)) c.fail(`${at}.file`, 'V-IMAGE', `"${file}" is not in the Tree's images/ folder`)
+    if (!c.hasImage(file)) c.fail(`${at}.file`, 'V-IMAGE', `"${file}" is not in the Tree's images/ folder`, false)
     c.localised(image.description, `${at}.description`, false, MAX.imageDescription)
-    // Only the draft schema lets an empty credit through (19.2).
-    if (image.credit === '') c.fail(`${at}.credit`, 'V-IMAGE', 'no credit yet', true)
-    else c.length(image.credit as string, `${at}.credit`, MAX.credit)
+    const credit = image.credit as string
+    if (credit.trim() === '') c.fail(`${at}.credit`, 'V-IMAGE', 'no credit yet', true)
+    else {
+      if (LINE_BREAK.test(credit)) c.fail(`${at}.credit`, 'V-PLAIN', 'plain text must be a single line', false)
+      c.length(credit, `${at}.credit`, MAX.credit, true)
+    }
     if ('source' in image && !sourceIds.has(image.source as string)) {
-      c.fail(`${at}.source`, 'V-IMAGE', 'source must name the id of a Source on this Node')
+      c.fail(`${at}.source`, 'V-IMAGE', 'source must name the id of a Source on this Node', false)
     }
   })
 }
 
-/**
- * The Answers as Links, and each label's languages, line and length; whether each target
- * exists and is of the right kind is checkGraph's. **[#221]** The schema has said there are
- * two to four (V-ANSWERS), **[#232]** two to five; only the draft schema lets one through (19.2), which is the to-do
- * said here.
- */
-function answerLinks(c: DocumentChecker, answers: Mapping[]): Link[] {
-  if (answers.length === 1) c.fail('answers', 'V-ANSWERS', 'fewer than two next steps', true)
-  return answers.map((answer, index) => {
-    c.localised(answer.label, `answers[${index}].label`, false, MAX.answerLabel)
-    return { keyPath: `answers[${index}].target`, target: answer.target as string }
+function relationLinks(c: DocumentChecker, relations: Mapping[]): RelationLink[] {
+  const links: RelationLink[] = []
+  relations.forEach((relation, index) => {
+    const at = `relations[${index}]`
+    c.localised(relation.label, `${at}.label`, false, MAX.relationLabel)
+    const parsed = parseRelationTarget(relation.target)
+    if (!parsed) {
+      c.fail(`${at}.target`, 'V-RELATIONS', `"${String(relation.target)}" is not a valid local or external relation target`, false)
+      return
+    }
+    links.push({ keyPath: `${at}.target`, target: parsed })
   })
+  return links
 }
 
-/** V-OPTIONS, the half that needs only this list: distinct targets, and 5.7's limits. */
-function checkOptions(c: DocumentChecker, options: Mapping[]): Link[] {
-  c.count(options, 'options', MAX.options)
-  const links: Link[] = []
+function checkOptions(c: DocumentChecker, options: Mapping[]): OptionLink[] {
+  c.count(options, 'options', MAX.options, true)
+  const links: OptionLink[] = []
   options.forEach((option, i) => {
     const at = `options[${i}]`
     c.localised(option.title, `${at}.title`, false, MAX.optionTitle)
@@ -443,13 +386,6 @@ function checkOptions(c: DocumentChecker, options: Mapping[]): Link[] {
   return links
 }
 
-/**
- * **[#273]** The manifest's tags (tree-format.md 4, 5.7, 7): at most eight, each a plain text of
- * at most 30 characters in every declared language, and V-TAGS -- no two the same in one
- * language, letter case and the spaces around them aside, since the overview's filter lists
- * them so and one Tree would otherwise name one tag twice. An empty text is V-L10N's to-do and
- * repeats nothing.
- */
 function checkTags(c: DocumentChecker, tags: Mapping[], languages: string[]): void {
   c.count(tags, 'tags', MAX.tags, false)
   tags.forEach((tag, i) => c.localised(tag, `tags[${i}]`, false, MAX.tag))
@@ -466,41 +402,47 @@ function checkTags(c: DocumentChecker, tags: Mapping[], languages: string[]): vo
   }
 }
 
-/**
- * V-EXPLAINER, the half that needs only the list (tree-format.md 5.9). Returns the ids that
- * a mark may name, each with its place in the list, for `checkMarks`.
- */
-function checkExplainers(c: DocumentChecker, explainers: Mapping[]): Array<{ id: string; keyPath: string }> {
-  c.count(explainers, 'explainers', MAX.explainers, false)
+function checkExplainers(
+  c: DocumentChecker,
+  explainers: Mapping[],
+  prefix: string,
+  max: number,
+  duplicateRule: 'V-EXPLAINER' | 'V-START-PAGE',
+): Array<{ id: string; keyPath: string }> {
+  c.count(explainers, prefix, max, true)
   const known: Array<{ id: string; keyPath: string }> = []
   explainers.forEach((explainer, i) => {
-    const at = `explainers[${i}]`
+    const at = `${prefix}[${i}]`
     const id = explainer.id as string
-    if (known.some((seen) => seen.id === id)) c.fail(`${at}.id`, 'V-EXPLAINER', `explainer id "${id}" is used twice on this Node`, false)
-    else known.push({ id, keyPath: at })
+    if (known.some((seen) => seen.id === id)) {
+      c.fail(`${at}.id`, duplicateRule, `explainer id "${id}" is used twice here`, false)
+    } else {
+      known.push({ id, keyPath: at })
+    }
     c.localised(explainer.term, `${at}.term`, false, MAX.explainerTerm)
     c.localised(explainer.text, `${at}.text`, false, MAX.explainerText)
   })
   return known
 }
 
-/**
- * V-MARK for every mark of a description, and the half of V-EXPLAINER that needs the
- * description: each explainer marked at least once in every language. `explainers` is null
- * for the manifest, which has none. A mark that breaks V-MARK in form still marks its
- * explainer, so one defect is reported once.
- */
-function checkMarks(c: DocumentChecker, description: unknown, explainers: Array<{ id: string; keyPath: string }> | null): void {
+function checkMarks(
+  c: DocumentChecker,
+  description: unknown,
+  explainers: Array<{ id: string; keyPath: string }> | null,
+  fieldPrefix: string,
+): void {
   for (const [lang, text] of Object.entries(description as LocalisedText)) {
-    const at = `description.${lang}`
+    const at = `${fieldPrefix}.${lang}`
     const marks = explainerMarks(text)
     for (const mark of marks) {
       const written = `"[${mark.text}](#${mark.id})"`
-      if (explainers === null) c.fail(at, 'V-MARK', `${written} names no explainer; the manifest has none`)
-      else if (!explainers.some((explainer) => explainer.id === mark.id)) c.fail(at, 'V-MARK', `${written} names no explainer of this Node`)
-      if (mark.text.trim() === '') c.fail(at, 'V-MARK', `${written} has no text for the reader to see`)
+      if (explainers === null) c.fail(at, 'V-MARK', `${written} names no explainer; the manifest has none`, true)
+      else if (!explainers.some((explainer) => explainer.id === mark.id)) {
+        c.fail(at, 'V-MARK', `${written} names no explainer declared here`, true)
+      }
+      if (mark.text.trim() === '') c.fail(at, 'V-MARK', `${written} has no text for the reader to see`, false)
       if (mark.emphasised) {
-        c.fail(at, 'V-MARK', `${written} is inside emphasis or strong text, or holds some; the frontend styles a mark itself`)
+        c.fail(at, 'V-MARK', `${written} is inside emphasis or strong text, or holds some; the frontend styles a mark itself`, false)
       }
     }
     for (const { id, keyPath } of explainers ?? []) {
@@ -511,49 +453,90 @@ function checkMarks(c: DocumentChecker, description: unknown, explainers: Array<
   }
 }
 
-/** The rules that need every Node: V-ROOT, Link targets, V-ORPHAN, V-REACH. */
-function checkGraph(out: Violation[], root: string, shapes: Map<string, NodeShape>): void {
+function checkGraph(out: Violation[], treeId: string, root: string, shapes: Map<string, NodeShape>): void {
   const fail = (where: string, keyPath: string, rule: string, message: string, advisory = ADVISORY.has(rule)): void => {
     out.push({ file: where, keyPath, rule, message, advisory })
   }
-  const kindOf = (id: string): NodeKind | undefined => shapes.get(id)?.kind
-
-  if (!shapes.has(root)) fail('manifest', 'root', 'V-ROOT', `"${root}" is not a Node of this Tree`, false)
-  else if (kindOf(root) === 'explanation') fail('manifest', 'root', 'V-ROOT', `"${root}" is an explanation Node; root must be a question Node or a Terminal`, true)
 
   const optionTargets = new Set<string>()
+  for (const shape of shapes.values()) {
+    for (const option of shape.options) optionTargets.add(option.target)
+  }
+
+  const kindOf = (id: string): NodeKind | undefined => {
+    const shape = shapes.get(id)
+    if (!shape) return undefined
+    if (shape.hasRelations) return 'step'
+    if (shape.hasTerminal) return 'terminal'
+    return optionTargets.has(id) ? 'explanation' : 'draft-empty'
+  }
+
+  if (!shapes.has(root)) {
+    fail('manifest', 'root', 'V-ROOT', `"${root}" is not a Node of this Tree`, false)
+  } else if (optionTargets.has(root)) {
+    fail('manifest', 'root', 'V-ROOT', `"${root}" is targeted by an Option; root must be a step or terminal Node`, false)
+  } else if (kindOf(root) === 'draft-empty') {
+    fail('manifest', 'root', 'V-ROOT', `"${root}" has neither relations nor a terminal marker`, true)
+  }
+
   for (const [id, shape] of shapes) {
-    for (const { keyPath, target } of shape.answers) {
-      if (!shapes.has(target)) fail(id, keyPath, 'V-ANSWERS', `"${target}" is not a Node of this Tree`, false)
-      else if (kindOf(target) === 'explanation') fail(id, keyPath, 'V-ANSWERS', `"${target}" is an explanation Node; an Answer must lead to a question Node or a Terminal`, true)
+    for (const { keyPath, target } of shape.relations) {
+      if (target.kind === 'external') {
+        if (target.treeId === treeId) {
+          fail(id, keyPath, 'V-RELATIONS', `"${target.ref}" targets this Tree; use local target "${target.nodeId}"`, false)
+        }
+        continue
+      }
+      if (target.nodeId === id) {
+        fail(id, keyPath, 'V-RELATIONS', `"${id}" cannot target itself directly`, false)
+        continue
+      }
+      const targetKind = kindOf(target.nodeId)
+      if (targetKind === undefined) {
+        fail(id, keyPath, 'V-RELATIONS', `"${target.nodeId}" is not a Node of this Tree`, false)
+      } else if (targetKind === 'explanation') {
+        fail(id, keyPath, 'V-RELATIONS', `"${target.nodeId}" is an explanation Node; a relation must lead to a step or terminal Node`, true)
+      } else if (targetKind === 'draft-empty') {
+        fail(id, keyPath, 'V-RELATIONS', `"${target.nodeId}" is an unfinished step with neither relations nor a terminal marker`, true)
+      }
     }
+
     for (const { keyPath, target } of shape.options) {
-      const kind = kindOf(target)
-      if (kind === undefined) fail(id, keyPath, 'V-OPTIONS', `"${target}" is not a Node of this Tree`, false)
-      else if (kind !== 'explanation') fail(id, keyPath, 'V-OPTIONS', `"${target}" is a ${kind} Node; an Option must lead to an explanation Node`, true)
-      optionTargets.add(target)
+      const targetKind = kindOf(target)
+      if (targetKind === undefined) {
+        fail(id, keyPath, 'V-OPTIONS', `"${target}" is not a Node of this Tree`, false)
+      } else if (targetKind !== 'explanation') {
+        fail(id, keyPath, 'V-OPTIONS', `"${target}" is a ${targetKind} Node; an Option must lead to an explanation Node`, true)
+      }
     }
   }
 
-  // Reachability is undefined without a valid root; V-ROOT has already said so.
   const reachable = new Set<string>()
   const walk = shapes.has(root)
   if (walk) {
     const queue = [root]
-    for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+    for (let head = 0; head < queue.length; head += 1) {
+      const id = queue[head]!
       if (reachable.has(id)) continue
       reachable.add(id)
       const shape = shapes.get(id)
-      if (shape) queue.push(...[...shape.answers, ...shape.options].map((link) => link.target).filter((target) => shapes.has(target)))
+      if (!shape) continue
+      for (const relation of shape.relations) {
+        if (relation.target.kind === 'local' && shapes.has(relation.target.nodeId) && !reachable.has(relation.target.nodeId)) {
+          queue.push(relation.target.nodeId)
+        }
+      }
+      for (const option of shape.options) {
+        if (shapes.has(option.target) && !reachable.has(option.target)) queue.push(option.target)
+      }
     }
   }
+
   for (const [id, shape] of shapes) {
-    // An explanation Node nobody targets is unreachable by construction; one message that
-    // names the cause beats two.
-    if (shape.kind === 'explanation' && !optionTargets.has(id)) {
-      fail(id, '', 'V-ORPHAN', 'an explanation Node must be the target of at least one Option')
+    if (!shape.hasRelations && !shape.hasTerminal && !optionTargets.has(id)) {
+      fail(id, '', 'V-ORPHAN', 'a Node without relations or terminal must be the target of at least one Option', true)
     } else if (walk && !reachable.has(id)) {
-      fail(id, '', 'V-REACH', `not reachable from root "${root}" by following Answers and Options`)
+      fail(id, '', 'V-REACH', `not reachable from root "${root}" by following local relations and options`, true)
     }
   }
 }

@@ -864,13 +864,12 @@ async function unfinishedDraft(page: Page, cookie: string): Promise<string> {
       headers: { Origin: overlayOrigin, Cookie: cookie, 'Content-Type': 'application/json' },
       data: JSON.stringify(data),
     })
-  const made = await api('POST', '/nodes', { from: { node: 'opt-two', link: 'answer', label: { en: 'Yes', nl: 'Ja' } } })
+  const made = await api('POST', '/nodes', { from: { node: 'opt-two', link: 'relation', label: { en: 'Yes', nl: 'Ja' } } })
   expect(made.status()).toBe(201)
   for (const [route, change] of [
-    // **[#221]** Its four next steps down to one, does-not-apply, the second.
-    ['/nodes/full', { op: 'remove-answer', index: 0 }],
-    ['/nodes/full', { op: 'remove-answer', index: 1 }],
-    ['/nodes/full', { op: 'remove-answer', index: 1 }],
+    ['/nodes/full', { op: 'remove-relation', index: 0 }],
+    ['/nodes/full', { op: 'remove-relation', index: 1 }],
+    ['/nodes/full', { op: 'remove-relation', index: 1 }],
     ['/nodes/full', { path: 'title.nl', value: '' }],
     ['/nodes/full', { path: 'description.nl', value: '' }],
     ['/nodes/full', { path: 'images[0].credit', value: '' }],
@@ -1100,9 +1099,9 @@ for (const lang of LANGUAGES) {
     expect((await login(page, overlayOrigin, ADMIN_EMAIL, ADMIN_PASSWORD)).status).toBe(204)
     const editorPage = await loggedIn(browser, ADMIN_EMAIL, ADMIN_PASSWORD)
     const taller = lang === 'nl' ? 'Maak het hoger dan' : 'Make it taller than'
-    for (const [what, shown, address, plusShown] of [
-      ['editor, five next steps', page, `${overlayOrigin}/admin/trees/five-next-steps/full${query}`, false],
-      ['editor, four next steps and +', editorPage, `${origin}/admin/trees/hidden-draft/full${query}`, true],
+    for (const [what, shown, address, expectedClass] of [
+      ['editor, five next steps', page, `${overlayOrigin}/admin/trees/five-next-steps/full${query}`, /\banswers--6\b/],
+      ['editor, four next steps and +', editorPage, `${origin}/admin/trees/hidden-draft/full${query}`, /\banswers--5\b/],
     ] as const) {
       const plus = shown.locator('.tree-frame:not([aria-hidden]) .answers > .structure-add > .sheet-open')
       const notice = shown.locator('.minimum-size--editor-five')
@@ -1112,13 +1111,13 @@ for (const lang of LANGUAGES) {
         await shown.setViewportSize({ width, height })
         expect((await shown.goto(address))?.status(), where).toBe(200)
         await expect(shown.locator('main')).toBeVisible()
-        await expect(shown.locator('.tree-frame:not([aria-hidden]) .answers'), where).toHaveClass(/\banswers--5\b/)
+        await expect(shown.locator('.tree-frame:not([aria-hidden]) .answers'), where).toHaveClass(expectedClass)
         // At the floor the notice stands in as 10.4 has it, and 42.4's below its boxes.
         const standsIn = width <= 320 || height <= 480 || editorFiveNotice(width, height) !== null
         await expect(notice, where).toBeVisible({ visible: standsIn })
         record(await measure(shown), what, lang, viewport, '')
-        await expect(plus, where).toHaveCount(plusShown ? 1 : 0)
-        if (!plusShown || standsIn) continue
+        await expect(plus, where).toHaveCount(1)
+        if (standsIn) continue
         await plus.click()
         await expect(shown.locator('.structure-form').filter({ visible: true }), where).toBeVisible()
         record(await measure(shown), what, lang, viewport, '+ Sheet')

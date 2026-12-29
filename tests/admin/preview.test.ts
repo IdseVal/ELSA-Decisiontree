@@ -104,7 +104,10 @@ describe('previewDraft (40.7)', () => {
     expect(full.explainers[0]!.text.nl).toBe(missing)
     expect(full.images[0]!.description.nl).toBe(missing)
     expect(full.images[0]!.credit).toBe('[Maker en licentie]')
-    expect((await shown.getNode('does-not-apply'))!.label!.nl).toBe('Tekst van het einde')
+    const terminal = (await shown.getNode('does-not-apply'))!
+    expect(terminal.kind).toBe('terminal')
+    if (terminal.kind !== 'terminal') throw new Error('expected terminal')
+    expect(terminal.terminal.label.nl).toBe('Tekst van het einde')
     expect(shown.getTitle('full')!.nl).toBe(missing)
     expect(shown.manifest.title.nl).toBe(missing)
 
@@ -132,9 +135,11 @@ describe('previewDraft (40.7)', () => {
 
   test("every placeholder is within its text's limit (tree-format.md 5.7): the badge's 19, a credit's 120, a title's 80", async () => {
     const shown = previewDraft(await unfinished(), 'nl')
-    expect([...(await shown.getNode('does-not-apply'))!.label!.nl!].length).toBeLessThanOrEqual(19)
-    expect([...(await shown.getNode('full'))!.images[0]!.credit].length).toBeLessThanOrEqual(120)
-    expect([...shown.getTitle('full')!.nl!].length).toBeLessThanOrEqual(80)
+    const terminal = (await shown.getNode('does-not-apply'))!
+    if (terminal.kind !== 'terminal') throw new Error('expected terminal')
+    expect([...terminal.terminal.label.nl!].length).toBeLessThanOrEqual(40)
+    expect([...(await shown.getNode('full'))!.images[0]!.credit].length).toBeLessThanOrEqual(300)
+    expect([...shown.getTitle('full')!.nl!].length).toBeLessThanOrEqual(160)
   })
 
   test('the draft itself is not changed', async () => {
