@@ -22,6 +22,60 @@
  * mixed from them here with `color-mix()`, and `stylesheet.test.ts` keeps it that way.
  */
 
+@import "tailwindcss";
+
+/*
+ * V2 Tailwind v4 token bridge (docs/specs/design-system.md, ADR-283-v2-ui-design-system.md).
+ * `--color-*: initial` disables Tailwind's default palette so every colour utility flows
+ * through `--elsa-*`. `@theme inline` emits `var(--elsa-*)` directly into each utility rule
+ * so `[data-editor-ui]` descendants re-bind to the default palette rather than inheriting
+ * `:root`'s resolved draft colours.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-elsa-bg: var(--elsa-background);
+  --color-elsa-surface: var(--elsa-surface);
+  --color-elsa-text: var(--elsa-text);
+  --color-elsa-text-muted: var(--elsa-text-muted);
+  --color-elsa-accent: var(--elsa-accent);
+  --color-elsa-accent-secondary: var(--elsa-accent-secondary);
+  --color-elsa-danger: var(--elsa-danger);
+  --color-elsa-on-accent: var(--elsa-on-accent);
+  --color-elsa-on-accent-secondary: var(--elsa-on-accent-secondary);
+  --color-elsa-on-danger: var(--elsa-on-danger);
+  --color-elsa-scrim: var(--elsa-scrim);
+
+  --color-elsa-rule: var(--rule);
+  --color-elsa-rule-soft: var(--rule-soft);
+  --color-elsa-wash: var(--wash);
+  --color-elsa-wash-secondary: var(--wash-secondary);
+  --color-elsa-wash-danger: var(--wash-danger);
+  --color-elsa-veil: var(--veil);
+  --color-elsa-accent-read: var(--accent-read);
+  --color-elsa-accent-secondary-read: var(--accent-secondary-read);
+  --color-elsa-danger-read: var(--danger-read);
+  --color-elsa-bezel-shell: var(--bezel-shell);
+  --color-elsa-bezel-ring: var(--bezel-ring);
+  --color-elsa-bezel-highlight: var(--bezel-highlight);
+
+  --font-elsa-body: var(--elsa-font-body);
+  --font-elsa-heading: var(--elsa-font-heading);
+
+  --radius-bezel-outer: 1.75rem;
+  --radius-bezel-inner: 1.375rem;
+  --radius-panel-outer: 1.25rem;
+  --radius-panel-inner: 0.875rem;
+
+  --shadow-elsa-soft: var(--elevation-soft);
+  --shadow-elsa-float: var(--elevation-float);
+
+  --ease-elsa: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-elsa-tactile: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 /*
  * The derived shades: a proportion of colours the Theme chose, so they follow its palette.
  * **[#180]** Declared again where the editor's own interface begins, whose palette is the
@@ -33,6 +87,8 @@
   --rule: color-mix(in srgb, var(--elsa-text) 18%, transparent);
   --rule-soft: color-mix(in srgb, var(--elsa-text) 9%, transparent);
   --wash: color-mix(in srgb, var(--elsa-accent) 14%, var(--elsa-background));
+  --wash-secondary: color-mix(in srgb, var(--elsa-accent-secondary) 14%, var(--elsa-background));
+  --wash-danger: color-mix(in srgb, var(--elsa-danger) 12%, var(--elsa-background));
   --veil: color-mix(in srgb, var(--elsa-scrim) 72%, transparent);
   /*
    * A fill colour as a READING colour: an accent chosen to be seen as a fill may be far too
@@ -42,16 +98,28 @@
   --accent-read: color-mix(in srgb, var(--elsa-accent) 45%, var(--elsa-text));
   --accent-secondary-read: color-mix(in srgb, var(--elsa-accent-secondary) 65%, var(--elsa-text));
   --danger-read: color-mix(in srgb, var(--elsa-danger) 70%, var(--elsa-text));
+
+  --bezel-shell: color-mix(in srgb, var(--elsa-text) 4%, var(--elsa-background));
+  --bezel-ring: color-mix(in srgb, var(--elsa-text) 10%, transparent);
+  --bezel-highlight: color-mix(in srgb, var(--elsa-surface) 75%, transparent);
+  --elevation-soft:
+    0 10px 30px -12px color-mix(in srgb, var(--elsa-scrim) 18%, transparent),
+    0 2px 6px -2px color-mix(in srgb, var(--elsa-scrim) 10%, transparent);
+  --elevation-float:
+    0 22px 50px -16px color-mix(in srgb, var(--elsa-scrim) 26%, transparent),
+    0 4px 12px -4px color-mix(in srgb, var(--elsa-scrim) 12%, transparent);
 }
 
-/*
- * **[#180]** The editor's own interface -- its chrome bar, its floating controls, the panels of
- * its Sheets -- in the default look whatever the draft's Theme (24.3). What it would inherit
- * from the page is the draft's text colour and face, so it takes its own.
- */
-[data-editor-ui] {
-  color: var(--elsa-text);
-  font-family: var(--elsa-font-body);
+@layer base {
+  /*
+   * **[#180]** The editor's own interface -- its chrome bar, its floating controls, the panels of
+   * its Sheets -- in the default look whatever the draft's Theme (24.3). What it would inherit
+   * from the page is the draft's text colour and face, so it takes its own.
+   */
+  [data-editor-ui] {
+    color: var(--elsa-text);
+    font-family: var(--elsa-font-body);
+  }
 }
 
 :root {
@@ -128,60 +196,80 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  /* The rule of 10.6: the document is the viewport and never scrolls. */
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  body {
+    display: grid;
+    grid-template-rows: var(--chrome-row) minmax(0, 1fr) var(--disclaimer-row);
+    background: var(--elsa-background);
+    color: var(--elsa-text);
+    font-family: var(--elsa-font-body);
+    font-size: var(--body);
+    line-height: var(--body-line);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /*
+   * [#274] The Theme's background picture (13.1, tree-format.md 4.3.4): one layer the size of the
+   * window, fixed, over the page's `background` colour -- which the body hands to the canvas -- and
+   * under everything else, the picture covering it from its centre, at the Theme's opacity, so the
+   * colour shows through at the rest. Out of the grid, since it is fixed, and never a target. A
+   * Theme without a picture writes `none` and 0: nothing drawn.
+   */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--elsa-background-image, none) center / cover no-repeat;
+    opacity: var(--elsa-background-image-opacity, 0);
+  }
+
+  main {
+    min-height: 0;
+    padding: 0 var(--page-inset);
+  }
+
+  a {
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-secondary-read);
+    outline-offset: 2px;
+  }
+
+  .prose ul {
+    list-style-type: disc;
+  }
+
+  .prose ol {
+    list-style-type: decimal;
+  }
 }
 
-/* The rule of 10.6: the document is the viewport and never scrolls. */
-html,
-body {
-  height: 100%;
-  margin: 0;
-  overflow: hidden;
-}
-
-body {
-  display: grid;
-  grid-template-rows: var(--chrome-row) minmax(0, 1fr) var(--disclaimer-row);
-  background: var(--elsa-background);
-  color: var(--elsa-text);
-  font-family: var(--elsa-font-body);
-  font-size: var(--body);
-  line-height: var(--body-line);
-  -webkit-text-size-adjust: 100%;
-}
-
-/*
- * [#274] The Theme's background picture (13.1, tree-format.md 4.3.4): one layer the size of the
- * window, fixed, over the page's `background` colour -- which the body hands to the canvas -- and
- * under everything else, the picture covering it from its centre, at the Theme's opacity, so the
- * colour shows through at the rest. Out of the grid, since it is fixed, and never a target. A
- * Theme without a picture writes `none` and 0: nothing drawn.
- */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--elsa-background-image, none) center / cover no-repeat;
-  opacity: var(--elsa-background-image-opacity, 0);
-}
-
-main {
-  min-height: 0;
-  padding: 0 var(--page-inset);
-}
-
-a {
-  color: inherit;
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent-secondary-read);
-  outline-offset: 2px;
+@media (prefers-reduced-motion: reduce) {
+  .elsa-motion,
+  .elsa-motion * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* --- the chrome bar: the Tree's mark, its languages, the share button ------------- */
