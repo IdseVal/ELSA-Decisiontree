@@ -570,7 +570,7 @@ async function load(treesDir: string, id: string, administrator: string): Promis
     try {
       tree.publishedImages = namedImages(JSON.parse(published) as Mapping)
     } catch {
-      // Unparsable published copy names no images.
+      tree.publishedImages = new Set()
     }
   }
   try {

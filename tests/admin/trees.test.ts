@@ -269,14 +269,20 @@ describe('what the routes refuse whatever the role', () => {
     expect(opened.drafts.entry(accounts.creator!, id).meta.revision).toBe(before)
   })
 
-  test('a body over 64 kB is 413, a string over 12,000 code points 422, nothing stored', async () => {
+  test('a body over 128 kB is 413, a string over 24,000 code points 422, nothing stored; a 20,000-char startPage.description succeeds', async () => {
     const { id } = await freshTree()
     const before = opened.drafts.entry(accounts.creator!, id).meta.revision
-    const large = await call('node', 'PATCH', { tree: id, node: 'start' }, { role: 'creator', body: { path: 'title.en', value: 'x'.repeat(1000), pad: 'y'.repeat(70 * 1024) } })
+    const large = await call('node', 'PATCH', { tree: id, node: 'start' }, { role: 'creator', body: { path: 'title.en', value: 'x'.repeat(1000), pad: 'y'.repeat(130 * 1024) } })
     expect(large.status).toBe(413)
-    const long = await call('node', 'PATCH', { tree: id, node: 'start' }, { role: 'creator', body: { path: 'description.en', value: 'x'.repeat(12_001) } })
+    const long = await call('node', 'PATCH', { tree: id, node: 'start' }, { role: 'creator', body: { path: 'description.en', value: 'x'.repeat(24_001) } })
     expect(long.status).toBe(422)
     expect(opened.drafts.entry(accounts.creator!, id).meta.revision).toBe(before)
+
+    const enabled = await call('tree', 'PATCH', { tree: id }, { role: 'creator', body: { op: 'enable-start-page' } })
+    expect(enabled.status).toBe(200)
+    const startPageWrite = await call('tree', 'PATCH', { tree: id }, { role: 'creator', body: { path: 'startPage.description.en', value: 's'.repeat(20_000) } })
+    expect(startPageWrite.status).toBe(200)
+    expect(opened.drafts.entry(accounts.creator!, id).manifest?.startPage?.description.en).toHaveLength(20_000)
   })
 
   test('an unknown Tree is 404 to the administrator and 403 to anyone else; a published one cannot be deleted', async () => {

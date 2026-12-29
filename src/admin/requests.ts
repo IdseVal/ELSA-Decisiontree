@@ -10,11 +10,11 @@ import type { Account } from '../store/accounts.ts'
 import { MAX_IMAGE_BYTES } from '../store/images.ts'
 import { authenticated, json, refuse } from './authenticated.ts'
 
-/** 22.2: a JSON body of at most 64 kB. */
-export const MAX_BODY_BYTES = 64 * 1024
+/** Maximum JSON write request body size (accommodates 20,000-char UTF-8 Starting Page descriptions). */
+export const MAX_BODY_BYTES = 128 * 1024
 
-/** Maximum code points for any single string in a JSON write body (above the 10,000-char description ceiling). */
-export const MAX_STRING = 12_000
+/** Maximum code points for any single string in a JSON write body (above the 20,000-char startPage.description ceiling). */
+export const MAX_STRING = 24_000
 
 /** The acting account and the drafts, or the 401 or 403 that refuses the request (20.6, 22.1). */
 export async function caller(request: Request, { upload = false } = {}): Promise<{ account: Account; drafts: Drafts } | Response> {
@@ -88,8 +88,8 @@ export async function uploadedFile(request: Request): Promise<{ bytes: Uint8Arra
 }
 
 /**
- * The JSON object a write carries, or its refusal: 413 above 64 kB, 422 for a body that is
- * not one JSON object or that holds a string of more than 2,000 code points (22.2).
+ * The JSON object a write carries, or its refusal: 413 above `MAX_BODY_BYTES`, 422 for a body
+ * that is not one JSON object or holds a string longer than `MAX_STRING` code points.
  */
 export async function limitedBody(request: Request): Promise<Record<string, unknown> | Response> {
   const bytes = await readCapped(request, MAX_BODY_BYTES)
