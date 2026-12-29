@@ -13,8 +13,8 @@ import { authenticated, json, refuse } from './authenticated.ts'
 /** 22.2: a JSON body of at most 64 kB. */
 export const MAX_BODY_BYTES = 64 * 1024
 
-/** 22.2: any string in a body of at most 2,000 code points; the largest limit of 5.7 is 600. */
-export const MAX_STRING = 2000
+/** Maximum code points for any single string in a JSON write body (above the 10,000-char description ceiling). */
+export const MAX_STRING = 12_000
 
 /** The acting account and the drafts, or the 401 or 403 that refuses the request (20.6, 22.1). */
 export async function caller(request: Request, { upload = false } = {}): Promise<{ account: Account; drafts: Drafts } | Response> {
