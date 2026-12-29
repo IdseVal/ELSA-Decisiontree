@@ -29,7 +29,6 @@ import type { EditMode, EditorSlots, EditorWords } from '../editor/mode.ts'
 import { placeholderOf } from '../editor/placeholders.ts'
 import { DeleteStep, RemoveEnd } from '../editor/StepButtons.tsx'
 import { AnswerMoves, SideAdd, SideDelete, WordsForm } from '../editor/Structure.tsx'
-import { MAX_ASIDES, MAX_NEXT_STEPS } from '../neighbourhood.ts'
 import { linksOf, type Explainer, type NodeContent, type Source } from '../tree/types.ts'
 import type { PageAddress } from '../url.ts'
 
@@ -90,6 +89,8 @@ export function editorWords(ui: Chrome): EditorWords {
 const EDITED = /^(title|description|sources\[\d+\]\.(label|kind|url)|images\[\d+\]\.(description|credit)|options\[\d+\]\.title|relations\[\d+\]\.label|terminal\.label)$/
 
 const LOCALISED = /^(title|description|sources\[\d+\]\.label|images\[\d+\]\.description|options\[\d+\]\.title|relations\[\d+\]\.label|terminal\.label)$/
+
+const MAX_FAN_OPTIONS = 8
 
 const MAX_IMAGES = 25
 
@@ -266,7 +267,7 @@ export function editMode(address: PageAddress, languages: readonly string[], str
     // opened as its own page is the centre, and its fan has the `+` (30.5, amended).
     sideAdd(node) {
       const here = hereOf(node.id)
-      if (here === null || node.id !== structure.centre || node.options.length >= MAX_ASIDES || linksOf(node).terminal !== undefined) return null
+      if (here === null || node.id !== structure.centre || node.options.length >= MAX_FAN_OPTIONS || linksOf(node).terminal !== undefined) return null
       return <SideAdd nodeId={node.id} here={here} word={ui.newSideBubble} wordLang={uiLang} />
     },
 

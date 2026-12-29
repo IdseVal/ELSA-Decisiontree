@@ -277,7 +277,7 @@ export const MAX_EDITOR_PLACED = 1 + MAX_NEXT_STEPS
  * than five. A step of none has its `+` alone, which leads nowhere a frame stands.
  */
 export function editorRow(steps: number): number {
-  return steps < MAX_NEXT_STEPS ? steps + 1 : steps
+  return steps + 1
 }
 
 /**

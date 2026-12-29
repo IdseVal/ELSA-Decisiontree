@@ -32,8 +32,7 @@ import { EnlargedView, type EnlargedImage } from './EnlargedView.tsx'
  */
 const NO_SCRIPT = '.carousel-sheet > .sheet-open { display: block; }'
 
-/** The maximum lengths of tree-format.md 5.7 an Image's texts are counted against (28.1). */
-const LIMIT = { description: { characters: 120 }, credit: { characters: 120 } } as const
+const LIMIT = { description: { characters: 300 }, credit: { characters: 300 } } as const
 
 /** The Carousel's band: the strip and the enlarged view, or an empty band where the Node has no Image. */
 export function Carousel({
