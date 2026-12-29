@@ -1,6 +1,6 @@
 {
-  "$schema": "/schemas/elsa-tree-9.json",
-  "format": "elsa-tree/9",
+  "$schema": "/schemas/elsa-graph-1.json",
+  "format": "elsa-graph/1",
   "languages": [
     "en"
   ],
@@ -35,7 +35,7 @@
           "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj"
         }
       ],
-      "answers": [
+      "relations": [
         {
           "label": {
             "en": "Yes"

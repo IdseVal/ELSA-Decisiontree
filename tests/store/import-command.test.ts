@@ -57,12 +57,11 @@ test('a Tree that fails a blocking rule is refused with its violations, and noth
   expect(await readdir(path.join(data, 'trees'))).toEqual(['cycle'])
 })
 
-test('**[#279]** a Tree with a to-do open is imported, as Publish takes one (17.4, 19.3)', async () => {
-  // One next step where the format asks two: advisory in a draft, so no reason to refuse the file.
-  const imported = run('tests/fixtures/invalid/v-answers')
-  expect(imported.output).toContain('Imported Tree "v-answers"')
+test('a Tree with an advisory to-do open is imported, as Publish takes one (17.4, 19.3)', async () => {
+  const imported = run('tests/fixtures/invalid/v-length')
+  expect(imported.output).toContain('Imported Tree "v-length"')
   expect(imported.status).toBe(0)
-  const folder = path.join(data, 'trees', 'v-answers')
-  expect(await readFile(path.join(folder, 'tree.json'))).toEqual(await readFile('tests/fixtures/invalid/v-answers/tree.json'))
+  const folder = path.join(data, 'trees', 'v-length')
+  expect(await readFile(path.join(folder, 'tree.json'))).toEqual(await readFile('tests/fixtures/invalid/v-length/tree.json'))
   expect(await readFile(path.join(folder, 'draft.json'))).toEqual(await readFile(path.join(folder, 'tree.json')))
 })

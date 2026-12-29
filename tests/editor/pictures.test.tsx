@@ -18,7 +18,7 @@ import { Editor, SaveIndicator } from '../../src/editor/Editor.tsx'
 import { ImageControls, TURN_EVENT } from '../../src/editor/ImageControls.tsx'
 import { ImageSlot, pictureRefusal } from '../../src/editor/ImageSlot.tsx'
 import type { EditorWords } from '../../src/editor/mode.ts'
-import type { DraftNode } from '../../src/tree/types.ts'
+import type { DraftNode, NodeId } from '../../src/tree/types.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -44,7 +44,7 @@ const pickerWords = {
 const controlWords = { makeMain: 'makeMain', moveEarlier: 'moveEarlier', moveLater: 'moveLater', removeImage: 'removeImage' }
 
 const node = (files: string[]): DraftNode => ({
-  id: 'start',
+  id: 'start' as NodeId,
   kind: 'explanation',
   title: { en: 'T' },
   description: { en: 'D' },

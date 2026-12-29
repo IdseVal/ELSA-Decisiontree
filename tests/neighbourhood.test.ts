@@ -32,7 +32,7 @@ beforeAll(async () => {
 })
 
 /** The address and Node a path names, the way the page reads them. */
-async function at(tree: Tree, pathname: string, lang = 'en'): Promise<{ address: PageAddress; node: Node }> {
+async function at(tree: Tree, pathname: string, lang = 'en'): Promise<{ address: PageAddress; node: DraftNode }> {
   const address = parseUrl(pathname, lang, tree)
   if (!address) throw new Error(`${pathname} is not a page of ${tree.id}`)
   return { address, node: (await tree.getNode(address.nodeId))! }
@@ -263,7 +263,12 @@ describe('the bound', () => {
         // One `getNode` per neighbour at most, so the page's total stays at **[#232]** forty-one (42.5).
         expect(counted.reads(), pathname).toBeLessThanOrEqual(MAX_PLACED + MAX_ASIDES)
 
-        const links = [...(node.kind === 'question' ? node.answers.map((answer) => answer.target) : []), ...node.options.map((o) => o.target)]
+        const links = [
+          ...(node.kind === 'step'
+            ? node.relations.flatMap((relation) => (relation.target.kind === 'local' ? [relation.target.nodeId] : []))
+            : []),
+          ...node.options.map((o) => o.target),
+        ]
         for (const id of links) queue.push(`${pathname}/${id}`)
       }
       expect(visited.size).toBeGreaterThan(1)
@@ -350,7 +355,7 @@ describe('**[#206]** over a draft, for the preview of a hidden Tree (40.2)', () 
       [[{ label: { en: 'Yes', nl: 'Ja' }, target: 'applies' }], ['down 0,1 applies']],
     ] as const) {
       const draft = await fullNodeDraft((nodes) => {
-        nodes.full!.answers = answers
+        nodes.full!.relations = answers
       })
       const address = parseUrl('/full-node/full', 'en', draft)!
       const node = (await draft.getNode('full'))!
@@ -363,7 +368,7 @@ describe('**[#206]** over a draft, for the preview of a hidden Tree (40.2)', () 
 
   test("a lone Answer's target is placed **[#221]** straight above, when the reader goes up from it", async () => {
     const draft = await fullNodeDraft((nodes) => {
-      nodes.full!.answers = [{ label: { en: 'No', nl: 'Nee' }, target: 'does-not-apply' }]
+      nodes.full!.relations = [{ label: { en: 'No', nl: 'Nee' }, target: 'does-not-apply' }]
     })
     const address = parseUrl('/full-node/full/does-not-apply', 'en', draft)!
     const { placed } = await neighbourhood(draft, address, (await draft.getNode('does-not-apply'))!)
@@ -373,7 +378,7 @@ describe('**[#206]** over a draft, for the preview of a hidden Tree (40.2)', () 
   test('draftCentre: a fresh step a yes made is the centre, under its Trail; an Option target stays the open aside', async () => {
     const draft = await fullNodeDraft((nodes) => {
       nodes.fresh = { id: 'fresh', metadata: { version: '1' }, title: { en: 'Fresh' } }
-      nodes.full!.answers = [
+      nodes.full!.relations = [
         { label: { en: 'Yes', nl: 'Ja' }, target: 'fresh' },
         { label: { en: 'No', nl: 'Nee' }, target: 'does-not-apply' },
       ]
@@ -463,11 +468,11 @@ describe('**[#221]** the places of two to four next steps, **[#232]** and five, 
       // full -> a (three next steps), b (a Terminal), c (two, one of them a's): K = 5.
       const [a, b, c] = ends(nodes, 'level', 3) as [string, string, string]
       const below = ends(nodes, 'below', 4)
-      nodes[a] = { ...nodes[a]!, terminal: undefined, answers: below.slice(0, 3).map((target) => ({ label, target })) }
+      nodes[a] = { ...nodes[a]!, terminal: undefined, relations: below.slice(0, 3).map((target) => ({ label, target })) }
       delete nodes[a]!.terminal
-      nodes[c] = { ...nodes[c]!, answers: [below[0], below[3]].map((target) => ({ label, target })) }
+      nodes[c] = { ...nodes[c]!, relations: [below[0], below[3]].map((target) => ({ label, target })) }
       delete nodes[c]!.terminal
-      nodes.full!.answers = [a, b, c].map((target) => ({ label, target }))
+      nodes.full!.relations = [a, b, c].map((target) => ({ label, target }))
     })
     const node = (await draft.getNode('full'))!
     const { placed } = await neighbourhood(draft, parseUrl('/full-node/full', 'en', draft)!, node)
@@ -488,12 +493,12 @@ describe('**[#221]** the places of two to four next steps, **[#232]** and five, 
       const first = ends(nodes, 'one', 5)
       for (const [index, id] of first.entries()) {
         const second = ends(nodes, `two-${index}`, 5)
-        nodes[id] = { ...nodes[id]!, answers: second.map((target) => ({ label, target })) }
+        nodes[id] = { ...nodes[id]!, relations: second.map((target) => ({ label, target })) }
         delete nodes[id]!.terminal
       }
-      nodes.full!.answers = first.map((target) => ({ label, target }))
+      nodes.full!.relations = first.map((target) => ({ label, target }))
       // A parent above `full`, and an explanation Node no Option of `full` names, for the URL's Overlay.
-      nodes.top = { ...structuredClone(nodes['opt-one']!), id: 'top', options: undefined, answers: [{ label, target: 'full' }, { label, target: 'applies' }] }
+      nodes.top = { ...structuredClone(nodes['opt-one']!), id: 'top', options: undefined, relations: [{ label, target: 'full' }, { label, target: 'applies' }] }
       delete nodes.top!.options
       nodes.lone = { ...structuredClone(nodes['opt-two']!), id: 'lone' }
       nodes['opt-one']!.options = [{ title: label, target: 'lone' }]
@@ -504,8 +509,8 @@ describe('**[#221]** the places of two to four next steps, **[#232]** and five, 
 
     expect(page.centre.node.id).toBe('full')
     expect(page.neighbours.placed).toHaveLength(MAX_PLACED)
-    expect(page.neighbours.asides).toHaveLength(MAX_ASIDES)
-    expect(MAX_PLACED + MAX_ASIDES).toBe(39)
+    expect(page.neighbours.asides).toHaveLength(8)
+    expect(MAX_PLACED + MAX_ASIDES).toBe(63)
     expect(page.centre.chain.map((aside) => aside.node.id)).toEqual(['opt-one', 'lone'])
     expect(counted.reads()).toBe(41)
     expect(summary(page.neighbours.placed).slice(0, 2)).toEqual(['up 0.5,-1 top', 'down -2/-1,1 one-0'])
@@ -551,7 +556,7 @@ describe("**[#234]** the editor's frames: the parent and the next steps, by the 
 
   test("a lone next step stands left of the middle, beside the `+`; nothing is placed two levels down, and a step without next steps places only its parent", async () => {
     const draft = await fullNodeDraft((nodes) => {
-      nodes.full!.answers = [{ label, target: 'applies' }]
+      nodes.full!.relations = [{ label, target: 'applies' }]
     })
     const node = (await draft.getNode('full'))!
     expect(summary(await editorNeighbours(draft, parseUrl('/full-node/full', 'en', draft)!, node))).toEqual(['down -0.5,1 applies'])
@@ -573,8 +578,8 @@ describe("**[#234]** the editor's frames: the parent and the next steps, by the 
         nodes[id] = { ...structuredClone(nodes.applies!), id, title: { en: '', nl: '' } }
         return id
       })
-      nodes.full!.answers = first.map((target) => ({ label, target }))
-      nodes.top = { ...structuredClone(nodes['opt-one']!), id: 'top', answers: [{ label, target: 'full' }, { label, target: 'applies' }] }
+      nodes.full!.relations = first.map((target) => ({ label, target }))
+      nodes.top = { ...structuredClone(nodes['opt-one']!), id: 'top', relations: [{ label, target: 'full' }, { label, target: 'applies' }] }
       delete nodes.top!.options
       nodes.lone = { ...structuredClone(nodes['opt-two']!), id: 'lone' }
       nodes['opt-one']!.options = [{ title: label, target: 'lone' }]
@@ -584,7 +589,7 @@ describe("**[#234]** the editor's frames: the parent and the next steps, by the 
 
     expect(page.centre.node.id).toBe('full')
     expect(page.centre.chain.map((aside) => aside.node.id)).toEqual(['opt-one', 'lone'])
-    expect(page.neighbours.asides).toHaveLength(MAX_ASIDES)
+    expect(page.neighbours.asides).toHaveLength(8)
     expect(summary(page.neighbours.placed)).toEqual([
       'up 1/0.5,-1 top',
       'down -2/-1,1 one-0',

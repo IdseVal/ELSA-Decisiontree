@@ -110,8 +110,8 @@ async function freshTree(): Promise<{ id: string; yes: string; picture: string }
     await drafts.write(creator, id, node, { path: 'description.en', value: `About ${node}.` })
   }
   await fill('start')
-  const yes = (await drafts.createNode(creator, id, { node: 'start', link: 'answer', label: { en: 'Yes' } })).node!.id
-  const no = (await drafts.createNode(creator, id, { node: 'start', link: 'answer', label: { en: 'No' } })).node!.id
+  const yes = (await drafts.createNode(creator, id, { node: 'start', link: 'relation', label: { en: 'Yes' } })).node!.id
+  const no = (await drafts.createNode(creator, id, { node: 'start', link: 'relation', label: { en: 'No' } })).node!.id
   for (const [node, words] of [[yes, 'Applies'], [no, 'Look elsewhere']] as const) {
     await fill(node)
     await drafts.createNode(creator, id, { node, link: 'end', label: { en: words } })
@@ -155,7 +155,7 @@ const ACTIONS: Action[] = [
     name: 'add a next step',
     allowed: WITH_A_ROLE,
     status: 201,
-    run: (role, t) => call('nodes', 'POST', { tree: t.id }, { role, body: { from: { node: 'start', link: 'answer', label: { en: 'Not sure' } } } }),
+    run: (role, t) => call('nodes', 'POST', { tree: t.id }, { role, body: { from: { node: 'start', link: 'relation', label: { en: 'Not sure' } } } }),
   },
   {
     name: 'end a step without Links',
@@ -269,12 +269,12 @@ describe('what the routes refuse whatever the role', () => {
     expect(opened.drafts.entry(accounts.creator!, id).meta.revision).toBe(before)
   })
 
-  test('a body over 64 kB is 413, a string over 2,000 code points 422, nothing stored', async () => {
+  test('a body over 64 kB is 413, a string over 12,000 code points 422, nothing stored', async () => {
     const { id } = await freshTree()
     const before = opened.drafts.entry(accounts.creator!, id).meta.revision
     const large = await call('node', 'PATCH', { tree: id, node: 'start' }, { role: 'creator', body: { path: 'title.en', value: 'x'.repeat(1000), pad: 'y'.repeat(70 * 1024) } })
     expect(large.status).toBe(413)
-    const long = await call('node', 'PATCH', { tree: id, node: 'start' }, { role: 'creator', body: { path: 'description.en', value: 'x'.repeat(2001) } })
+    const long = await call('node', 'PATCH', { tree: id, node: 'start' }, { role: 'creator', body: { path: 'description.en', value: 'x'.repeat(12_001) } })
     expect(long.status).toBe(422)
     expect(opened.drafts.entry(accounts.creator!, id).meta.revision).toBe(before)
   })

@@ -31,7 +31,7 @@ describe('the configured store', () => {
     vi.resetModules()
     const again = await (await import('../src/config.ts')).store()
     expect(again).toBe(first)
-    expect(first.publishedIds()).toEqual(['ai-act-applicability-agrifood', 'ai-act-example'])
+    expect(first.publishedIds()).toEqual(['ai-act-applicability-agrifood', 'ai-act-example', 'ethics-data-governance'])
   })
 })
 

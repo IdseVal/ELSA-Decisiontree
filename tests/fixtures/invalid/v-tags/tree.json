@@ -1,0 +1,84 @@
+{
+  "$schema": "/schemas/elsa-graph-1.json",
+  "format": "elsa-graph/1",
+  "languages": [
+    "en"
+  ],
+  "root": "start",
+  "title": {
+    "en": "A minimal Tree"
+  },
+  "metadata": {
+    "version": "1.0"
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "title": {
+        "en": "Does it apply?"
+      },
+      "description": {
+        "en": "The first question."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "relations": [
+        {
+          "label": {
+            "en": "Yes"
+          },
+          "target": "yes-end"
+        },
+        {
+          "label": {
+            "en": "No"
+          },
+          "target": "no-end"
+        }
+      ]
+    },
+    {
+      "id": "yes-end",
+      "title": {
+        "en": "Yes"
+      },
+      "description": {
+        "en": "Applies."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "terminal": {
+        "label": {
+          "en": "Applies"
+        }
+      }
+    },
+    {
+      "id": "no-end",
+      "title": {
+        "en": "No"
+      },
+      "description": {
+        "en": "Does not apply."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "terminal": {
+        "label": {
+          "en": "Does not apply"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "en": "Agrifood"
+    },
+    {
+      "en": " agrifood "
+    }
+  ]
+}

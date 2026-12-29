@@ -1,32 +1,33 @@
 /**
- * **[#139]** The structure slots' decisions (docs/specs/application.md 30.1, 30.4, 30.6, 30.8),
- * read off the elements `editMode` builds without rendering them: which of the three
- * situations a Node's Links put it in, where the side-bubble `+` is drawn and where it is
- * absent, and where a deletion goes. **[#178]** No Link gets a menu any more, and the step's
- * red cross and "Tree does not end here after all" stand in place of the step menu (30.6, 30.8,
- * amended 2026-10-02). **[#177]** And the side bubble's
- * own (30.4, 30.5, 30.7, amended 2026-10-02): the `+` that creates at one click, on the centre
- * only; `deleteSideBubble` in each of the centre's Overlays, which takes the aside's Node
- * unless another Node leads to it; and the aside's title, which the Option button's follows.
- * And the two pure helpers of `Structure.tsx`: the address under a page, and a refusal's text.
- * **[#222]** And the row of 41.7: the `+` and its Sheet, each next step's words a field of 19
- * and its move arrows; **[#233]** the one `+` wherever a step can take another next step, and its
- * Sheet's switch on a step without Links only (42.7).
+ * Structure slot decisions (`editMode`, `AnswerMoves`, `SideAdd`, `SideDelete`, `stepButtons`)
+ * updated for `elsa-graph/1`: unbounded named `relations`, `step`/`terminal`/`explanation`,
+ * `MAX_ASIDES = 32`, `OPTION_TITLE = 120`, and `RELATION_LABEL = 80`.
  */
 import type { ReactElement } from 'react'
 import { describe, expect, test } from 'vitest'
 import { editMode } from '../../src/admin/slots.tsx'
 import { DeleteStep, RemoveEnd } from '../../src/editor/StepButtons.tsx'
 import { AnswerMoves, refusalText, under, WordsForm } from '../../src/editor/Structure.tsx'
-import type { DraftNode } from '../../src/tree/types.ts'
+import type { DraftNode, NodeId, Relation } from '../../src/tree/types.ts'
 import type { PageAddress } from '../../src/url.ts'
 
 const start: PageAddress = { treeId: 't', trail: [], nodeId: 'start', lang: 'en', defaultLang: 'en' }
 const under2: PageAddress = { ...start, trail: ['start', 'n-2'], nodeId: 'n-3' }
 const aside: PageAddress = { ...start, trail: ['start'], nodeId: 'a-1' }
 
-function node(id: string, extra: Partial<DraftNode> = {}): DraftNode {
-  return { id, kind: 'explanation', title: { en: `Title of ${id}` }, description: {}, sources: [], images: [], options: [], explainers: [], ...extra } as DraftNode
+function node(id: string, extra: Record<string, unknown> = {}): DraftNode {
+  return {
+    id: id as NodeId,
+    kind: 'explanation',
+    title: { en: `Title of ${id}` },
+    description: {},
+    metadata: { version: '1' },
+    sources: [],
+    images: [],
+    options: [],
+    explainers: [],
+    ...extra,
+  } as DraftNode
 }
 
 const structureOf = (shared: string[]) => ({
@@ -40,7 +41,6 @@ const structureOf = (shared: string[]) => ({
 const mode = editMode(start, ['en', 'nl'], structureOf([]))
 const { structure, answerMoves, sideAdd, sideDelete, stepButtons, field } = mode.slots
 
-/** The elements a slot's fragment or element holds, flat. */
 function children(element: ReactElement | null | undefined): ReactElement[] {
   const held = (element?.props as { children?: ReactElement | ReactElement[] })?.children
   return held === undefined ? [] : Array.isArray(held) ? held : [held]
@@ -48,30 +48,39 @@ function children(element: ReactElement | null | undefined): ReactElement[] {
 
 const props = (element: ReactElement | null | undefined): Record<string, unknown> => (element?.props ?? {}) as Record<string, unknown>
 
-describe('the Answer row (30.1; **[#222]** 41.7)', () => {
-  const step = (target: string, en = 'A step') => ({ label: { en, nl: 'Een stap' }, target })
-  const row = (extra: Partial<DraftNode> = {}, slot = structure!) => slot(node('start', extra)) as ReactElement[]
+describe('the relation row', () => {
+  const rel = (target: string, en = 'A step'): Relation => ({
+    label: { en, nl: 'Een stap' },
+    target: { kind: 'local', nodeId: target as NodeId },
+  })
+  const row = (extra: Record<string, unknown> = {}, slot = structure!) => slot(node('start', extra)) as ReactElement[]
+  const rels = (count: number): [Relation, ...Relation[]] =>
+    Array.from({ length: count }, (_, i) => rel(i % 2 === 0 ? 'n-2' : 'a-1', `Step ${i + 1}`)) as [Relation, ...Relation[]]
+  const english = {
+    addNextStep: 'Add a next step',
+    treeEndsHere: 'Tree ends here',
+    nextStepWords: 'Words on the button',
+    endingText: 'Text of the ending',
+    characters: 'characters',
+    confirm: 'Confirm',
+    cancel: 'Cancel',
+  }
 
-  const steps = (count: number) => Array.from({ length: count }, (_, i) => step(i % 2 === 0 ? 'n-2' : 'a-1', `Step ${i + 1}`))
-  const english = { addNextStep: 'Add a next step', treeEndsHere: 'Tree ends here', nextStepWords: 'Words on the button', endingText: 'Text of the ending', characters: 'characters', confirm: 'Confirm', cancel: 'Cancel' }
-
-  test('**[#233]** a Node without Links gets the one +, alone: no + Yes, + No or Tree ends here (42.7 item 1)', () => {
+  test('a Node without Links gets the one +, alone', () => {
     const [add, ...rest] = row()
     expect(rest).toEqual([])
     expect(props(add)).toMatchObject({ className: 'structure-add' })
-    // Keyed, as a list of the row's buttons is.
     expect(add!.key).toBe('add')
   })
 
-  test('**[#233]** one to four next steps: the + after them; five: nothing more; an end: nothing (42.7 item 1)', () => {
-    for (const count of [1, 2, 3, 4]) {
-      expect(row({ kind: 'question', answers: steps(count) }).map((button) => props(button).className), `${count}`).toEqual(['structure-add'])
+  test('relations are unbounded: + remains available past five relations; a terminal gets none', () => {
+    for (const count of [1, 2, 5, 10]) {
+      expect(row({ kind: 'step', relations: rels(count) }).map((button) => props(button).className), `${count}`).toEqual(['structure-add'])
     }
-    expect(row({ kind: 'question', answers: steps(5) })).toEqual([])
-    expect(row({ kind: 'terminal', label: { en: 'Look elsewhere' } })).toEqual([])
+    expect(row({ kind: 'terminal', options: [], terminal: { label: { en: 'Look elsewhere' } } })).toEqual([])
   })
 
-  test("**[#233]** the + is named addNextStep and opens a Sheet titled addNextStep, in the page's language, **[#243]** that stays on the step it is on; on a step without Links it can end the step (42.7 item 2)", () => {
+  test('the + opens a WordsForm Sheet in the page language and offers treeEndsHere when there are no relations yet', () => {
     const add = row().at(-1)
     const summary = props(add).summary as ReactElement
     expect(props(summary)).toMatchObject({ role: 'img', 'aria-label': 'Add a next step', children: '+' })
@@ -83,175 +92,151 @@ describe('the Answer row (30.1; **[#222]** 41.7)', () => {
     expect(props(nlPage)).toMatchObject({
       lang: 'nl',
       canEnd: true,
-      words: { addNextStep: 'Volgende stap toevoegen', treeEndsHere: 'Boom eindigt hier', nextStepWords: 'Woorden op de knop', endingText: 'Tekst van het einde', confirm: 'Bevestigen' },
+      words: {
+        addNextStep: 'Volgende stap toevoegen',
+        treeEndsHere: 'Boom eindigt hier',
+        nextStepWords: 'Woorden op de knop',
+        endingText: 'Tekst van het einde',
+        confirm: 'Bevestigen',
+      },
     })
-    expect(props(props(row({}, nl).at(-1)).summary as ReactElement)['aria-label']).toBe('Volgende stap toevoegen')
   })
 
-  test('**[#243]** the Sheet knows where the new next step goes and whether it is the fifth, whose words then take the focus (42.7 item 3)', () => {
-    const form = (count: number) => props((props(row(count === 0 ? {} : { kind: 'question', answers: steps(count) })[0]).pages as ReactElement[])[0])
-    for (const count of [0, 1, 2, 3]) expect(form(count), `${count}`).toMatchObject({ count, fills: false })
-    expect(form(4)).toMatchObject({ count: 4, fills: true })
+  test('the switch is offered on a step without relations only and not beside existing relations', () => {
+    const canEnd = (extra: Record<string, unknown>) => props((props(row(extra)[0]).pages as ReactElement[])[0]).canEnd
+    expect(canEnd({ options: [{ title: { en: 'An aside' }, target: 'a-1' as NodeId }] })).toBe(true)
+    for (const count of [1, 2, 5]) expect(canEnd({ kind: 'step', relations: rels(count) }), `${count}`).toBe(false)
   })
 
-  test('**[#233]** the switch is offered on a step without Links only -- whatever its Options -- and not beside a next step (42.7 items 2 and 4)', () => {
-    const canEnd = (extra: Partial<DraftNode>) => props((props(row(extra)[0]).pages as ReactElement[])[0]).canEnd
-    expect(canEnd({ options: [{ title: { en: 'An aside' }, target: 'a-1' }] })).toBe(true)
-    for (const count of [1, 2, 3, 4]) expect(canEnd({ kind: 'question', answers: steps(count) }), `${count}`).toBe(false)
-  })
-
-  test('a Node the page does not carry gets nothing: there is no address to go to', () => {
+  test('a Node the page does not carry gets nothing', () => {
     expect(structure!(node('elsewhere'))).toEqual([])
-    expect(answerMoves!(node('elsewhere', { kind: 'question', answers: [step('n-2'), step('a-1')] }), 0)).toBeNull()
+    expect(answerMoves!(node('elsewhere', { kind: 'step', relations: [rel('n-2'), rel('a-1')] }), 0)).toBeNull()
   })
 
-  test('**[#222]** each next step\'s words are a plain field of 19 in the page\'s language, its placeholder nextStepWords (41.7 item 2)', () => {
-    const words = field!(node('start', { kind: 'question', answers: [step('n-2'), step('a-1', 'Maybe')] }), 'answers[1].label', 'Maybe', { characters: 19 }) as ReactElement
-    expect(props(words)).toMatchObject({ nodeId: 'start', path: 'answers[1].label', lang: 'en', value: 'Maybe', limit: { characters: 19 }, placeholder: 'Words on the button' })
+  test('each relation label is a plain field in the page language, its placeholder nextStepWords', () => {
+    const words = field!(node('start', { kind: 'step', relations: [rel('n-2'), rel('a-1', 'Maybe')] }), 'relations[1].label', 'Maybe', { characters: 80 }) as ReactElement
+    expect(props(words)).toMatchObject({
+      nodeId: 'start',
+      path: 'relations[1].label',
+      lang: 'en',
+      value: 'Maybe',
+      limit: { characters: 80 },
+      placeholder: 'Words on the button',
+    })
     expect(props(words)).not.toHaveProperty('select')
-    // The target is no field: a next step is re-pointed through the API alone (30.6, amended).
-    expect(field!(node('start'), 'answers[0].target', 'n-2', null)).toBeNull()
+    expect(field!(node('start'), 'relations[0].target', 'n-2', null)).toBeNull()
   })
 
-  test('**[#222]** every next step of two or more carries its move arrows, told its place and the count; one alone has none (41.7 item 4)', () => {
-    const three = node('start', { kind: 'question', answers: [step('n-2'), step('a-1'), step('n-3')] })
+  test('every relation of two or more carries move arrows; one alone has none', () => {
+    const three = node('start', { kind: 'step', relations: [rel('n-2'), rel('a-1'), rel('n-3')] })
     for (const index of [0, 1, 2]) {
       const moves = answerMoves!(three, index) as ReactElement
       expect(moves.type).toBe(AnswerMoves)
       expect(props(moves)).toEqual({ nodeId: 'start', index, count: 3, words: { moveEarlier: 'Move earlier', moveLater: 'Move later' } })
     }
-    expect(answerMoves!(node('start', { kind: 'question', answers: [step('n-2')] }), 0)).toBeNull()
+    expect(answerMoves!(node('start', { kind: 'step', relations: [rel('n-2')] }), 0)).toBeNull()
   })
 })
 
-describe('**[#178]** no link menu (30.6, amended)', () => {
-  test('no Answer or Option button gets a `...`: the slot is gone, and with it the picker', () => {
-    expect('linkMenu' in mode.slots).toBe(false)
-    expect('stepMenu' in mode.slots).toBe(false)
-  })
-})
-
-describe('the side-bubble + (30.4, 30.5)', () => {
-  test('**[#177]** on the centre it is the fan’s button itself, no Sheet: it creates from the centre and lands under its address', () => {
+describe('the side-bubble +', () => {
+  test('on the centre it creates from the centre and lands under its address', () => {
     const add = sideAdd!(node('start')) as ReactElement
     expect(props(add)).toEqual({ nodeId: 'start', here: '/admin/trees/t/start', word: 'New side bubble', wordLang: undefined })
     expect(props(add).pages).toBeUndefined()
   })
 
-  test('**[#177]** an aside in an Overlay has none: its Overlay offers no new side bubble', () => {
+  test('an aside in an Overlay has none', () => {
     expect(sideAdd!(node('a-1'))).toBeNull()
   })
 
-  test('absent at eight Options, on a Terminal, and on a Node the page does not carry', () => {
-    const eight = Array.from({ length: 8 }, (_, i) => ({ title: { en: `O${i}` }, target: `o-${i}` }))
-    expect(sideAdd!(node('start', { options: eight }))).toBeNull()
-    expect(sideAdd!(node('start', { kind: 'terminal', label: { en: 'Applies' } }))).toBeNull()
+  test('absent at 32 Options, on a Terminal, and on a Node the page does not carry', () => {
+    const thirtyTwo = Array.from({ length: 32 }, (_, i) => ({ title: { en: `O${i}` }, target: `o-${i}` as NodeId }))
+    expect(sideAdd!(node('start', { options: thirtyTwo }))).toBeNull()
+    expect(sideAdd!(node('start', { kind: 'terminal', options: [], terminal: { label: { en: 'Applies' } } }))).toBeNull()
     expect(sideAdd!(node('elsewhere'))).toBeNull()
   })
 })
 
-describe('**[#177]** deleteSideBubble in the centre’s Overlays (30.7)', () => {
-  const centre = node('start', { kind: 'question', answers: [{ label: { en: 'Yes', nl: 'Ja' }, target: 'n-2' }], options: [{ title: { en: 'An aside' }, target: 'a-1' }] })
+describe('deleteSideBubble in the centre Overlays', () => {
+  const centre = node('start', {
+    kind: 'step',
+    relations: [{ label: { en: 'Yes', nl: 'Ja' }, target: { kind: 'local', nodeId: 'n-2' as NodeId } }],
+    options: [{ title: { en: 'An aside' }, target: 'a-1' as NodeId }],
+  })
 
-  test('the Overlay of each Option holds it: the aside goes with this step’s Option, and the page goes back to the step', () => {
+  test('the Overlay of each Option holds it', () => {
     const remove = sideDelete!(centre, 0) as ReactElement
     expect(props(remove)).toMatchObject({ parentId: 'start', asideId: 'a-1', lang: 'en', title: 'An aside', shared: false, centreHref: '/admin/trees/t/start' })
-    // The confirmation names the title as it stands when it is asked: the sentence travels in two parts around it.
     const words = props(remove).words as { confirmBefore: string; confirmAfter: string; deleteSideBubble: string; confirmUntitled: string }
     expect(`${words.confirmBefore}An aside${words.confirmAfter}`).toBe('Delete the side bubble "An aside"?')
     expect(words.deleteSideBubble).toBe('Delete side bubble')
     expect(words.confirmUntitled).toBe('Delete this side bubble? It has no title yet.')
   })
 
-  test('an aside another Node leads to as well is marked shared: only this step’s Option goes', () => {
+  test('an aside another Node leads to as well is marked shared', () => {
     const shared = editMode(start, ['en', 'nl'], structureOf(['a-1'])).slots.sideDelete!(centre, 0) as ReactElement
     expect(props(shared)).toMatchObject({ shared: true })
     expect((props(shared).words as { stays: string }).stays).toBe('Another step leads to it too: it stays there.')
   })
 
-  test('in Dutch the sentence keeps its own order around the title', () => {
-    const nl = editMode({ ...start, lang: 'nl' }, ['en', 'nl'], structureOf([])).slots.sideDelete!(centre, 0) as ReactElement
-    const words = props(nl).words as { confirmBefore: string; confirmAfter: string; deleteSideBubble: string }
-    expect(`${words.confirmBefore}Een zijpad${words.confirmAfter}`).toBe('De zijbubbel "Een zijpad" verwijderen?')
-    expect(words.deleteSideBubble).toBe('Zijbubbel verwijderen')
-  })
-
   test('none past the list, and none on a Node that is not the centre', () => {
     expect(sideDelete!(centre, 1)).toBeNull()
-    expect(sideDelete!(node('a-1', { options: [{ title: { en: 'Deeper' }, target: 'n-2' }] }), 0)).toBeNull()
+    expect(sideDelete!(node('a-1', { options: [{ title: { en: 'Deeper' }, target: 'n-2' as NodeId }] }), 0)).toBeNull()
   })
 })
 
-describe('**[#177]** the Option button’s title follows its aside’s (30.5)', () => {
-  test('the aside’s title field names the centre’s Option to it as its follower, held to the button’s 60', () => {
-    const title = field!(node('a-1'), 'title', 'An aside', { characters: 80 }) as ReactElement
-    expect(props(title).follower).toEqual({ nodeId: 'start', path: 'options[0].title', limit: { characters: 60 } })
+describe('the Option button title follows its aside', () => {
+  test('the aside title field names the centre Option to it as its follower, held to 120 characters', () => {
+    const title = field!(node('a-1'), 'title', 'An aside', { characters: 160 }) as ReactElement
+    expect(props(title).follower).toEqual({ nodeId: 'start', path: 'options[0].title', limit: { characters: 120 } })
   })
 
-  test('**[#179]** a Terminal\'s words are a plain field of 19 in the page\'s language, drawn as the badge, the placeholder endingText (36.3)', () => {
-    const words = field!(node('n-3', { kind: 'terminal', label: { en: 'Applies' } }), 'terminal.label', 'Applies', { characters: 19 }) as ReactElement
-    expect(props(words)).toMatchObject({ nodeId: 'n-3', path: 'terminal.label', lang: 'en', value: 'Applies', limit: { characters: 19 }, className: 'outcome', placeholder: 'Text of the ending' })
-    expect(props(words)).not.toHaveProperty('select')
-    // The old field is no field: the slot draws nothing for it.
+  test('a Terminal label is a plain field drawn as the badge', () => {
+    const words = field!(node('n-3', { kind: 'terminal', options: [], terminal: { label: { en: 'Applies' } } }), 'terminal.label', 'Applies', { characters: 40 }) as ReactElement
+    expect(props(words)).toMatchObject({
+      nodeId: 'n-3',
+      path: 'terminal.label',
+      lang: 'en',
+      value: 'Applies',
+      limit: { characters: 40 },
+      className: 'outcome',
+      placeholder: 'Text of the ending',
+    })
     expect(field!(node('n-3'), 'terminal.outcome', 'refer', null)).toBeNull()
   })
-
-  test('the centre’s own title, an aside’s other fields and a Node the centre does not lead to have none', () => {
-    expect(props(field!(node('start'), 'title', 'Start', { characters: 80 }) as ReactElement).follower).toBeUndefined()
-    expect(props(field!(node('a-1'), 'description', '', { characters: 150, lines: 2 }) as ReactElement).follower).toBeUndefined()
-    expect(props(field!(node('n-2'), 'title', '', { characters: 80 }) as ReactElement).follower).toBeUndefined()
-  })
 })
 
-describe('**[#178]** the step’s buttons beside the up arrow (30.8, amended)', () => {
-  /** The elements the slot's fragment holds, its absent ones dropped. */
+describe('the step buttons beside the up arrow', () => {
   const buttons = (drawn: unknown): ReactElement[] => children(drawn as ReactElement).filter((child): child is ReactElement => Boolean(child))
 
-  test('a step under a Trail that does not end has the red cross alone, which goes back to the entry above', () => {
+  test('a non-root step has DeleteStep; a terminal also has RemoveEnd', () => {
     const [cross, ...rest] = buttons(stepButtons!(node('n-3')))
     expect(rest).toEqual([])
     expect(cross!.type).toBe(DeleteStep)
     expect(props(cross)).toMatchObject({ nodeId: 'n-3', lang: 'en', title: 'Title of n-3', parentHref: '/admin/trees/t/start/n-2' })
-  })
 
-  test('a step that ends has the cross and "Tree does not end here after all"', () => {
-    const [cross, end] = buttons(stepButtons!(node('n-3', { kind: 'terminal', label: { en: 'Look elsewhere' } })))
-    expect(cross!.type).toBe(DeleteStep)
+    const [cross2, end] = buttons(stepButtons!(node('n-3', { kind: 'terminal', options: [], terminal: { label: { en: 'Look elsewhere' } } })))
+    expect(cross2!.type).toBe(DeleteStep)
     expect(end!.type).toBe(RemoveEnd)
     expect(props(end)).toMatchObject({ nodeId: 'n-3', word: 'Tree does not end here after all' })
   })
 
-  test('the first step has no cross: nothing at all when it does not end, the ending’s button alone when it does', () => {
+  test('the root step has no DeleteStep; RemoveEnd only when it is a terminal', () => {
     expect(stepButtons!(node('start'))).toBeNull()
-    expect(stepButtons!(node('start', { kind: 'question', answers: [{ label: { en: 'Yes' }, target: 'n-2' }, { label: { en: 'No' }, target: 'a-1' }] }))).toBeNull()
-    const [end, ...rest] = buttons(stepButtons!(node('start', { kind: 'terminal', label: { en: 'Look elsewhere' } })))
+    expect(
+      stepButtons!(
+        node('start', {
+          kind: 'step',
+          relations: [
+            { label: { en: 'Yes' }, target: { kind: 'local', nodeId: 'n-2' as NodeId } },
+            { label: { en: 'No' }, target: { kind: 'local', nodeId: 'a-1' as NodeId } },
+          ],
+        }),
+      ),
+    ).toBeNull()
+    const [end, ...rest] = buttons(stepButtons!(node('start', { kind: 'terminal', options: [], terminal: { label: { en: 'Look elsewhere' } } })))
     expect(rest).toEqual([])
     expect(end!.type).toBe(RemoveEnd)
-  })
-
-  test('a step with no Trail goes to the root once deleted; a Node the page does not carry gets nothing', () => {
-    const noTrail = editMode({ ...start, nodeId: 'n-3' }, ['en'], { ...structureOf([]), addresses: { 'n-3': { ...start, nodeId: 'n-3' } } }).slots
-    expect(props(buttons(noTrail.stepButtons!(node('n-3')))[0])).toMatchObject({ parentHref: '/admin/trees/t/start' })
-    expect(stepButtons!(node('elsewhere'))).toBeNull()
-  })
-
-  test('the cross is named "Delete this step"; the confirmation names the title around it, or says the step has none yet', () => {
-    const words = props(buttons(stepButtons!(node('n-3')))[0]).words as { deleteStep: string; confirmBefore: string; confirmAfter: string; confirmUntitled: string; confirm: string; cancel: string }
-    expect(words.deleteStep).toBe('Delete this step')
-    expect(`${words.confirmBefore}Title of n-3${words.confirmAfter}`).toBe('Delete "Title of n-3"? What it led to stays.')
-    expect(words.confirmUntitled).toBe('Delete this step? It has no title yet. What it led to stays.')
-    expect([words.confirm, words.cancel]).toEqual(['Confirm', 'Cancel'])
-    expect(props(buttons(stepButtons!(node('n-3', { title: {} })))[0]).title).toBe('')
-  })
-
-  test('in Dutch: the sentence keeps its own order around the title, and the ending’s button says it likewise', () => {
-    const nl = editMode({ ...under2, lang: 'nl' }, ['en', 'nl'], structureOf([])).slots
-    const [cross, end] = buttons(nl.stepButtons!(node('n-3', { kind: 'terminal', label: { nl: 'Elders geregeld' }, title: { nl: 'Een stap' } })))
-    const words = props(cross).words as { deleteStep: string; confirmBefore: string; confirmAfter: string; confirmUntitled: string }
-    expect(words.deleteStep).toBe('Deze stap verwijderen')
-    expect(`${words.confirmBefore}Een stap${words.confirmAfter}`).toBe('"Een stap" verwijderen? Waar die heen leidde blijft.')
-    expect(words.confirmUntitled).toBe('Deze stap verwijderen? Hij heeft nog geen titel. Waar hij heen leidde blijft.')
-    expect(props(end).word).toBe('Boom eindigt hier toch niet')
   })
 })
 

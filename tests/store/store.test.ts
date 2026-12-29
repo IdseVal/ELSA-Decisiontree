@@ -44,59 +44,6 @@ async function folder(): Promise<string> {
   return dir
 }
 
-/**
- * **[#179]** Writes the Tree file `file` back as the `elsa-tree/4` file it would have been before
- * #179: its two names of itself, and each Terminal's marker an `outcome`, from `outcomes` in order.
- */
-async function writeAs4(file: string, outcomes: string[]): Promise<void> {
-  await writeAs5(file)
-  const tree = JSON.parse(await readFile(file, 'utf8')) as { $schema: string; format: string; nodes: Array<{ terminal?: unknown }> }
-  tree.$schema = '/schemas/elsa-tree-4.json'
-  tree.format = 'elsa-tree/4'
-  for (const node of tree.nodes) if (node.terminal) node.terminal = { outcome: outcomes.shift() }
-  await writeFile(file, `${JSON.stringify(tree, null, 2)}\n`)
-}
-
-/**
- * **[#221]** Writes the Tree file `file` back as `elsa-tree/5` wrote it: every next step's
- * target under `yes` and `no`, the first two in order, and the labels gone (12.8 in reverse).
- */
-async function writeAs5(file: string): Promise<void> {
-  const tree = JSON.parse(await readFile(file, 'utf8')) as { $schema: string; format: string; nodes: Array<{ answers?: unknown }> }
-  tree.$schema = '/schemas/elsa-tree-5.json'
-  tree.format = 'elsa-tree/5'
-  for (const node of tree.nodes) {
-    const answers = node.answers as Array<{ target: string }> | undefined
-    if (answers) node.answers = { yes: answers[0]!.target, no: answers[1]!.target }
-  }
-  await writeFile(file, `${JSON.stringify(tree, null, 2)}\n`)
-}
-
-/** **[#232]** Writes the Tree file `file` back as `elsa-tree/6` wrote it: the two names alone (12.9 in reverse). */
-async function writeAs6(file: string): Promise<void> {
-  const tree = JSON.parse(await readFile(file, 'utf8')) as { $schema: string; format: string }
-  tree.$schema = '/schemas/elsa-tree-6.json'
-  tree.format = 'elsa-tree/6'
-  await writeFile(file, `${JSON.stringify(tree, null, 2)}\n`)
-}
-
-/** **[#264]** Writes the Tree file `file` back as `elsa-tree/7` wrote it: the two names alone (12.10 in reverse). */
-async function writeAs7(file: string): Promise<void> {
-  const tree = JSON.parse(await readFile(file, 'utf8')) as { $schema: string; format: string }
-  tree.$schema = '/schemas/elsa-tree-7.json'
-  tree.format = 'elsa-tree/7'
-  await writeFile(file, `${JSON.stringify(tree, null, 2)}\n`)
-}
-
-/** **[#274]** Writes the Tree file `file` back as `elsa-tree/8` wrote it: the two names alone (12.11 in reverse). */
-async function writeAs8(file: string): Promise<void> {
-  const tree = JSON.parse(await readFile(file, 'utf8')) as { $schema: string; format: string }
-  tree.$schema = '/schemas/elsa-tree-8.json'
-  tree.format = 'elsa-tree/8'
-  await writeFile(file, `${JSON.stringify(tree, null, 2)}
-`)
-}
-
 /** **[#179]** Writes the Tree file `file` back after `edit` has changed what it holds. */
 async function rewrite(file: string, edit: (tree: { nodes: Array<Record<string, unknown>> }) => unknown): Promise<void> {
   const tree = JSON.parse(await readFile(file, 'utf8')) as { nodes: Array<Record<string, unknown>> }
@@ -180,7 +127,7 @@ describe('the first start seeds the store, and no later start does', () => {
 
     const store = await openStore(await folder(), ADMIN)
 
-    expect(store.publishedIds()).toEqual(['ai-act-applicability-agrifood', 'ai-act-example'])
+    expect(store.publishedIds()).toEqual(['ai-act-applicability-agrifood', 'ai-act-example', 'ethics-data-governance'])
   })
 })
 
@@ -358,7 +305,7 @@ describe('which Trees are served (18.3, 23.1)', () => {
     const store = await openStore(data, ADMIN)
 
     expect(store.publishedIds()).toEqual(['cycle'])
-    expect(store.refused()).toEqual([{ id: 'theme', reason: 'Tree "theme": "theme" is a reserved word (application.md 4.3)' }])
+    expect(store.refused()).toEqual([{ id: 'theme', reason: 'Tree "theme": "theme" is a reserved word (application.md 4.2)' }])
   })
 
   test('zero Trees is a valid store', async () => {
@@ -392,365 +339,43 @@ describe('importTree (17.4)', () => {
     await expect(importTree(path.join(reserved, 'schemas'), treesDir, null)).rejects.toThrow('reserved word')
     expect(await readdir(treesDir)).toEqual(['cycle'])
   })
-
-  test('**[#179]** an elsa-tree/4 folder is converted in its staging copy, and the source is not written (36.4)', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const source = path.join(await seedOf([path.join(fixtures, 'carousel'), 'carousel']), 'carousel')
-    await writeAs4(path.join(source, 'tree.json'), ['refer'])
-    const before = await readFile(path.join(source, 'tree.json'))
+  test('refuses legacy elsa-tree/9 files without attempting V1 conversion (clean-slate V2)', async () => {
     const treesDir = await folder()
-
-    const tree = await importTree(source, treesDir, null)
-
-    expect(await tree.getNode('done')).toMatchObject({ kind: 'terminal', label: { en: 'Look elsewhere', nl: 'Elders geregeld' } })
-    expect(conversions(log)).toEqual([
-      'Converted Tree "carousel" tree.json from elsa-tree/4 to elsa-tree/5: 1 endings',
-      'Converted Tree "carousel" tree.json from elsa-tree/5 to elsa-tree/6: 3 steps',
-      'Converted Tree "carousel" tree.json from elsa-tree/6 to elsa-tree/7',
-      'Converted Tree "carousel" tree.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "carousel" tree.json from elsa-tree/8 to elsa-tree/9',
-    ])
-    expect(await readFile(path.join(source, 'tree.json'))).toEqual(before)
-    const stored = await readFile(path.join(treesDir, 'carousel', 'tree.json'), 'utf8')
-    expect(JSON.parse(stored)).toMatchObject({ $schema: '/schemas/elsa-tree-9.json', format: 'elsa-tree/9' })
-    expect(await readFile(path.join(treesDir, 'carousel', 'draft.json'), 'utf8')).toBe(stored)
-    expect(await readdir(treesDir)).toEqual(['carousel'])
+    const source = path.join(await seedOf([path.join(fixtures, 'carousel'), 'carousel']), 'carousel')
+    const file = path.join(source, 'tree.json')
+    const legacy = JSON.parse(await readFile(file, 'utf8'))
+    legacy.$schema = '/schemas/elsa-tree-9.json'
+    legacy.format = 'elsa-tree/9'
+    await writeFile(file, JSON.stringify(legacy, null, 2) + '\n')
+    await expect(importTree(source, treesDir, null)).rejects.toBeInstanceOf(TreeInvalid)
+    expect(await readdir(treesDir)).toEqual([])
   })
 
-  test('**[#179]** a folder refused is refused as before, from its copy, and nothing is left behind', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+  test('a folder refused leaves nothing behind', async () => {
     const treesDir = await folder()
-    const source = path.join(await seedOf([path.join(fixtures, 'carousel'), 'carousel']), 'carousel')
-    await writeAs4(path.join(source, 'tree.json'), ['maybe'])
-    const before = await readFile(path.join(source, 'tree.json'))
-
-    // An outcome the conversion cannot carry: the converted copy keeps it, and fails.
-    await expect(importTree(source, treesDir, null)).rejects.toThrow('Tree "carousel" is invalid')
-    expect(await readFile(path.join(source, 'tree.json'))).toEqual(before)
-    // What the loader reads beside the file is copied as it stands, so a file named images is refused too.
     await expect(importTree(path.join(fixtures, 'invalid', 'v-dir'), treesDir, null)).rejects.toThrow('images must be a folder')
     await expect(importTree(path.join(fixtures, 'invalid', 'v-json'), treesDir, null)).rejects.toThrow('V-JSON')
-    // A folder named tree.json is no file to copy: the copy lacks it, as the loader finds the source.
     const hollow = path.join(await seedOf([path.join(fixtures, 'carousel'), 'carousel']), 'carousel')
     await rm(path.join(hollow, 'tree.json'))
     await mkdir(path.join(hollow, 'tree.json'))
     await expect(importTree(hollow, treesDir, null)).rejects.toThrow('carousel  tree.json  -  V-DIR  tree.json is missing')
     expect(await readdir(treesDir)).toEqual([])
   })
-
-  test("**[#179]** an elsa-tree/4 folder whose converted copy fails is refused with that copy's violations, and nothing is left behind (12.7.1 step 8)", async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    const treesDir = await folder()
-    const source = path.join(await seedOf([path.join(fixtures, 'carousel'), 'carousel']), 'carousel')
-    const file = path.join(source, 'tree.json')
-    await writeAs4(file, ['refer'])
-    // A title of two lines: a content rule, which the /4 file's own schema errors would hide, and
-    // **[#279]** a blocking one -- a title over 5.7's limit is a to-do, which an import accepts (17.4).
-    const tree = JSON.parse(await readFile(file, 'utf8')) as { title: { en: string } }
-    tree.title.en = 'T\nT'
-    await writeFile(file, `${JSON.stringify(tree, null, 2)}\n`)
-    const before = await readFile(file)
-
-    await expect(importTree(source, treesDir, null)).rejects.toThrow(TreeInvalid)
-    await expect(importTree(source, treesDir, null)).rejects.toMatchObject({
-      violations: [{ file: 'manifest', keyPath: 'title.en', rule: 'V-PLAIN', message: 'plain text must be a single line' }],
-    })
-    expect(await readFile(file)).toEqual(before)
-    expect(await readdir(treesDir)).toEqual([])
-  })
-
-  test('**[#179]** an elsa-tree/4 folder whose shape the byte form cannot carry is refused with the schema\'s violation, not a TypeError (12.7.1 step 8)', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    const treesDir = await folder()
-    const source = path.join(await seedOf([path.join(fixtures, 'carousel'), 'carousel']), 'carousel')
-    const file = path.join(source, 'tree.json')
-    await writeAs4(file, ['refer'])
-    const four = await readFile(file, 'utf8')
-    // The writer of 3.7 walks every list key's value as a list of objects: an object where a
-    // list is, at a Node or at the top, and a list holding null each make it throw.
-    const shapes: Array<[edit: (tree: { nodes: Array<Record<string, unknown>> }) => unknown, keyPath: string, message: string]> = [
-      [(tree) => (tree.nodes[0]!.sources = {}), '/nodes/0/sources', 'must be array'],
-      [(tree) => (tree.nodes[0]!.images = [null]), '/nodes/0/images/0', 'must be object'],
-      [(tree) => Object.assign(tree, { nodes: {} }), '/nodes', 'must be array'],
-    ]
-    for (const [edit, keyPath, message] of shapes) {
-      await writeFile(file, four)
-      await rewrite(file, edit)
-      const before = await readFile(file)
-
-      await expect(importTree(source, treesDir, null)).rejects.toMatchObject({
-        name: 'TreeInvalid',
-        violations: [{ file: 'tree.json', keyPath, rule: 'schema', message }],
-      })
-      expect(await readFile(file)).toEqual(before)
-      expect(await readdir(treesDir)).toEqual([])
-    }
-  })
 })
 
-describe('**[#179]** a data directory written by a release before elsa-tree/5 (36.4)', () => {
-  test('its elsa-tree/4 files are converted before any Tree is opened, one line each, and the Trees are served and editable', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const data = await folder()
-    await openStore(data, { ...ADMIN, ELSA_SEED_DIR: await seedOf([path.join(fixtures, 'carousel'), 'carousel'], [path.join(fixtures, 'cycle'), 'cycle']) })
-    for (const id of ['carousel', 'cycle']) {
-      await writeAs4(path.join(data, 'trees', id, 'tree.json'), ['prohibited'])
-      await writeAs4(path.join(data, 'trees', id, 'draft.json'), ['prohibited'])
-    }
-    const meta = await readFile(path.join(data, 'trees', 'cycle', 'meta.json'), 'utf8')
-    log.mockClear()
-
-    const store = await openStore(data, ADMIN)
-
-    // **[#221]** A /4 file takes 12.7 and then 12.8, **[#232]** 12.9, **[#264]** 12.10, **[#274]** and 12.11, checked and written once, a line for each.
-    expect(conversions(log)).toEqual([
-      'Converted Tree "carousel" tree.json from elsa-tree/4 to elsa-tree/5: 1 endings',
-      'Converted Tree "carousel" tree.json from elsa-tree/5 to elsa-tree/6: 3 steps',
-      'Converted Tree "carousel" tree.json from elsa-tree/6 to elsa-tree/7',
-      'Converted Tree "carousel" tree.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "carousel" tree.json from elsa-tree/8 to elsa-tree/9',
-      'Converted Tree "carousel" draft.json from elsa-tree/4 to elsa-tree/5: 1 endings',
-      'Converted Tree "carousel" draft.json from elsa-tree/5 to elsa-tree/6: 3 steps',
-      'Converted Tree "carousel" draft.json from elsa-tree/6 to elsa-tree/7',
-      'Converted Tree "carousel" draft.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "carousel" draft.json from elsa-tree/8 to elsa-tree/9',
-      'Converted Tree "cycle" tree.json from elsa-tree/4 to elsa-tree/5: 1 endings',
-      'Converted Tree "cycle" tree.json from elsa-tree/5 to elsa-tree/6: 3 steps',
-      'Converted Tree "cycle" tree.json from elsa-tree/6 to elsa-tree/7',
-      'Converted Tree "cycle" tree.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "cycle" tree.json from elsa-tree/8 to elsa-tree/9',
-      'Converted Tree "cycle" draft.json from elsa-tree/4 to elsa-tree/5: 1 endings',
-      'Converted Tree "cycle" draft.json from elsa-tree/5 to elsa-tree/6: 3 steps',
-      'Converted Tree "cycle" draft.json from elsa-tree/6 to elsa-tree/7',
-      'Converted Tree "cycle" draft.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "cycle" draft.json from elsa-tree/8 to elsa-tree/9',
-    ])
-    expect(store.publishedIds()).toEqual(['carousel', 'cycle'])
-    expect(await store.published('carousel')!.getNode('done')).toMatchObject({ kind: 'terminal', label: { en: 'Prohibited', nl: 'Verboden' } })
-    const converted = await readFile(path.join(data, 'trees', 'carousel', 'tree.json'), 'utf8')
-    expect(JSON.parse(converted)).toMatchObject({ $schema: '/schemas/elsa-tree-9.json', format: 'elsa-tree/9' })
-    // The two copies converted alike, so the public copy is still the draft's (19.4).
-    expect(await readFile(path.join(data, 'trees', 'carousel', 'draft.json'), 'utf8')).toBe(converted)
-    // No creator wrote.
-    expect(await readFile(path.join(data, 'trees', 'cycle', 'meta.json'), 'utf8')).toBe(meta)
-    const admin = store.accounts.all().find((account) => account.administrator)!
-    expect(store.drafts.entry(admin, 'carousel')).toMatchObject({ blocking: [] })
-    const written = await store.drafts.write(admin, 'carousel', 'done', { path: 'terminal.label.en', value: 'Not allowed' })
-    expect(written.node!.label).toEqual({ en: 'Not allowed', nl: 'Verboden' })
-
-    // Converted once: the next start finds nothing to do.
-    log.mockClear()
-    await openStore(data, ADMIN)
-    expect(conversions(log)).toEqual([])
-  })
-
-  test('**[#221]** its elsa-tree/5 files are converted by 12.8, one line each, and every step keeps its targets and says its words (12.8.4)', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const data = await folder()
-    await openStore(data, { ...ADMIN, ELSA_SEED_DIR: await seedOf([path.join(fixtures, 'cycle'), 'cycle']) })
-    const before = await readFile(path.join(data, 'trees', 'cycle', 'tree.json'), 'utf8')
-    await writeAs5(path.join(data, 'trees', 'cycle', 'tree.json'))
-    await writeAs5(path.join(data, 'trees', 'cycle', 'draft.json'))
-    log.mockClear()
-
-    const store = await openStore(data, ADMIN)
-
-    expect(conversions(log)).toEqual([
-      'Converted Tree "cycle" tree.json from elsa-tree/5 to elsa-tree/6: 3 steps',
-      'Converted Tree "cycle" tree.json from elsa-tree/6 to elsa-tree/7',
-      'Converted Tree "cycle" tree.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "cycle" tree.json from elsa-tree/8 to elsa-tree/9',
-      'Converted Tree "cycle" draft.json from elsa-tree/5 to elsa-tree/6: 3 steps',
-      'Converted Tree "cycle" draft.json from elsa-tree/6 to elsa-tree/7',
-      'Converted Tree "cycle" draft.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "cycle" draft.json from elsa-tree/8 to elsa-tree/9',
-    ])
-    // The fixture is 12.8's own output, so converting its /5 form gives it back byte for byte.
-    expect(await readFile(path.join(data, 'trees', 'cycle', 'tree.json'), 'utf8')).toBe(before)
-    expect(await store.published('cycle')!.getNode('first')).toMatchObject({
-      answers: [
-        { label: { en: 'Yes' }, target: 'second' },
-        { label: { en: 'No' }, target: 'done' },
-      ],
-    })
-    log.mockClear()
-    await openStore(data, ADMIN)
-    expect(conversions(log)).toEqual([])
-  })
-
-  test('**[#232]** its elsa-tree/6 files are converted by 12.9, one line each, the format and $schema alone (12.9.4)', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const data = await folder()
-    await openStore(data, { ...ADMIN, ELSA_SEED_DIR: await seedOf([path.join(fixtures, 'cycle'), 'cycle']) })
-    const before = await readFile(path.join(data, 'trees', 'cycle', 'tree.json'), 'utf8')
-    await writeAs6(path.join(data, 'trees', 'cycle', 'tree.json'))
-    await writeAs6(path.join(data, 'trees', 'cycle', 'draft.json'))
-    log.mockClear()
-
-    const store = await openStore(data, ADMIN)
-
-    expect(conversions(log)).toEqual([
-      'Converted Tree "cycle" tree.json from elsa-tree/6 to elsa-tree/7',
-      'Converted Tree "cycle" tree.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "cycle" tree.json from elsa-tree/8 to elsa-tree/9',
-      'Converted Tree "cycle" draft.json from elsa-tree/6 to elsa-tree/7',
-      'Converted Tree "cycle" draft.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "cycle" draft.json from elsa-tree/8 to elsa-tree/9',
-    ])
-    // The fixture is 12.9's own output, so converting its /6 form gives it back byte for byte.
-    expect(await readFile(path.join(data, 'trees', 'cycle', 'tree.json'), 'utf8')).toBe(before)
-    expect(await readFile(path.join(data, 'trees', 'cycle', 'draft.json'), 'utf8')).toBe(before)
-    expect(store.publishedIds()).toEqual(['cycle'])
-    log.mockClear()
-    await openStore(data, ADMIN)
-    expect(conversions(log)).toEqual([])
-  })
-
-  test('**[#264]** its elsa-tree/7 files are converted by 12.10, one line each, the format and $schema alone, a description of 600 characters included (12.10.2, 12.10.4)', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const data = await folder()
-    await openStore(data, { ...ADMIN, ELSA_SEED_DIR: await seedOf([path.join(fixtures, 'long-full-node'), 'long']) })
-    const before = await readFile(path.join(data, 'trees', 'long', 'tree.json'), 'utf8')
-    await writeAs7(path.join(data, 'trees', 'long', 'tree.json'))
-    await writeAs7(path.join(data, 'trees', 'long', 'draft.json'))
-    log.mockClear()
-
-    const store = await openStore(data, ADMIN)
-
-    expect(conversions(log)).toEqual([
-      'Converted Tree "long" tree.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "long" tree.json from elsa-tree/8 to elsa-tree/9',
-      'Converted Tree "long" draft.json from elsa-tree/7 to elsa-tree/8',
-      'Converted Tree "long" draft.json from elsa-tree/8 to elsa-tree/9',
-    ])
-    // The fixture is 12.10's own output, so converting its /7 form gives it back byte for byte.
-    expect(await readFile(path.join(data, 'trees', 'long', 'tree.json'), 'utf8')).toBe(before)
-    expect(await readFile(path.join(data, 'trees', 'long', 'draft.json'), 'utf8')).toBe(before)
-    expect(store.publishedIds()).toEqual(['long'])
-    log.mockClear()
-    await openStore(data, ADMIN)
-    expect(conversions(log)).toEqual([])
-  })
-
-  test('**[#274]** its elsa-tree/8 files are converted by 12.11, one line each, the format and $schema alone, a background picture included (12.11.2, 12.11.4)', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const data = await folder()
-    await openStore(data, { ...ADMIN, ELSA_SEED_DIR: await seedOf([path.join(fixtures, 'background-image'), 'pictured']) })
-    const before = await readFile(path.join(data, 'trees', 'pictured', 'tree.json'), 'utf8')
-    await writeAs8(path.join(data, 'trees', 'pictured', 'tree.json'))
-    await writeAs8(path.join(data, 'trees', 'pictured', 'draft.json'))
-    log.mockClear()
-
-    const store = await openStore(data, ADMIN)
-
-    expect(conversions(log)).toEqual([
-      'Converted Tree "pictured" tree.json from elsa-tree/8 to elsa-tree/9',
-      'Converted Tree "pictured" draft.json from elsa-tree/8 to elsa-tree/9',
-    ])
-    // The fixture is 12.11's own output, so converting its /8 form gives it back byte for byte.
-    expect(await readFile(path.join(data, 'trees', 'pictured', 'tree.json'), 'utf8')).toBe(before)
-    expect(await readFile(path.join(data, 'trees', 'pictured', 'draft.json'), 'utf8')).toBe(before)
-    expect(store.published('pictured')!.themePath('field.jpg')).toBe(path.join(data, 'trees', 'pictured', 'theme', 'field.jpg'))
-    log.mockClear()
-    await openStore(data, ADMIN)
-    expect(conversions(log)).toEqual([])
-  })
-
-  test('a file the disk will not take is left as it was, its Tree refused, and the start goes on (18.3)', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const data = await folder()
-    await openStore(data, { ...ADMIN, ELSA_SEED_DIR: await seedOf([path.join(fixtures, 'carousel'), 'carousel'], [path.join(fixtures, 'cycle'), 'cycle']) })
-    const published = path.join(data, 'trees', 'cycle', 'tree.json')
-    await writeAs4(published, ['refer'])
-    const before = await readFile(published, 'utf8')
-    refusedWrite.file = published
-
-    const store = await openStore(data, ADMIN)
-
-    expect(errors.mock.calls.map((call) => String(call[0]))).toContain(`Not converted: Tree "cycle" tree.json: EIO: i/o error, open '${published}.tmp'`)
-    expect(await readFile(published, 'utf8')).toBe(before)
-    expect(store.publishedIds()).toEqual(['carousel'])
-    expect(store.refused().map(({ id }) => id)).toEqual(['cycle'])
-  })
-
-  test('a file the conversion cannot carry is left as it was: its Tree refused, or held uneditable (18.3, 19.5)', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const data = await folder()
-    await openStore(data, { ...ADMIN, ELSA_SEED_DIR: await seedOf([path.join(fixtures, 'carousel'), 'carousel'], [path.join(fixtures, 'cycle'), 'cycle']) })
-    const published = path.join(data, 'trees', 'cycle', 'tree.json')
-    const draft = path.join(data, 'trees', 'carousel', 'draft.json')
-    await writeAs4(published, ['maybe'])
-    await writeAs4(draft, ['maybe'])
-    const before = [await readFile(published, 'utf8'), await readFile(draft, 'utf8')]
-    log.mockClear()
-
-    const store = await openStore(data, ADMIN)
-
-    expect(conversions(log)).toEqual([])
-    expect(errors.mock.calls.map((call) => String(call[0]).split('\n')[0])).toEqual([
-      'Not converted: Tree "carousel" draft.json: the converted file would be invalid:',
-      'Not converted: Tree "cycle" tree.json: the converted file would be invalid:',
-    ])
-    expect([await readFile(published, 'utf8'), await readFile(draft, 'utf8')]).toEqual(before)
-    expect(store.publishedIds()).toEqual(['carousel'])
-    expect(store.refused().map(({ id }) => id)).toEqual(['cycle'])
-    const admin = store.accounts.all().find((account) => account.administrator)!
-    expect(store.drafts.entry(admin, 'carousel').manifest).toBeNull()
-  })
-
-  test('a file whose converted result breaks a rule is left as it was, and the start prints the violations that stopped it (12.7.1 step 8)', async () => {
+describe('clean-slate V2 startup refuses legacy elsa-tree/9 files loudly', () => {
+  test('a legacy elsa-tree/9 published file is refused and valid elsa-graph/1 trees still serve', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const data = await folder()
     await openStore(data, { ...ADMIN, ELSA_SEED_DIR: await seedOf([path.join(fixtures, 'carousel'), 'carousel'], [path.join(fixtures, 'cycle'), 'cycle']) })
-    const dir = path.join(data, 'trees', 'carousel')
-    const files = [path.join(dir, 'tree.json'), path.join(dir, 'draft.json')]
-    for (const file of files) await writeAs4(file, ['refer'])
-    // A picture missing from images/: a content rule, which the /4 file's own schema errors would
-    // hide, and one a draft is held to as well (19.2).
-    await rm(path.join(dir, 'images', 'barn.svg'))
-    const before = await Promise.all(files.map((file) => readFile(file, 'utf8')))
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-
+    const file = path.join(data, 'trees', 'carousel', 'tree.json')
+    const legacy = JSON.parse(await readFile(file, 'utf8'))
+    legacy.$schema = '/schemas/elsa-tree-9.json'
+    legacy.format = 'elsa-tree/9'
+    await writeFile(file, JSON.stringify(legacy, null, 2) + '\n')
     const store = await openStore(data, ADMIN)
-
-    const missing = `carousel  two  images[0].file  V-IMAGE  "barn.svg" is not in the Tree's images/ folder`
-    expect(errors.mock.calls.map((call) => String(call[0]))).toEqual([
-      `Not converted: Tree "carousel" tree.json: the converted file would be invalid:\n${missing}`,
-      `Not converted: Tree "carousel" draft.json: the converted file would be invalid:\n${missing}`,
-    ])
-    expect(await Promise.all(files.map((file) => readFile(file, 'utf8')))).toEqual(before)
     expect(store.publishedIds()).toEqual(['cycle'])
     expect(store.refused().map(({ id }) => id)).toEqual(['carousel'])
-  })
-
-  test('a file whose shape the byte form cannot carry is left as it was, and the start prints the schema\'s violation, not a TypeError (12.7.1 step 8)', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    const data = await folder()
-    await openStore(data, { ...ADMIN, ELSA_SEED_DIR: await seedOf([path.join(fixtures, 'carousel'), 'carousel'], [path.join(fixtures, 'cycle'), 'cycle']) })
-    const dir = path.join(data, 'trees', 'carousel')
-    const files = [path.join(dir, 'tree.json'), path.join(dir, 'draft.json')]
-    for (const file of files) {
-      await writeAs4(file, ['refer'])
-      await rewrite(file, (tree) => (tree.nodes[0]!.sources = {}))
-    }
-    const before = await Promise.all(files.map((file) => readFile(file, 'utf8')))
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    const store = await openStore(data, ADMIN)
-
-    // The draft schema drops no `type` (19.2), so the draft is stopped by the same violation.
-    const shape = 'carousel  tree.json  /nodes/0/sources  schema  must be array'
-    expect(errors.mock.calls.map((call) => String(call[0]))).toEqual([
-      `Not converted: Tree "carousel" tree.json: the converted file would be invalid:\n${shape}`,
-      `Not converted: Tree "carousel" draft.json: the converted file would be invalid:\n${shape}`,
-    ])
-    expect(await Promise.all(files.map((file) => readFile(file, 'utf8')))).toEqual(before)
-    expect(store.publishedIds()).toEqual(['cycle'])
-    expect(store.refused().map(({ id }) => id)).toEqual(['carousel'])
-    const admin = store.accounts.all().find((account) => account.administrator)!
-    expect(store.drafts.entry(admin, 'carousel').manifest).toBeNull()
   })
 })
 
@@ -999,3 +624,4 @@ describe('writeAtomic (17.3)', () => {
     expect(seen.has('new')).toBe(true)
   })
 })
+

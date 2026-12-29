@@ -24,8 +24,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Editor } from '../../src/editor/Editor.tsx'
 import { AddSourceForm, Field } from '../../src/editor/Field.tsx'
 import type { EditorWords } from '../../src/editor/mode.ts'
-import { countedLength, estimatedLines } from '../../src/tree/measure.ts'
-import type { DraftNode } from '../../src/tree/types.ts'
+import { countedLength } from '../../src/tree/measure.ts'
+import type { DraftNode, NodeId } from '../../src/tree/types.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -35,8 +35,7 @@ const words = Object.fromEntries(
 const loginWords = { email: 'email', password: 'password', signIn: 'signIn', loginFailed: '', loginLocked: '', requestFailed: '', sessionNotKept: '' }
 const fieldWords = { characters: 'characters', lines: 'lines' }
 
-/** **[#265]** The description's limit, `LIMIT.description` in `src/components/Bubble.tsx` (43.9). */
-const DESCRIPTION = { characters: 600, lines: 8 }
+const DESCRIPTION = { characters: 600 }
 
 /** The strings `markdown.test.ts` renders, and the full Node's two texts at the maximum. */
 const TEXTS = [
@@ -49,7 +48,7 @@ const TEXTS = [
 ]
 
 const node = (title: string, description: string): DraftNode => ({
-  id: 'start',
+  id: 'start' as NodeId,
   kind: 'explanation',
   title: { en: title, nl: '' },
   description: { en: description, nl: 'Nederlands' },
@@ -135,7 +134,7 @@ describe('the counter counts as the validator counts (28.4)', () => {
     mount(node('T', text), { nodeId: 'start', path: 'description', lang: 'en', value: text, limit: DESCRIPTION, rich: true, words: fieldWords })
     focus()
 
-    expect(pill()).toBe(`${countedLength(text)} / 600${estimatedLines(text)} / 8`)
+    expect(pill()).toBe(`${countedLength(text)} / 600`)
   })
 
   // **[#172]** Typing stops at the limit (28.4, amended 2026-10-02): before, it never did and
@@ -172,15 +171,14 @@ describe('the counter counts as the validator counts (28.4)', () => {
     expect(sent.map((s) => s.body)).toEqual([{ path: 'title.en', value: 'x'.repeat(90) }])
   })
 
-  test('**[#172]** the description stops at its **[#265]** eight estimated lines', () => {
-    const eight = `${'x'.repeat(70)}${'\n- one'.repeat(7)}`
-    mount(node('T', eight), { nodeId: 'start', path: 'description', lang: 'en', value: eight, limit: DESCRIPTION, rich: true, words: fieldWords })
+  test('a description allows multiline paragraphs within its character ceiling', () => {
+    const multiline = `${'x'.repeat(70)}${'\n- one'.repeat(7)}`
+    mount(node('T', multiline), { nodeId: 'start', path: 'description', lang: 'en', value: multiline, limit: DESCRIPTION, rich: true, words: fieldWords })
     focus()
-    type(`${eight}\n- two`)
+    type(`${multiline}\n- two`)
 
-    expect(textarea().value.startsWith(eight)).toBe(true)
-    expect(estimatedLines(textarea().value)).toBe(8)
-    expect(pill()).toBe(`${countedLength(textarea().value)} / 6008 / 8`)
+    expect(textarea().value).toBe(`${multiline}\n- two`)
+    expect(pill()).toBe(`${countedLength(textarea().value)} / 600`)
   })
 
   test('**[#265]** the description stops at 600 characters, and a paste is cut there', () => {
@@ -189,7 +187,7 @@ describe('the counter counts as the validator counts (28.4)', () => {
     type('y'.repeat(640))
 
     expect(textarea().value).toBe('y'.repeat(600))
-    expect(pill()).toBe('600 / 6008 / 8')
+    expect(pill()).toBe('600 / 600')
   })
 })
 
@@ -564,8 +562,8 @@ describe('[#141] marking a term (32.1, 32.2, 32.4)', () => {
 
     act(() => root.unmount())
     root = createRoot(container)
-    const eight = Array.from({ length: 8 }, (_, i) => ({ id: `e${i}`, term: { en: `e${i}` }, text: { en: 'x' } }))
-    mountDescription(plainNode('A plain word.', eight))
+    const fifty = Array.from({ length: 50 }, (_, i) => ({ id: `e${i}`, term: { en: `e${i}` }, text: { en: 'x' } }))
+    mountDescription(plainNode('A plain word.', fifty))
     focus()
     select(2, 7)
     expect(markButton()?.title).toBe('explainerLimit')

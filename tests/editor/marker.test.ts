@@ -53,10 +53,10 @@ describe('markRefusal', () => {
     expect(markRefusal('a -- b', 2, 4, 0, '')).toBe('cannotMarkHere')
   })
 
-  it('refuses a ninth explainer and says so before anything else', () => {
-    expect(refusalOf(text, 'provider', 7)).toBeNull()
-    expect(refusalOf(text, 'provider', 8)).toBe('explainerLimit')
-    expect(refusalOf(text, 'emphasis', 8)).toBe('explainerLimit')
+  it('refuses a fifty-first explainer and says so before anything else', () => {
+    expect(refusalOf(text, 'provider', 49)).toBeNull()
+    expect(refusalOf(text, 'provider', 50)).toBe('explainerLimit')
+    expect(refusalOf(text, 'emphasis', 50)).toBe('explainerLimit')
   })
 })
 
