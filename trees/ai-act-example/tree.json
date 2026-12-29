@@ -1,6 +1,6 @@
 {
-  "$schema": "/schemas/elsa-tree-9.json",
-  "format": "elsa-tree/9",
+  "$schema": "/schemas/elsa-graph-1.json",
+  "format": "elsa-graph/1",
   "languages": [
     "en",
     "nl"
@@ -11,8 +11,8 @@
     "nl": "Is de EU AI-verordening van toepassing op mijn AI-systeem? (voorbeeld)"
   },
   "description": {
-    "en": "A small example Tree that exercises every element of the `elsa-tree/9` format.\nIts legal content is simplified and not to be relied on.",
-    "nl": "Een kleine voorbeeldboom die elk onderdeel van het `elsa-tree/9`-formaat gebruikt.\nDe juridische inhoud is vereenvoudigd en niet bedoeld om op te vertrouwen."
+    "en": "A small example Tree that exercises every core element of the `elsa-graph/1` format.\nIts legal content is simplified and not to be relied on.",
+    "nl": "Een kleine voorbeeldboom die elk kernonderdeel van het `elsa-graph/1`-formaat gebruikt.\nDe juridische inhoud is vereenvoudigd en niet bedoeld om op te vertrouwen."
   },
   "tags": [
     {
@@ -77,6 +77,10 @@
       "metadata": {
         "version": "2.0"
       },
+      "position": {
+        "x": 300,
+        "y": 0
+      },
       "sources": [
         {
           "id": "art-2",
@@ -99,7 +103,7 @@
           "source": "art-2"
         }
       ],
-      "answers": [
+      "relations": [
         {
           "label": {
             "en": "Yes",
@@ -142,6 +146,10 @@
       "metadata": {
         "version": "2.0"
       },
+      "position": {
+        "x": 480,
+        "y": 200
+      },
       "images": [
         {
           "file": "outside-scope.png",
@@ -173,6 +181,10 @@
         "version": "2.0",
         "reviewed": "2026-09-10"
       },
+      "position": {
+        "x": 160,
+        "y": 200
+      },
       "sources": [
         {
           "kind": "legal",
@@ -193,7 +205,7 @@
           "credit": "Placeholder drawn for this repository, CC0 1.0"
         }
       ],
-      "answers": [
+      "relations": [
         {
           "label": {
             "en": "Yes",
@@ -233,8 +245,8 @@
         "nl": "Sociale scoring"
       },
       "description": {
-        "en": "Evaluating or classifying people over time on the basis of their social behaviour or personal characteristics, where the resulting score leads to…",
-        "nl": "Het beoordelen of indelen van mensen gedurende een periode op basis van hun sociale gedrag of persoonlijke kenmerken, waarbij de score leidt tot…"
+        "en": "Evaluating or classifying people over time on the basis of their social behaviour or personal characteristics, where the resulting score leads to detrimental or unfavourable treatment.",
+        "nl": "Het beoordelen of indelen van mensen gedurende een periode op basis van hun sociale gedrag of persoonlijke kenmerken, waarbij de score leidt tot nadelige of ongunstige behandeling."
       },
       "metadata": {
         "version": "2.0"
@@ -323,6 +335,10 @@
       "metadata": {
         "version": "2.0"
       },
+      "position": {
+        "x": 40,
+        "y": 400
+      },
       "images": [
         {
           "file": "prohibited.png",
@@ -352,6 +368,10 @@
       },
       "metadata": {
         "version": "2.0"
+      },
+      "position": {
+        "x": 280,
+        "y": 400
       },
       "images": [
         {
