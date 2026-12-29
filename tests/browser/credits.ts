@@ -22,9 +22,9 @@ import { imageHref } from '../../src/url.ts'
  * order: the main image, then the strip's (12.1). The ids are read off the file only to
  * enumerate; every Node comes through the loader (section 7).
  */
-export async function picturesByNode(tree: Tree, treeDir: string): Promise<Map<string, Image[]>> {
+export async function picturesByNode(tree: Tree, treeDir: string): Promise<Map<string, readonly Image[]>> {
   const file = JSON.parse(await readFile(path.join(treeDir, 'tree.json'), 'utf8')) as { nodes: Array<{ id: string }> }
-  const byNode = new Map<string, Image[]>()
+  const byNode = new Map<string, readonly Image[]>()
   for (const { id } of file.nodes) {
     const node = await tree.getNode(id)
     if (!node) throw new Error(`${id} cannot be read`)
@@ -40,7 +40,7 @@ export async function picturesByNode(tree: Tree, treeDir: string): Promise<Map<s
  * shows the credit whole beneath each picture, and its `next` turns to the following one.
  * The page is never clicked. Returns how many credits were read on screen.
  */
-export async function readEveryCredit(page: Page, url: string, images: Image[]): Promise<number> {
+export async function readEveryCredit(page: Page, url: string, images: readonly Image[]): Promise<number> {
   await page.goto(url)
   // The Tree's pictures are under its id (application.md 18.1): the first segment of the path.
   const treeId = new URL(url, 'http://localhost').pathname.split('/')[1]!

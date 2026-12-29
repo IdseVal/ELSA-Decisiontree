@@ -102,18 +102,18 @@ test.beforeAll(async ({ browser }) => {
     accounts: [ANNA, BRAM, CEES, DORA],
   })
   // One key twice: a blocking rule broken (V-JSON), as by an edit outside the editor (19.5).
-  await writeFile(path.join(dir, 'trees', 'hand-edited', 'draft.json'), '{ "format": "elsa-tree/9", "format": "twice" }\n')
+  await writeFile(path.join(dir, 'trees', 'hand-edited', 'draft.json'), '{ "format": "elsa-graph/1", "format": "twice" }\n')
   origin = await serveStore(dir, PORT, ADMIN_ENV, LOG)
 
   const { page, cookie } = await loggedIn(browser, ANNA)
   // A Node is made from a parent's Link (22.4): made under an aside, pointed at the full Node,
   // unhung from the aside, and made the root, it stands above the full Node (step-buttons.spec.ts).
-  const made = await api(page, cookie, 'POST', '/trees/hidden-draft/nodes', { from: { node: 'opt-two', link: 'answer', label: { en: 'Yes', nl: 'Ja' } } })
+  const made = await api(page, cookie, 'POST', '/trees/hidden-draft/nodes', { from: { node: 'opt-two', link: 'relation', label: { en: 'Yes', nl: 'Ja' } } })
   expect(made.status()).toBe(201)
   top = ((await made.json()) as { node: DraftNode }).node.id
   for (const [route, change] of [
-    [`/nodes/${top}`, { op: 'set-answer', index: 0, target: 'full', label: { en: 'Yes', nl: 'Ja' } }],
-    ['/nodes/opt-two', { op: 'remove-answer', index: 0 }],
+    [`/nodes/${top}`, { op: 'add-relation', target: 'full', label: { en: 'Yes', nl: 'Ja' } }],
+    ['/nodes/opt-two', { op: 'remove-relation', index: 0 }],
     [`/nodes/${top}`, { path: 'title.en', value: 'The first step' }],
     [`/nodes/${top}`, { path: 'title.nl', value: 'De eerste stap' }],
     ['', { path: 'root', value: top }],
@@ -121,16 +121,15 @@ test.beforeAll(async ({ browser }) => {
     expect((await api(page, cookie, 'PATCH', `/trees/hidden-draft${route}`, change)).status(), `${route} ${JSON.stringify(change)}`).toBe(200)
   }
 
-  // 40.7's draft: no Dutch title or text, a step with one Answer, a fresh step, an ending without
+  // 40.7's draft: no Dutch title or text, a step with one relation, a fresh step, an ending without
   // Dutch words, a picture without a credit or a Dutch description, and no Dutch Tree title.
-  const fresher = await api(page, cookie, 'POST', '/trees/unfinished/nodes', { from: { node: 'opt-two', link: 'answer', label: { en: 'Yes', nl: 'Ja' } } })
+  const fresher = await api(page, cookie, 'POST', '/trees/unfinished/nodes', { from: { node: 'opt-two', link: 'relation', label: { en: 'Yes', nl: 'Ja' } } })
   expect(fresher.status()).toBe(201)
   fresh = ((await fresher.json()) as { node: DraftNode }).node.id
   for (const [route, change] of [
-    // **[#221]** Its four next steps down to one, does-not-apply, the second.
-    ['/nodes/full', { op: 'remove-answer', index: 0 }],
-    ['/nodes/full', { op: 'remove-answer', index: 1 }],
-    ['/nodes/full', { op: 'remove-answer', index: 1 }],
+    ['/nodes/full', { op: 'remove-relation', index: 0 }],
+    ['/nodes/full', { op: 'remove-relation', index: 1 }],
+    ['/nodes/full', { op: 'remove-relation', index: 1 }],
     ['/nodes/full', { path: 'title.nl', value: '' }],
     ['/nodes/full', { path: 'description.nl', value: '' }],
     ['/nodes/full', { path: 'images[0].credit', value: '' }],

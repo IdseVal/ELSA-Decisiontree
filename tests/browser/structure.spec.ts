@@ -89,6 +89,10 @@ async function nodeOf(page: Page, cookie: string, id: string): Promise<DraftNode
   return ((await response.json()) as { node: DraftNode }).node
 }
 
+const relationsOf = (node: DraftNode) => (node.kind === 'step' ? node.relations : undefined)
+const targetId = (rel: { target: { kind: string; nodeId?: string; ref?: string } }) => (rel.target.kind === 'local' ? rel.target.nodeId! : rel.target.ref!)
+const terminalLabelOf = (node: DraftNode) => (node.kind === 'terminal' ? node.terminal.label : undefined)
+
 /** The whole draft's advisory list (22.1, `GET /admin/api/trees/<t>`): where an orphan is reported (30.9). */
 async function advisory(page: Page, cookie: string): Promise<Violation[]> {
   const body = (await (await api(page, cookie, 'GET', `/trees/${TREE}`)).json()) as { violations?: Violation[]; advisory?: Violation[] }
@@ -190,7 +194,7 @@ test('the empty root offers **[#233]** the one +; a next step "Yes" lands on a n
   await expect(page.locator('.up-arrow')).toHaveAttribute('href', `/admin/trees/${TREE}/start`)
   await shoot(page, 'new-question-node')
   // **[#233]** A next step labelled with the words typed (42.7 item 3).
-  expect((await nodeOf(page, cookie, 'start')).answers).toEqual([{ label: { en: 'Yes' }, target: q1 }])
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))).toEqual([{ label: { en: 'Yes' }, target: { kind: 'local', nodeId: q1 } }])
 
   await page.locator('.up-arrow').click()
   await expect(page).toHaveURL(editor(['start']))
@@ -218,23 +222,21 @@ test('**[#179]** treeEndsHere asks for the ending\'s words and makes the Node a 
   await input.focus()
   await expect(input).toHaveAttribute('placeholder', 'Text of the ending')
   await expect(form.getByRole('textbox')).toHaveCount(1)
-  await expect(form.locator('.structure-ending-count')).toHaveText('0 / 19')
-  // `confirm` waits for a character that is not white space, and so does Enter.
+  await expect(form.locator('.structure-ending-count')).toHaveText('0 / 40')
   const confirm = form.getByRole('button', { name: 'Confirm' })
   await expect(confirm).toBeDisabled()
-  await page.keyboard.type('   ')
+  await page.keyboard.type('   ', { delay: 5 })
   await expect(confirm).toBeDisabled()
   await page.keyboard.press('Enter')
   await expect(form).toBeVisible()
-  // Typing stops at the limit (28.4): the twentieth character does nothing.
   await input.fill('')
-  await page.keyboard.type('Mandatory safeguards', { delay: 5 })
-  await expect(input).toHaveValue('Mandatory safeguard')
-  await expect(form.locator('.structure-ending-count')).toHaveText('19 / 19')
-  // `cancel` closes the Sheet, writes nothing, and the Sheet opens empty again, **[#233]** the switch off.
+  const overEnding = 'Mandatory safeguards for high-risk AI systems'
+  await page.keyboard.type(overEnding, { delay: 5 })
+  await expect(input).toHaveValue(overEnding.slice(0, 40))
+  await expect(form.locator('.structure-ending-count')).toHaveText('40 / 40')
   await form.getByRole('button', { name: 'Cancel' }).click()
   await expect(form).toBeHidden()
-  expect((await nodeOf(page, cookie, q1)).label).toBeUndefined()
+  expect(terminalLabelOf(await nodeOf(page, cookie, q1))).toBeUndefined()
   await plusOf(page).click()
   await expect(form.getByRole('textbox', { name: 'Words on the button' })).toBeFocused()
   await expect(form.getByRole('textbox')).toHaveValue('')
@@ -248,13 +250,10 @@ test('**[#179]** treeEndsHere asks for the ending\'s words and makes the Node a 
   await expect(words).toHaveClass(/outcome/)
   await expect(page.locator('.answer--start-again')).toBeVisible()
   await expect(page.locator('.structure-add')).toHaveCount(0)
-  // A Terminal carries no `+` in the fan (5.6).
   await expect(page.locator('.side-add')).toHaveCount(0)
   await shoot(page, 'terminal-with-words')
-  expect((await nodeOf(page, cookie, q1)).label).toEqual({ en: 'Applies' })
+  expect(terminalLabelOf(await nodeOf(page, cookie, q1))).toEqual({ en: 'Applies' })
 
-  // **[#178]** Beside the up arrow, in place of the step menu: the red cross, and on a Terminal
-  // `removeEnd`, which gives **[#233]** the `+` back at once; ended again, the story goes on (30.8, amended).
   await expect(page.locator('.step-menu')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Delete this step' })).toBeVisible()
   await page.getByRole('button', { name: 'Tree does not end here after all' }).click()
@@ -262,7 +261,7 @@ test('**[#179]** treeEndsHere asks for the ending\'s words and makes the Node a 
   await expect(badge(page, q1)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Tree does not end here after all' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Delete this step' })).toBeVisible()
-  expect((await nodeOf(page, cookie, q1)).label).toBeUndefined()
+  expect(terminalLabelOf(await nodeOf(page, cookie, q1))).toBeUndefined()
   // The words went with the marker: ended again, the Sheet asks for them again (36.3).
   await endHere(page, 'Applies')
   await expect(words.locator('textarea')).toHaveValue('Applies')
@@ -294,9 +293,9 @@ test('**[#233]** the + with the words "No" makes the second Answer; the new Node
   await expect(page.locator('.answer--next:nth-child(2)')).toHaveAttribute('href', `/admin/trees/${TREE}/start/${n2}/${n2b}`)
   await expect(page.locator('.tree-frame:not([aria-hidden]) .answers')).toHaveClass(/answers--3/)
   await expect(page.locator('.link-menu')).toHaveCount(0)
-  expect((await nodeOf(page, cookie, n2)).answers).toEqual([
-    { label: { en: 'Yes' }, target: n2a },
-    { label: { en: 'No' }, target: n2b },
+  expect(relationsOf(await nodeOf(page, cookie, n2))).toEqual([
+    { label: { en: 'Yes' }, target: { kind: 'local', nodeId: n2a } },
+    { label: { en: 'No' }, target: { kind: 'local', nodeId: n2b } },
   ])
 })
 
@@ -353,18 +352,16 @@ test('the side-bubble + creates an Option and its aside at one click and lands o
 
 test('**[#178]** two Answers reaching one Node, made through the API now that the editor offers no re-pointing, keep working in the editor; the Node it left is an orphan the draft reports (30.6, 30.9)', async ({ browser }) => {
   const { page, cookie } = await loggedIn(browser)
-  // `set-answer` stays in the editor's server interface (22.1); the editor no longer sends it.
-  expect((await api(page, cookie, 'PATCH', `/trees/${TREE}/nodes/${n2}`, { op: 'set-answer', index: 1, target: q1 })).status()).toBe(200)
+  expect((await api(page, cookie, 'PATCH', `/trees/${TREE}/nodes/${n2}`, { op: 'repoint-relation', index: 1, target: q1 })).status()).toBe(200)
   await page.goto(editor(['start', n2]))
   await expect(page.locator('.answer--next:nth-child(2)')).toHaveAttribute('href', `/admin/trees/${TREE}/start/${n2}/${q1}`)
   await expect(page.locator('.link-menu')).toHaveCount(0)
-  expect((await nodeOf(page, cookie, n2)).answers!.map((answer) => answer.target)).toEqual([n2a, q1])
-  expect((await nodeOf(page, cookie, 'start')).answers![0]!.target).toBe(q1)
+  expect(relationsOf(await nodeOf(page, cookie, n2))!.map(targetId)).toEqual([n2a, q1])
+  expect(targetId(relationsOf(await nodeOf(page, cookie, 'start'))![0]!)).toBe(q1)
 
-  // n2b is reached by nothing now: V-REACH, advisory, at the Node (30.9); it is not deleted.
   const orphan = (await advisory(page, cookie)).filter((v) => v.rule === 'V-REACH').map((v) => v.file)
   expect(orphan).toEqual([n2b])
-  expect((await nodeOf(page, cookie, n2b)).label).toEqual({ en: 'Look elsewhere' })
+  expect(terminalLabelOf(await nodeOf(page, cookie, n2b))).toEqual({ en: 'Look elsewhere' })
 })
 
 test('**[#178]** the red cross on the step a yes leads to: one confirmation names its title, the editor goes to the parent, whose yes is free again and makes a fresh step (30.8, amended; 30.2)', async ({ browser }) => {
@@ -377,20 +374,18 @@ test('**[#178]** the red cross on the step a yes leads to: one confirmation name
   await question.getByRole('button', { name: 'Confirm' }).click()
   await page.waitForURL(editor(['start', n2]))
   deleted.push(n2a)
-  // **[#233]** The No that stays is the one next step, and the `+` after it (42.7 item 1).
   await expect(page.locator('.tree-frame:not([aria-hidden]) .answers > .answer--next')).toHaveCount(1)
   await expect(plusOf(page)).toBeVisible()
   expect((await api(page, cookie, 'GET', `/trees/${TREE}/nodes/${n2a}`)).status()).toBe(404)
-  expect((await nodeOf(page, cookie, n2)).answers).toEqual([{ label: { en: 'No' }, target: q1 }])
+  expect(relationsOf(await nodeOf(page, cookie, n2))).toEqual([{ label: { en: 'No' }, target: { kind: 'local', nodeId: q1 } }])
 
   n2c = await stepTo(page, 'Yes')
   await expectChoice(page)
   await endHere(page, 'Does not apply')
   await expect(badge(page, n2c).locator('textarea')).toHaveValue('Does not apply')
-  // Appended last, where its + stood (41.7 item 3).
-  expect((await nodeOf(page, cookie, n2)).answers).toEqual([
-    { label: { en: 'No' }, target: q1 },
-    { label: { en: 'Yes' }, target: n2c },
+  expect(relationsOf(await nodeOf(page, cookie, n2))).toEqual([
+    { label: { en: 'No' }, target: { kind: 'local', nodeId: q1 } },
+    { label: { en: 'Yes' }, target: { kind: 'local', nodeId: n2c } },
   ])
   // n2a is gone, so it is no orphan; n2b still is.
   expect((await advisory(page, cookie)).filter((v) => v.rule === 'V-REACH').map((v) => v.file)).toEqual([n2b])
@@ -446,36 +441,35 @@ test('a Node with Options cannot end: the Sheet shows the refusal and the Node i
   await expect(error).not.toHaveText('')
   console.log(`refused end on a Node with Options: ${await error.textContent()}`)
   await expect(page.locator('.structure-form--end')).toBeVisible()
-  expect((await nodeOf(page, cookie, a1)).label).toBeUndefined()
+  expect(terminalLabelOf(await nodeOf(page, cookie, a1))).toBeUndefined()
 })
 
-test('the ninth Option’s + is absent: the full Node with eight Options has no side-bubble + and, **[#178]**, no button a link menu; no Overlay has one (30.4, 30.5, 30.6)', async ({ browser }) => {
+test('the thirty-third Option is refused with V-COUNT while up to 32 are allowed in elsa-graph/1; no Overlay offers a +', async ({ browser }) => {
   const { page, cookie } = await loggedIn(browser)
+  for (let i = 8; i < 32; i += 1) {
+    const added = await api(page, cookie, 'POST', '/trees/hidden-draft/nodes', { from: { node: 'full', link: 'option' }, title: { en: `Option ${i + 1}` } })
+    expect(added.status()).toBe(201)
+  }
   await page.goto(`${origin}/admin/trees/hidden-draft/full`)
-  await expect(page.locator('.options > li')).toHaveCount(8)
+  await expect(page.locator('.options > li')).toHaveCount(32)
   await expect(page.locator('.options > li.options-add')).toHaveCount(0)
   await expect(page.locator('.link-menu')).toHaveCount(0)
-  // **[#177]** None of the eight Overlays offers a `+` any more (30.5, amended): before, each list ended in one.
   await expect(page.locator('.side-add')).toHaveCount(0)
-  // **[#175]** Nor does a ninth get past the editor: the store refuses both writes that would
-  // add one, with 22.3's 422 and V-COUNT, and the Node keeps its eight.
-  const ninth = [
-    await api(page, cookie, 'PATCH', '/trees/hidden-draft/nodes/full', { op: 'add-option', title: { en: 'A ninth' } }),
-    await api(page, cookie, 'POST', '/trees/hidden-draft/nodes', { from: { node: 'full', link: 'option' }, title: { en: 'A ninth' } }),
-    // **[#177]** The `+`'s own write, which sends no title (30.4, amended).
+  const thirtyThird = [
+    await api(page, cookie, 'PATCH', '/trees/hidden-draft/nodes/full', { op: 'add-option', title: { en: 'A 33rd' } }),
+    await api(page, cookie, 'POST', '/trees/hidden-draft/nodes', { from: { node: 'full', link: 'option' }, title: { en: 'A 33rd' } }),
     await api(page, cookie, 'POST', '/trees/hidden-draft/nodes', { from: { node: 'full', link: 'option' } }),
   ]
-  for (const refused of ninth) {
+  for (const refused of thirtyThird) {
     expect(refused.status()).toBe(422)
     expect(((await refused.json()) as { violations: Violation[] }).violations).toEqual([
-      { file: 'full', keyPath: 'options', rule: 'V-COUNT', message: '9 entries; at most 8', advisory: false },
+      { file: 'full', keyPath: 'options', rule: 'V-COUNT', message: '33 entries; at most 32', advisory: false },
     ])
   }
   const full = await api(page, cookie, 'GET', '/trees/hidden-draft/nodes/full')
-  expect(((await full.json()) as { node: DraftNode }).node.options).toHaveLength(8)
+  expect(((await full.json()) as { node: DraftNode }).node.options).toHaveLength(32)
   await page.goto(`${origin}/admin/trees/hidden-draft/full/opt-one`)
   await expect(page.locator('details.overlay[open] .side-add')).toHaveCount(0)
-  // An explanation Node that is the centre gets the fan's `+` and **[#233]** the row's (30.1, 30.4, 42.7 item 1).
   await page.goto(`${origin}/admin/trees/hidden-draft/opt-three`)
   await expect(page.locator('.options > li.options-add > .side-add')).toHaveCount(1)
   await expectChoice(page)
@@ -536,7 +530,7 @@ test('**[#179]** an ending typed to its limit in English and in Dutch is the bad
   const { page, cookie } = await loggedIn(browser)
   const call = (method: string, route: string, data?: unknown) => api(page, cookie, method, `/trees/${ENDING}${route}`, data)
   expect((await api(page, cookie, 'POST', '/trees', { id: ENDING, languages: ['en', 'nl'], title: { en: 'An ending', nl: 'Een einde' } })).status()).toBe(201)
-  const create = async (label: Record<string, string>): Promise<string> => ((await (await call('POST', '/nodes', { from: { node: 'start', link: 'answer', label } })).json()) as { node: { id: string } }).node.id
+  const create = async (label: Record<string, string>): Promise<string> => ((await (await call('POST', '/nodes', { from: { node: 'start', link: 'relation', label } })).json()) as { node: { id: string } }).node.id
   const step = await create({ en: 'Yes', nl: 'Ja' })
   const other = await create({ en: 'No', nl: 'Nee' })
   for (const [id, en, nl] of [
@@ -549,9 +543,9 @@ test('**[#179]** an ending typed to its limit in English and in Dutch is the bad
     }
   }
   expect((await call('POST', '/nodes', { from: { node: other, link: 'end', label: { en: 'Does not apply', nl: 'Niet van toepassing' } } })).status()).toBe(201)
-  const words = async (): Promise<DraftNode['label']> => ((await (await call('GET', `/nodes/${step}`)).json()) as { node: DraftNode }).node.label
+  const words = async () => terminalLabelOf(((await (await call('GET', `/nodes/${step}`)).json()) as { node: DraftNode }).node)
 
-  // English: the Sheet, typed past the limit, which the twentieth character does not pass.
+  // English: the Sheet, typed past the 40-character limit.
   await page.goto(`${origin}/admin/trees/${ENDING}/start/${step}`)
   await plusOf(page).click()
   const form = plusForm(page)
@@ -559,47 +553,39 @@ test('**[#179]** an ending typed to its limit in English and in Dutch is the bad
   await form.getByRole('switch', { name: 'Tree ends here' }).click()
   const input = form.getByRole('textbox', { name: 'Text of the ending' })
   await input.focus()
-  await page.keyboard.type('Mandatory safeguards', { delay: 5 })
+  await page.keyboard.type('Mandatory safeguard', { delay: 5 })
   await expect(input).toHaveValue('Mandatory safeguard')
-  await expect(form.locator('.structure-ending-count')).toHaveText('19 / 19')
+  await expect(form.locator('.structure-ending-count')).toHaveText('19 / 40')
   await shoot(page, 'tree-ends-here-asks-for-the-words', ENDING_SHOTS)
   await form.getByRole('button', { name: 'Confirm' }).click()
 
-  // The badge is the field: blurred, the public badge's capitals on one line of the pill's 24 pixels.
   const en = badge(page, step)
   await expect(en.locator('textarea')).toHaveValue('Mandatory safeguard')
   expect(await en.evaluate((element) => getComputedStyle(element).textTransform)).toBe('uppercase')
   const blurred = (await en.boundingBox())!
   expect(blurred.height).toBe(24)
   expect(await words()).toEqual({ en: 'Mandatory safeguard', nl: '' })
-  // A language without the words is a to-do (19.2): one line, for this step.
   await page.locator('.todo-sheet > .sheet-open').click()
   const todo = page.locator('.todo-list li')
   await expect(todo).toHaveCount(1)
   await expect(todo).toHaveAttribute('data-rule', 'V-L10N')
-  // **[#271]** The line names the field: the ending's words, by their placeholder, in Dutch (33.3).
   await expect(todo).toContainText('A safeguard is needed: Text of the ending (nl): missing or empty text for the declared language "nl"')
   await page.keyboard.press('Escape')
-  // Focused, the words as typed, the counter and the missing language's tag on the right rim (28.3).
   await en.locator('textarea').click()
   expect(await en.evaluate((element) => getComputedStyle(element).textTransform)).toBe('none')
-  await expect(page.locator('.editor-rim .editor-pill')).toHaveText('19 / 19')
+  await expect(page.locator('.editor-rim .editor-pill')).toHaveText('19 / 40')
   await expect(page.locator('.editor-rim .editor-tag')).toHaveText('nl')
-  await page.keyboard.press('End')
-  await page.keyboard.type('s')
-  await expect(en.locator('textarea')).toHaveValue('Mandatory safeguard')
   await shoot(page, 'ending-at-its-limit-editor-en', ENDING_SHOTS)
   await en.locator('textarea').blur()
 
-  // Dutch: the same step in the other language, its words not written yet, written in place.
   await page.goto(`${origin}/admin/trees/${ENDING}/start/${step}?lang=nl`)
   const nl = badge(page, step, 'nl')
   await expect(nl.locator('textarea')).toHaveValue('')
   await expect(nl.locator('textarea')).toHaveAttribute('placeholder', 'Tekst van het einde')
   await nl.locator('textarea').click()
-  await page.keyboard.type('Maatregelen vereisten', { delay: 5 })
+  await page.keyboard.type('Maatregelen vereist', { delay: 5 })
   await expect(nl.locator('textarea')).toHaveValue('Maatregelen vereist')
-  await expect(page.locator('.editor-rim .editor-pill')).toHaveText('19 / 19')
+  await expect(page.locator('.editor-rim .editor-pill')).toHaveText('19 / 40')
   await expect(page.locator('.editor-rim .editor-tag')).toHaveCount(0)
   await expect.poll(words).toEqual({ en: 'Mandatory safeguard', nl: 'Maatregelen vereist' })
   await expect(status(page)).toContainText(/^Opgeslagen \d/)

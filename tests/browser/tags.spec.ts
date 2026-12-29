@@ -322,9 +322,8 @@ test.describe('the tags field of "This Tree" (33.5)', () => {
   test('one language at a time: a tag added in English is the to-do in Dutch, its English words the placeholder', async ({ browser }) => {
     const english = await panelOf(browser, '/admin/trees/two-languages/start')
     const add = english.page.locator('.panel-tags').getByRole('textbox', { name: 'New tag' })
-    await add.fill('x'.repeat(40))
-    // Held to 30 characters as it is typed (5.7, 28.4).
-    await expect(add).toHaveValue('x'.repeat(30))
+    await add.fill('x'.repeat(50))
+    await expect(add).toHaveValue('x'.repeat(40))
     await add.fill('Food')
     await add.press('Enter')
     await expect.poll(() => chipTexts(english.page)).toEqual(['AI Act', 'Agrifood', 'Food'])

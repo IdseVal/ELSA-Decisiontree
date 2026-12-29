@@ -521,8 +521,8 @@ describe('**[#221]** the places of two to four next steps, **[#232]** and five, 
 describe("**[#234]** the editor's frames: the parent and the next steps, by the editor's row (42.8)", () => {
   const label = { en: 'A step', nl: 'Een stap' }
 
-  test("editorRow: a step's next steps and the `+` after them while fewer than five (42.7 item 1)", () => {
-    expect([0, 1, 2, 3, 4, 5].map(editorRow)).toEqual([1, 2, 3, 4, 5, 5])
+  test("editorRow: a step's next steps and the `+` after them", () => {
+    expect([0, 1, 2, 3, 4, 5].map(editorRow)).toEqual([1, 2, 3, 4, 5, 6])
     expect(MAX_EDITOR_PLACED).toBe(6)
   })
 
@@ -548,10 +548,15 @@ describe("**[#234]** the editor's frames: the parent and the next steps, by the 
       'down 0/1,1 deployer-only',
       'down 1/-0.5,1 not-applicable',
     ])
-    // Five have no `+`: the public row's places.
     const fiveTree = await openTree(path.join(here, 'fixtures', 'five-next-steps'))
     const five = await at(fiveTree, '/five-next-steps/full')
-    expect(summary(await editorNeighbours(fiveTree, five.address, five.node))).toEqual(summary((await neighbourhood(fiveTree, five.address, five.node)).placed).slice(0, 5))
+    expect(summary(await editorNeighbours(fiveTree, five.address, five.node))).toEqual([
+      'down -2.5/-1,1 applies',
+      'down -1.5/0,1 does-not-apply',
+      'down -0.5/1,1 deployer-only',
+      'down 0.5/-1,1 not-applicable',
+      'down 1.5/0,1 importer-only',
+    ])
   })
 
   test("a lone next step stands left of the middle, beside the `+`; nothing is placed two levels down, and a step without next steps places only its parent", async () => {
@@ -592,11 +597,11 @@ describe("**[#234]** the editor's frames: the parent and the next steps, by the 
     expect(page.neighbours.asides).toHaveLength(8)
     expect(summary(page.neighbours.placed)).toEqual([
       'up 1/0.5,-1 top',
-      'down -2/-1,1 one-0',
-      'down -1/0,1 one-1',
-      'down 0/1,1 one-2',
-      'down 1/-0.5,1 one-3',
-      'down 2/0.5,1 one-4',
+      'down -2.5/-1,1 one-0',
+      'down -1.5/0,1 one-1',
+      'down -0.5/1,1 one-2',
+      'down 0.5/-1,1 one-3',
+      'down 1.5/0,1 one-4',
     ])
     expect(counted.reads()).toBeLessThanOrEqual(18)
     // Every address is the editor's, so a button finds the placement it slides to (11.3).
