@@ -53,9 +53,14 @@ export async function AdminChrome({
               {ui.account}
             </a>
             {account.administrator && (
-              <a className="admin-link" href={adminHref('/admin/accounts', lang)}>
-                {ui.accounts}
-              </a>
+              <>
+                <a className="admin-link" href={adminHref('/admin/accounts', lang)}>
+                  {ui.accounts}
+                </a>
+                <a className="admin-link" href={adminHref('/admin/labs', lang)}>
+                  {ui.labs}
+                </a>
+              </>
             )}
             <LogoutButton label={ui.logout} to={adminHref('/admin', lang)} />
           </nav>

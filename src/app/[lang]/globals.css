@@ -2241,7 +2241,8 @@ a.language:hover,
 }
 
 /* **[#172]** Its text, longer than the box, ends in an ellipsis while it is not being typed in. */
-.admin-field input {
+.admin-field input,
+.admin-field select {
   min-width: 0;
   height: 32px;
   padding: 4px 8px;
@@ -2391,11 +2392,93 @@ fieldset:disabled .admin-submit {
  * **[#196]** A fixed share, and the address column the row's free room: every row's address
  * starts at one edge, whatever actions follow it -- the administrator's row has one (38.5).
  */
+.admin-row-identity {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  flex: 0 1 16rem;
+  min-width: 0;
+}
+
 .admin-row-name {
-  flex: 0 1 12rem;
   min-width: 0;
   overflow-wrap: anywhere;
   font-weight: 600;
+}
+
+.admin-row-lab {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--elsa-text);
+  background: var(--elsa-background);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-row-lab--none {
+  color: var(--elsa-text-muted);
+  border-style: dashed;
+}
+
+.lab-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.lab-thumb {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 32px;
+  object-fit: contain;
+  border: 1px solid var(--rule-soft);
+  border-radius: 4px;
+  background: var(--elsa-background);
+  padding: 2px;
+}
+
+.lab-thumb--empty {
+  border-style: dashed;
+}
+
+.lab-preview {
+  display: block;
+  width: 100%;
+  max-height: 120px;
+  object-fit: contain;
+  border: 1px solid var(--rule-soft);
+  border-radius: 6px;
+  background: var(--elsa-background);
+  padding: 6px;
+}
+
+.lab-counts {
+  color: var(--elsa-text-muted);
+  white-space: nowrap;
+}
+
+.lab-empty {
+  padding: 16px;
+  text-align: center;
+}
+
+.admin-link--disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.panel-lab {
+  color: var(--elsa-text-muted);
 }
 
 .admin-row-login,
@@ -2695,6 +2778,12 @@ fieldset:disabled .admin-submit {
   .admin-chrome:not(.editor-chrome) .admin-nav {
     gap: 4px;
   }
+
+  .admin-chrome:not(.editor-chrome) .admin-link,
+  .admin-chrome:not(.editor-chrome) .language {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
 }
 
 /*
@@ -2756,18 +2845,20 @@ fieldset:disabled .admin-submit {
     grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr);
   }
 
-  .admin-cards .admin-field input {
-    height: 28px;
+  .admin-cards .admin-field input,
+  .admin-cards .admin-field select {
+    height: 26px;
   }
 
   .admin-cards .admin-submit {
-    min-height: 32px;
+    min-height: 28px;
+    padding: 4px 12px;
   }
 
   .admin-cards .admin-hint,
   .admin-cards .admin-note {
     font-size: 11px;
-    line-height: 14px;
+    line-height: 13px;
   }
 
   .admin-cards {
@@ -2775,7 +2866,14 @@ fieldset:disabled .admin-submit {
   }
 
   .admin-cards .admin-card {
-    padding-block: 6px;
+    padding-block: 5px;
+    gap: 3px;
+  }
+
+  .admin-cards .admin-card h1,
+  .admin-cards .admin-card h2 {
+    font-size: 15px;
+    line-height: 19px;
   }
 }
 

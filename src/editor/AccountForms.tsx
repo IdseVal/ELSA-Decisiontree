@@ -28,14 +28,15 @@ export function AccountForms({
   name,
   email,
   emailLine,
+  labLine,
   administrator,
   words,
 }: {
   id: string
   name: string
   email: string | null
-  /** `signedInWith(email)` in the chrome language, or `noEmail`: a function of the address, so the page says it. */
   emailLine: string
+  labLine: string
   administrator: boolean
   words: AccountWords
 }) {
@@ -79,6 +80,9 @@ export function AccountForms({
           <Field label={words.yourName} error={refusalAt(nameRefusal, 'name')} hint={`${[...newName].length} / ${NAME_MAX}`}>
             <input name="name" required maxLength={NAME_MAX} value={newName} onChange={(event) => setNewName(event.target.value)} />
           </Field>
+          <p className="admin-note account-lab">
+            {labLine} {!administrator && words.labHelp}
+          </p>
           {!administrator && <p className="admin-note">{words.nameShownPublicly}</p>}
           <button type="submit" className="admin-submit">
             {words.save}

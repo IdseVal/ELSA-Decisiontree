@@ -114,6 +114,7 @@ export function Panel({
   publishedAt: initialPublishedAt,
   accounts: initialAccounts,
   names,
+  labNames = {},
   publicHref,
   languages: initialLanguages,
   lang,
@@ -129,11 +130,9 @@ export function Panel({
   administratorId: string
   meta: EntryAnswer['meta']
   publishedAt: string | null
-  /** Every active account (21.4): what the selects offer. */
   accounts: AccountAnswer[]
-  /** The names of the Tree's people at load, by id, a deactivated one's included: the list shows no one by id. */
   names: Record<string, string>
-  /** The Tree's root URL on the public site (4.1). */
+  labNames?: Record<string, string | null>
   publicHref: string
   languages: string[]
   /** **[#147]** The language the page is shown in: kept on the address after a language write while it is declared. */
@@ -186,6 +185,7 @@ export function Panel({
   }, [treeId, setTree])
 
   const nameOf = (id: string): string => accounts.find((account) => account.id === id)?.name ?? names[id] ?? id
+  const labOf = (id: string): string | null => accounts.find((account) => account.id === id)?.labName ?? labNames[id] ?? null
   const invitable = accounts.filter((account) => account.id !== meta.creator && account.id !== administratorId && !meta.collaborators.includes(account.id))
   const heirs = accounts.filter((account) => account.id !== meta.creator)
 
@@ -359,11 +359,14 @@ export function Panel({
           <h3 id="panel-collaborators">{words.collaborators}</h3>
           <ul className="panel-people">
             <li data-account={meta.creator}>
-              <span className="panel-name">{nameOf(meta.creator)}</span> <span className="admin-row-login">({words.creator})</span>
+              <span className="panel-name">{nameOf(meta.creator)}</span>
+              {labOf(meta.creator) && <span className="panel-lab"> · {labOf(meta.creator)}</span>}{' '}
+              <span className="admin-row-login">({words.creator})</span>
             </li>
             {meta.collaborators.map((id) => (
               <li key={id} data-account={id}>
                 <span className="panel-name">{nameOf(id)}</span>
+                {labOf(id) && <span className="panel-lab"> · {labOf(id)}</span>}
                 {manages && (
                   <button
                     type="button"
@@ -469,7 +472,7 @@ function AccountSelect({ name, label, accounts, disabled }: { name: string; labe
       </option>
       {accounts.map((account) => (
         <option key={account.id} value={account.id}>
-          {account.name}
+          {account.labName ? `${account.name} · ${account.labName}` : account.name}
         </option>
       ))}
     </select>
