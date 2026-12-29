@@ -19,8 +19,8 @@ import { Field, type FieldWords } from './Field.tsx'
 import { marks, unmarked } from './Marker.tsx'
 import type { FieldLimit } from './mode.ts'
 
-const TERM_LIMIT: FieldLimit = { characters: 120 }
-const TEXT_LIMIT: FieldLimit = { characters: 4000 }
+const TERM_LIMIT: FieldLimit = { characters: 80 }
+const TEXT_LIMIT: FieldLimit = { characters: 1000 }
 
 export function ExplainerSheet({
   nodeId,

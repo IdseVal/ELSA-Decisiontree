@@ -11,7 +11,7 @@
  */
 import { explainerMarks, syntaxSpans } from '../markdown.ts'
 
-export const MAX_EXPLAINERS = 32
+export const MAX_EXPLAINERS = 50
 
 /** The chrome words the button says; strings, because a client component takes no module. */
 export interface MarkerWords {

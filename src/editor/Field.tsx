@@ -121,7 +121,7 @@ export function Field({
   /** The public element shown while a rich field is not being edited, until its text changes. */
   rendered?: ReactNode
   /** The Node's explainers, for the rich field's own render after an edit. */
-  explainers?: Explainer[]
+  explainers?: readonly Explainer[]
   /** The other declared languages, for the rim's tags (28.3). */
   others?: OtherLanguage[]
   /** A select's choices: the field is a `<select>` of them. */
