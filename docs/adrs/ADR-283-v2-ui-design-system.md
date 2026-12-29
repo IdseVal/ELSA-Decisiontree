@@ -64,7 +64,7 @@ The project owner requested an evaluation of six modern React UI ecosystems befo
 
 7. **Prevention Hierarchy Guards (Mechanical Enforcement).**
    - `tests/stylesheet.test.ts` continues to guarantee zero hex literals, zero channel colour functions (`rgb`, `rgba`, `hsl`, `oklch`, etc.), zero CSS named colours, zero hardcoded font stacks, and exact parity between `var(--elsa-*)` reads and `src/theme.ts` emissions.
-   - `tests/design-system.test.ts` adds deterministic guards that:
+   - `tests/design-system.test.tsx` adds deterministic guards that:
      1. Reject any external CDN URL (`fonts.googleapis.com`, `cdn.jsdelivr.net`, `unpkg.com`, `cdnjs.cloudflare.com`, `kit.fontawesome.com`, etc.) across `src/` and `globals.css`.
      2. Reject raw Tailwind palette utilities (`bg-white`, `text-gray-*`, `border-zinc-*`, arbitrary `[#...]` colours, etc.) in `src/components/ui/**`, naming the exact `elsa-*` replacement token in the failure message.
      3. Verify via real DOM rendering (jsdom) that every owned primitive renders accessible markup, respects default and custom `--elsa-*` themes, honours `[data-editor-ui]` isolation, and propagates `reducedMotion="user"`.

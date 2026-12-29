@@ -202,9 +202,9 @@ Every cherry-picked pattern must satisfy four gates before merge:
 
 | Invariant | Prevention Layer | Automated Gate |
 |---|---|---|
-| No raw Tailwind palette colours (`bg-white`, `text-gray-500`, etc.) | **Architecture** (`--color-*: initial;` in `@theme inline`) + **Lint/Test** | `tests/design-system.test.ts` rejects forbidden palette utilities and names the exact `elsa-*` replacement |
+| No raw Tailwind palette colours (`bg-white`, `text-gray-500`, etc.) | **Architecture** (`--color-*: initial;` in `@theme inline`) + **Lint/Test** | `tests/design-system.test.tsx` rejects forbidden palette utilities and names the exact `elsa-*` replacement |
 | No colour literals or hardcoded font names in `globals.css` | **Test** | `tests/stylesheet.test.ts` |
 | Every `var(--elsa-*)` read in CSS is emitted by `src/theme.ts` | **Test** | `tests/stylesheet.test.ts` |
-| Zero external CDN font/icon/script fetches | **Architecture** (bundled `@phosphor-icons/react`, local `/theme/` fonts) + **Test** | `tests/design-system.test.ts` + `tests/browser/theme.spec.ts` |
-| `[data-editor-ui]` isolation across Tailwind utilities & portaled overlays | **Architecture** (`@theme inline` + `editorUi` prop) + **DOM Test** | `tests/design-system.test.ts` |
-| `prefers-reduced-motion` respected by all motion primitives | **Architecture** (`MotionProvider` -> `<MotionConfig reducedMotion="user">`) + **DOM Test** | `tests/design-system.test.ts` |
+| Zero external CDN font/icon/script fetches | **Architecture** (bundled `@phosphor-icons/react`, local `/theme/` fonts) + **Test** | `tests/design-system.test.tsx` + `tests/browser/theme.spec.ts` |
+| `[data-editor-ui]` isolation across Tailwind utilities & portaled overlays | **Architecture** (`@theme inline` + `editorUi` prop) + **DOM Test** | `tests/design-system.test.tsx` |
+| `prefers-reduced-motion` respected by all motion primitives | **Architecture** (`MotionProvider` -> `<MotionConfig reducedMotion="user">`) + **DOM Test** | `tests/design-system.test.tsx` |
