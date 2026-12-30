@@ -60,14 +60,14 @@ export function Overview({
               <a
                 className={cn(
                   'tile tile--new group elsa-motion flex h-full min-h-[240px] flex-col rounded-bezel-outer bg-elsa-bezel-shell p-1.5 text-elsa-text no-underline ring-1 ring-elsa-bezel-ring shadow-elsa-soft',
-                  'transition-[transform,box-shadow] duration-300 ease-elsa hover:-translate-y-0.5 hover:shadow-elsa-float',
+                  'transition-transform duration-300 ease-elsa hover:-translate-y-0.5 hover:shadow-elsa-float',
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elsa-accent-secondary-read',
                 )}
                 href={newTreeHref}
                 data-surface-bezel="card"
               >
                 <span className="flex h-full flex-1 flex-col items-center justify-center gap-2 rounded-bezel-inner border border-dashed border-elsa-rule bg-elsa-surface/85 p-6 font-elsa-heading text-base font-bold transition-colors duration-200 ease-elsa-tactile group-hover:border-elsa-accent-secondary-read group-hover:bg-elsa-wash-secondary/40">
-                  <span className="tile-plus text-5xl leading-none font-normal text-elsa-accent-secondary-read" aria-hidden="true">
+                  <span className="tile-plus text-5xl leading-normal font-normal text-elsa-accent-secondary-read" aria-hidden="true">
                     +
                   </span>
                   <span>{ui.newTree}</span>

@@ -66,7 +66,7 @@ export function Tile({
       <a
         className={cn(
           'tile group elsa-motion flex h-full flex-col rounded-bezel-outer bg-elsa-bezel-shell p-1.5 text-elsa-text no-underline ring-1 ring-elsa-bezel-ring shadow-elsa-soft',
-          'transition-[transform,box-shadow] duration-300 ease-elsa hover:-translate-y-0.5 hover:shadow-elsa-float',
+          'transition-transform duration-300 ease-elsa hover:-translate-y-0.5 hover:shadow-elsa-float',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elsa-accent-secondary-read',
         )}
         href={href ?? (manifest ? rootHref({ id: tree.id, manifest }, lang) : undefined)}
