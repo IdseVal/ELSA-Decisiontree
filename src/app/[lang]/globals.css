@@ -6376,6 +6376,12 @@ body:has(.preview-back) [data-graph-search] {
   gap: 5px;
 }
 
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .node-chrome:has(.view-toggle) .tree-title {
+    max-width: 24rem;
+  }
+}
+
 @media (max-width: 1199px) {
   .node-chrome:has(.view-toggle) .page-controls {
     gap: 6px;
