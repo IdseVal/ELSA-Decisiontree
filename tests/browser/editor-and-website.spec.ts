@@ -145,7 +145,7 @@ for (const { lang, query, signIn } of LANGUAGES) {
     })
   }
 
-  test(`**[#249]** account, accounts, logout and "Website" in the bar at /admin take "Editor"'s look at rest and hovered, at 1280 and 400 wide, in ${lang}`, async ({ browser }) => {
+  test(`**[#249]** account, accounts, labs, logout and "Website" in the bar at /admin take "Editor"'s look at rest and hovered, at 1280 and 400 wide, in ${lang}`, async ({ browser }) => {
     for (const width of [1280, 400]) {
       const visitor = await opened(browser, false, width, 800)
       await visitor.goto(`${origin}/${query}`)
@@ -158,8 +158,8 @@ for (const { lang, query, signIn } of LANGUAGES) {
       const page = await opened(browser, true, width, 800)
       await page.goto(`${origin}/admin${query}`)
       const controls = page.locator('header.page-chrome .admin-link')
-      await expect(controls).toHaveCount(4)
-      for (let at = 0; at < 4; at += 1) {
+      await expect(controls).toHaveCount(5)
+      for (let at = 0; at < 5; at += 1) {
         const control = controls.nth(at)
         const where = `"${await control.textContent()}" at ${width}x800`
         expect(await look(control, LOOK), where).toEqual(rest)

@@ -161,6 +161,18 @@ export function adminThemeHref(treeId: string, file: string): string {
   return `/admin/api/trees/${treeId}/theme/${encodeURIComponent(file)}`
 }
 
+export function labImageHref(labId: string, file: string): string {
+  return `/labs/${encodeURIComponent(labId)}/${encodeURIComponent(file)}`
+}
+
+export function panelLogoHref(treeId: string, file: string): string {
+  return `/${encodeURIComponent(treeId)}/panel-logo/${encodeURIComponent(file)}`
+}
+
+export function adminPanelLogoHref(treeId: string, file: string): string {
+  return `/admin/api/trees/${encodeURIComponent(treeId)}/panel-logo/${encodeURIComponent(file)}`
+}
+
 export function datasetHref(treeId: string): string {
   return `/${treeId}/tree.json`
 }

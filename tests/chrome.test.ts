@@ -92,9 +92,9 @@ describe('the chrome strings', () => {
     expect(by('nl', 5)).toBe('Door Anna de Vries, Bram Jansen, Cees Bakker, Dirk Visser en Erik de Boer')
   })
 
-  test("nameShownPublicly says the account page's notice in both languages (39.8)", () => {
-    expect(chrome('en').nameShownPublicly).toBe('Shown on the public pages of the trees you create or collaborate on.')
-    expect(chrome('nl').nameShownPublicly).toBe("Wordt getoond op de openbare pagina's van de bomen die u maakt of waaraan u meewerkt.")
+  test("nameShownPublicly says the account page's notice in both languages (V2 Lab disclosure)", () => {
+    expect(chrome('en').nameShownPublicly).toBe('Your name and associated lab are shown on the public pages of the trees you create or collaborate on.')
+    expect(chrome('nl').nameShownPublicly).toBe("Uw naam en gekoppelde lab worden getoond op de openbare pagina's van de bomen die u maakt of waaraan u meewerkt.")
   })
 
   // **[#206]** The preview of a hidden Tree's two buttons (40.5).

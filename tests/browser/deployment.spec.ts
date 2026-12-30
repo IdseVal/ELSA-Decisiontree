@@ -286,7 +286,7 @@ const PUBLIC_ROUTES = [
   '/ai-act-example/theme/example-lab-logo.svg',
   ...DOCUMENT_ROUTES,
 ]
-const ADMIN_PAGES = ['/admin', '/admin/new', '/admin/account', '/admin/accounts', '/admin/trees/ai-act-example/start', '/admin?lang=nl']
+const ADMIN_PAGES = ['/admin', '/admin/new', '/admin/account', '/admin/accounts', '/admin/labs', '/admin/trees/ai-act-example/start', '/admin?lang=nl']
 
 test.describe('the logged-in half of the sweep (20.5)', () => {
   test('after a login, no public route is sent the cookie or answers one; only login and logout ever set one', async ({ page, context, baseURL }) => {
@@ -497,16 +497,46 @@ test.describe('the account sweep (39.8)', () => {
     const me = (await (await page.request.get(`${origin}/admin/api/me`, { headers: { Cookie: cookie } })).json()) as { id: string }
     const renamed = await page.request.patch(`${origin}/admin/api/accounts/${me.id}`, { headers: { Origin: origin, Cookie: cookie }, data: { name: ADMIN_NAME } })
     expect(renamed.status()).toBe(200)
+    const labPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+    const createdLab = await page.request.post(`${origin}/admin/api/labs`, {
+      headers: { Origin: origin, Cookie: cookie },
+      data: { name: 'Quirinal Lab' },
+    })
+    expect(createdLab.status()).toBe(201)
+    const uploadedLab = await page.request.post(`${origin}/admin/api/labs/quirinal-lab/image`, {
+      headers: { Origin: origin, Cookie: cookie },
+      multipart: { file: { name: 'quirinal.png', mimeType: 'image/png', buffer: labPng } },
+    })
+    expect(uploadedLab.status()).toBe(200)
+    const labHref = ((await uploadedLab.json()) as { imageHref: string }).imageHref
+    const hiddenLab = await page.request.post(`${origin}/admin/api/labs`, {
+      headers: { Origin: origin, Cookie: cookie },
+      data: { name: 'Xelbrook Secret Lab' },
+    })
+    expect(hiddenLab.status()).toBe(201)
     const accounts = JSON.parse(await readFile(path.join(dir, 'accounts.json'), 'utf8')) as { id: string; email: string; name: string }[]
+    const firstId = accounts.find((a) => a.name === FIRST.name)!.id
+    const hiddenId = accounts.find((a) => a.name === HIDDEN_ONLY.name)!.id
+    const noRoleId = accounts.find((a) => a.name === NO_ROLE.name)!.id
+    expect((await page.request.patch(`${origin}/admin/api/accounts/${firstId}`, { headers: { Origin: origin, Cookie: cookie }, data: { labId: 'quirinal-lab' } })).status()).toBe(200)
+    expect((await page.request.patch(`${origin}/admin/api/accounts/${hiddenId}`, { headers: { Origin: origin, Cookie: cookie }, data: { labId: 'xelbrook-secret-lab' } })).status()).toBe(200)
+    expect((await page.request.patch(`${origin}/admin/api/accounts/${noRoleId}`, { headers: { Origin: origin, Cookie: cookie }, data: { labId: 'quirinal-lab' } })).status()).toBe(200)
+    expect((await page.request.put(`${origin}/admin/api/trees/${HIDDEN}/collaborators/${noRoleId}`, { headers: { Origin: origin, Cookie: cookie } })).status()).toBe(200)
+    const hiddenUpload = await page.request.post(`${origin}/admin/api/trees/${HIDDEN}/panel-logo/image`, {
+      headers: { Origin: origin, Cookie: cookie },
+      multipart: { file: { name: 'hidden-collage.png', mimeType: 'image/png', buffer: labPng }, alt: 'Secret Hidden Collage' },
+    })
+    expect(hiddenUpload.status()).toBe(201)
+    const hiddenLogoFile = ((await hiddenUpload.json()) as { panelLogo: { file: string } }).panelLogo.file
     expect(accounts.map(({ name }) => name).sort()).toEqual([ADMIN_NAME, FIRST.name, SECOND.name, HIDDEN_ONLY.name, NO_ROLE.name].sort())
-    const secrets = [...accounts.map(({ email }) => email), ...accounts.map(({ id }) => id)]
+    const secrets = [...accounts.map(({ email }) => email), ...accounts.map(({ id }) => id), 'Xelbrook Secret Lab', 'Secret Hidden Collage']
     expect(secrets).toEqual(expect.arrayContaining([ADMIN_EMAIL, me.id]))
     const unnamed = [HIDDEN_ONLY.name, NO_ROLE.name, ADMIN_NAME]
     const authors = [FIRST.name, SECOND.name]
 
     // Every public route of 4.1, 15, 16 and 23: the overview in both languages, every Node page
     // of the published Tree in both, the redirect to its root, its file, the two schemas, the
-    // three documents, an image and a theme file, and the hidden Tree's addresses: the 404.
+    // three documents, an image and a theme file, Lab image, and the hidden Tree's addresses: the 404.
     const file = JSON.parse(await readFile(path.join(repo, 'trees', TREE, 'tree.json'), 'utf8')) as { root: string; nodes: { id: string }[] }
     const nodes = file.nodes.map(({ id }) => id)
     const pages = ['/', '/?lang=nl', ...nodes.flatMap((node) => [`/${TREE}/${node}`, `/${TREE}/${node}?lang=nl`])]
@@ -520,8 +550,10 @@ test.describe('the account sweep (39.8)', () => {
       '/llms.txt',
       `/${TREE}/images/eu-map.png`,
       `/${TREE}/theme/example-lab-logo.svg`,
+      labHref,
       `/${HIDDEN}`,
       `/${HIDDEN}/full`,
+      `/${HIDDEN}/panel-logo/${hiddenLogoFile}`,
       `/${HIDDEN}/graph.json`,
     ]
     expect(nodes).toHaveLength(7)

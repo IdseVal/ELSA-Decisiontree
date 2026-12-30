@@ -1,9 +1,8 @@
 import { headers } from 'next/headers'
 import type { ReactNode } from 'react'
-import { pageSession } from '../../admin/authenticated.ts'
+import { draftLang } from '../../admin/draft-lang.ts'
 import { chromeLanguage } from '../../chrome.ts'
 import { store } from '../../config.ts'
-import { isStoreError } from '../../store/errors.ts'
 import { contentLanguage, parseUrl, REQUEST_PATH_HEADER, requested } from '../../url.ts'
 import './globals.css'
 
@@ -48,22 +47,4 @@ async function htmlLang(path: string, lang: string): Promise<string> {
   if (segments.length === 1 && tree.manifest.startPage) return contentLanguage(tree, lang)
   const address = parseUrl(path, lang, tree)
   return address ? address.lang : chromeLanguage(lang)
-}
-
-async function draftLang(path: string, lang: string): Promise<string> {
-  const segments = path.split('/').filter((segment) => segment !== '')
-  const treeId = segments[0]
-  const session = treeId ? await pageSession() : null
-  if (!treeId || !session) return chromeLanguage(lang)
-  const { drafts } = await store()
-  try {
-    drafts.permitted(session.account, treeId, 'read')
-    const draft = drafts.draft(session.account, treeId)
-    if (segments.length === 1 && draft.manifest.startPage) return contentLanguage(draft, lang)
-    const address = parseUrl(path, lang, draft)
-    return address ? address.lang : chromeLanguage(lang)
-  } catch (error) {
-    if (!isStoreError(error)) throw error
-    return chromeLanguage(lang)
-  }
 }

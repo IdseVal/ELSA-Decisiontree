@@ -30,7 +30,7 @@ export default async function EditorRoot({ params }: { params: Promise<{ lang: s
   const { lang: segment, tree: treeId } = await params
   const session = await pageSession()
   if (!session) return <LoginPage lang={chromeLanguage(segment)} />
-  const { drafts, accounts } = await store()
+  const { drafts, accounts, labs } = await store()
   let draft: Draft
   try {
     drafts.permitted(session.account, treeId, 'read')
@@ -115,7 +115,7 @@ export default async function EditorRoot({ params }: { params: Promise<{ lang: s
       <PreviewButton href={previewStartPageHref(draft, lang)} word={ui.preview} uiLang={uiLangAttr} />
       <div className="editor-float" data-editor-ui="">
         <TodoSheet entry={entry} draft={draft} lang={lang} role={role} ui={ui} />
-        <TopPanel entry={entry} draft={draft} lang={lang} role={role} accounts={accounts} ui={ui} onStartPagePage />
+        <TopPanel entry={entry} draft={draft} lang={lang} role={role} accounts={accounts} labs={labs} ui={ui} onStartPagePage />
       </div>
       <main className="start-page-main flex-1" data-start-page="">
         <noscript>

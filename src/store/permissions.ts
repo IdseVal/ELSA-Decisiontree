@@ -5,6 +5,7 @@
  * route that forgot is caught at the seam.
  */
 import type { Account } from './accounts.ts'
+import type { PanelLogoChoice } from './panel-logo.ts'
 
 /** A Tree's store record, `meta.json` (17.2): the roles, the times and the counters. */
 export interface TreeMeta {
@@ -28,6 +29,8 @@ export interface TreeMeta {
   publishCount: number
   /** Monotonic per Tree, one step per write of the draft (22.3). */
   revision: number
+  /** Collaboration panel logo override for multi-lab Trees; defaults to `{ kind: 'auto' }`. */
+  panelLogo?: PanelLogoChoice
 }
 
 /** Every action on one Tree of 21.2's table. Creating a Tree is `mayCreate`'s: there is no Tree yet. */

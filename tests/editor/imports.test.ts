@@ -48,7 +48,7 @@ describe('the editor’s client components (34.4)', () => {
       const text = await readFile(file, 'utf8')
       if (!text.startsWith("'use client'")) continue
       // #135's account pages render the accounts page's Sheet; they are not the tree view's (34.4).
-      if (['AccountForms.tsx', 'AccountsList.tsx'].includes(path.basename(file))) continue
+      if (['AccountForms.tsx', 'AccountsList.tsx', 'LabsList.tsx'].includes(path.basename(file))) continue
       for (const specifier of runtimeImports(text)) {
         if (!specifier.startsWith('.')) continue // a package
         const target = resolved(file, specifier)

@@ -7,8 +7,9 @@ import { TagsField } from '../editor/TagsField.tsx'
 import { ThemePanel, type ThemeWords } from '../editor/ThemePanel.tsx'
 import { Todo, TodoButton, type TodoWords } from '../editor/Todo.tsx'
 import { FONT_LIBRARY, FONT_LICENCES, libraryEntry } from '../fonts.ts'
-import type { Account } from '../store/accounts.ts'
+import type { Account, ActiveAccountSummary } from '../store/accounts.ts'
 import type { TreeEntry } from '../store/drafts.ts'
+import type { Labs } from '../store/labs.ts'
 import { DEFAULT_COLOURS } from '../theme.ts'
 import type { Draft } from '../tree/loader.ts'
 import { adminHref, adminThemeHref, rootHref, startPageHref } from '../url.ts'
@@ -19,6 +20,7 @@ export function TopPanel({
   lang,
   role,
   accounts,
+  labs,
   ui,
   onStartPagePage = false,
 }: {
@@ -26,12 +28,19 @@ export function TopPanel({
   draft: Draft
   lang: string
   role: PanelRole
-  accounts: { get(id: string): Account | null; all(): Account[]; listActive(): Pick<Account, 'id' | 'name'>[] }
+  accounts: { get(id: string): Account | null; all(): Account[]; listActive(): ActiveAccountSummary[] }
+  labs: Pick<Labs, 'get'>
   ui: Chrome
   onStartPagePage?: boolean
 }) {
   const people = [entry.meta.creator, ...entry.meta.collaborators]
   const names = Object.fromEntries(people.map((id) => [id, accounts.get(id)?.name ?? id]))
+  const labNames = Object.fromEntries(
+    people.map((id) => {
+      const labId = accounts.get(id)?.labId ?? null
+      return [id, labId ? (labs.get(labId)?.name ?? null) : null]
+    }),
+  )
   const words = panelWords(ui)
   const uiLang = chromeLang(lang)
   const rootEditorHref = editorLinks().node({
@@ -61,6 +70,7 @@ export function TopPanel({
             publishedAt={entry.meta.publishedAt ?? null}
             accounts={accounts.listActive()}
             names={names}
+            labNames={labNames}
             publicHref={rootHref(draft, lang)}
             languages={draft.manifest.languages}
             lang={lang}
