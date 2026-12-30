@@ -4,6 +4,7 @@
  */
 import { chrome } from '../chrome.ts'
 import type { AccountWords } from '../editor/account-words.ts'
+import type { LabWords } from '../editor/lab-words.ts'
 import type { LoginWords } from '../editor/LoginForm.tsx'
 import type { NewTreeWords } from '../editor/NewTreeForm.tsx'
 
@@ -44,6 +45,46 @@ export function accountWords(lang: string): AccountWords {
     noEmail: ui.noEmail,
     emailHelp: ui.emailHelp,
     nameShownPublicly: ui.nameShownPublicly,
+    lab: ui.lab,
+    noLab: ui.noLab,
+    setLab: ui.setLab,
+    labHelp: ui.labHelp,
+    labNotFound: ui.labNotFound,
+    labInactive: ui.labInactive,
+    requestFailed: ui.requestFailed,
+    close: ui.close,
+    previous: ui.previous,
+    next: ui.next,
+    opensInNewTab: ui.opensInNewTab,
+  }
+}
+
+export function labWords(lang: string): LabWords {
+  const ui = chrome(lang)
+  return {
+    newLab: ui.newLab,
+    labName: ui.labName,
+    labNameLength: ui.labNameLength,
+    labNameTaken: ui.labNameTaken,
+    labLogo: ui.labLogo,
+    uploadLabLogo: ui.uploadLabLogo,
+    replaceLabLogo: ui.replaceLabLogo,
+    removeLabLogo: ui.removeLabLogo,
+    fileTooLarge: ui.fileTooLarge,
+    labLogoTypeRefused: ui.labLogoTypeRefused,
+    labLogoDimensionsRefused: ui.labLogoDimensionsRefused,
+    renameLab: ui.renameLab,
+    archiveLab: ui.archiveLab,
+    reactivateLab: ui.reactivateLab,
+    active: ui.active,
+    archived: ui.archived,
+    deleteLab: ui.deleteLab,
+    labInUse: ui.labInUse,
+    noLabs: ui.noLabs,
+    create: ui.create,
+    save: ui.save,
+    confirm: ui.confirm,
+    cancel: ui.cancel,
     requestFailed: ui.requestFailed,
     close: ui.close,
     previous: ui.previous,

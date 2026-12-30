@@ -202,11 +202,15 @@ export function Editor({
           next[node.id] = node
         }
         setNodes(next)
-        setAdvisory((held) => {
-          const out = { ...held }
-          for (const r of arrived) out[r.node!.id] = r.violations
-          return out
-        })
+        if (write.nodeId === '') {
+          setAdvisory((held) => ({ ...held, manifest: response.violations }))
+        } else {
+          setAdvisory((held) => {
+            const out = { ...held }
+            for (const r of arrived) out[r.node!.id] = r.violations
+            return out
+          })
+        }
         if (Object.keys(marks).length > 0) {
           setChanged((held) => ({ ...held, ...marks }))
           setChangedUntil(now + SHOWN_MS)
@@ -302,10 +306,13 @@ export function Editor({
       nodes,
       version,
       focusKey,
-      violationsAt: (nodeId, keyPath) => [
-        ...(advisory[nodeId] ?? []).filter((violation) => violation.keyPath === keyPath),
-        ...(refusals[keyOf(nodeId, keyPath)]?.violations ?? []),
-      ],
+      violationsAt: (nodeId, keyPath) => {
+        const bucket = nodeId === '' ? 'manifest' : nodeId
+        return [
+          ...(advisory[bucket] ?? []).filter((violation) => violation.keyPath === keyPath),
+          ...(refusals[keyOf(nodeId, keyPath)]?.violations ?? []),
+        ]
+      },
       changedAt: (nodeId, keyPath) => (changed[keyOf(nodeId, keyPath)] ?? 0) > Date.now(),
       write: (nodeId, keyPath, value) => {
         if (notEditable !== null) return

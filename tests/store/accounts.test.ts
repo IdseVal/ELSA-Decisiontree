@@ -22,6 +22,7 @@ import {
   type Account,
   type Accounts,
 } from '../../src/store/accounts.ts'
+import { openLabs } from '../../src/store/labs.ts'
 import { openSessions } from '../../src/store/sessions.ts'
 import { ADMIN, ADMIN_EMAIL, ADMIN_PASSWORD } from './admin.ts'
 
@@ -326,7 +327,7 @@ describe('**[#196]** a store of user names (38.4, 38.6)', () => {
     expect(onDisk).toHaveLength(3)
     for (const [record, email] of [[admin, ADMIN_EMAIL], [jan, null], [jdv, null]] as const) {
       const { login: _login, ...kept } = record
-      expect(onDisk.find((account) => account.id === record.id)).toEqual({ ...kept, email })
+      expect(onDisk.find((account) => account.id === record.id)).toEqual({ ...kept, email, labId: null })
     }
     expect(onDisk.some((account) => 'login' in account)).toBe(false)
     expect(logged).toEqual([
@@ -341,7 +342,7 @@ describe('**[#196]** a store of user names (38.4, 38.6)', () => {
     expect(await accounts.authenticate('admin', ADMIN_PASSWORD)).toBeNull()
     expect(await accounts.authenticate('jan', 'jans first password')).toBeNull()
     // An account without an address is otherwise whole: active, and invited by name.
-    expect(accounts.listActive()).toContainEqual({ id: jan.id, name: 'Jan de Vries' })
+    expect(accounts.listActive()).toContainEqual({ id: jan.id, name: 'Jan de Vries', labId: null, labName: null })
   })
 
   test('a second start converts nothing and leaves the bytes as they were, and still names what is left to do', async () => {
@@ -631,21 +632,21 @@ describe('create and update (20.1, 22.1, **[#196]** 38.1, 38.5, 38.6)', () => {
     await accounts.update(admin, anna.id, { password: 'a reset password' })
     expect(await accounts.authenticate('anna@example.org', 'a reset password')).toMatchObject({ id: anna.id })
     await accounts.update(admin, anna.id, { active: false })
-    expect(accounts.listActive()).toEqual([{ id: admin.id, name: 'Administrator' }])
+    expect(accounts.listActive()).toEqual([{ id: admin.id, name: 'Administrator', labId: null, labName: null }])
     await accounts.update(admin, anna.id, { active: true })
     expect(accounts.listActive()).toEqual([
-      { id: admin.id, name: 'Administrator' },
-      { id: anna.id, name: 'Anna' },
+      { id: admin.id, name: 'Administrator', labId: null, labName: null },
+      { id: anna.id, name: 'Anna', labId: null, labName: null },
     ])
     // Deactivated, never deleted (20.1).
     expect(accounts.all()).toHaveLength(2)
   })
 
-  test('listActive answers id and name and nothing else: no address reaches the invitation list (21.4, 38.5)', async () => {
+  test('listActive answers id, name, labId, labName and nothing else: no address reaches the invitation list (21.4, 38.5)', async () => {
     const { accounts, admin } = await fresh()
     await accounts.create(admin, 'Anna', 'anna@example.org', 'annas first password')
 
-    for (const entry of accounts.listActive()) expect(Object.keys(entry)).toEqual(['id', 'name'])
+    for (const entry of accounts.listActive()) expect(Object.keys(entry)).toEqual(['id', 'name', 'labId', 'labName'])
     expect(JSON.stringify(accounts.listActive())).not.toContain('@')
   })
 
@@ -706,6 +707,65 @@ describe("the tests' data directory (35.1)", () => {
 
     const accounts = await openAccounts(dir, ADMIN)
 
-    expect(await accounts.authenticate('anna@example.org', 'annas first password')).toMatchObject({ email: 'anna@example.org', administrator: false })
+    expect(await accounts.authenticate('anna@example.org', 'annas first password')).toMatchObject({ email: 'anna@example.org', administrator: false, labId: null })
+  })
+})
+
+describe('Account.labId association and admin-only enforcement', () => {
+  test('administrator assigns active Lab on create and update, non-admin is 403, archived Lab rejected on new assignment but preserved on unrelated edits', async () => {
+    const dir = await folder()
+    const labs = await openLabs(dir)
+    const accounts = await openAccounts(dir, ADMIN, labs)
+    const admin = accounts.all().find((account) => account.administrator)!
+
+    const agrifood = await labs.create(admin, 'ELSA Lab Agrifood')
+    const archived = await labs.create(admin, 'ELSA Lab Legacy')
+    await labs.update(admin, archived.id, { active: false })
+
+    await expect(accounts.create(admin, 'Bad Lab', 'bad@example.org', 'a valid password', 'missing-lab')).rejects.toMatchObject({
+      status: 422,
+      field: 'labId',
+      message: 'lab-not-found',
+    })
+    await expect(accounts.create(admin, 'Archived Lab', 'arch@example.org', 'a valid password', archived.id)).rejects.toMatchObject({
+      status: 422,
+      field: 'labId',
+      message: 'lab-inactive',
+    })
+
+    const anna = await accounts.create(admin, 'Anna', 'anna@example.org', 'annas first password', agrifood.id)
+    expect(anna.labId).toBe(agrifood.id)
+    expect(accounts.listActive()).toContainEqual({
+      id: anna.id,
+      name: 'Anna',
+      labId: agrifood.id,
+      labName: 'ELSA Lab Agrifood',
+    })
+
+    await expect(accounts.update(anna, anna.id, { labId: null })).rejects.toMatchObject({
+      status: 403,
+      field: 'labId',
+      message: 'forbidden',
+    })
+
+    const sessions = await openSessions(dir, accounts)
+    const { cookie } = await sessions.start(anna, true)
+
+    await labs.update(admin, agrifood.id, { active: false })
+    await accounts.update(admin, anna.id, { name: 'Anna V.', labId: agrifood.id })
+    expect(accounts.get(anna.id)).toMatchObject({ name: 'Anna V.', labId: agrifood.id })
+    await expect(accounts.update(admin, anna.id, { labId: archived.id })).rejects.toMatchObject({
+      status: 422,
+      field: 'labId',
+      message: 'lab-inactive',
+    })
+
+    await accounts.update(admin, anna.id, { labId: null })
+    expect(accounts.get(anna.id)?.labId).toBeNull()
+    expect((await sessions.resolve(cookie.split(';')[0]!))?.account.id).toBe(anna.id)
+    expect(logged.some((line) => line.startsWith(`account ${anna.id} changed (labId)`))).toBe(true)
+
+    const reopened = await openAccounts(dir, {}, labs)
+    expect(reopened.get(anna.id)?.labId).toBeNull()
   })
 })

@@ -28,14 +28,15 @@ export function AccountForms({
   name,
   email,
   emailLine,
+  labLine,
   administrator,
   words,
 }: {
   id: string
   name: string
   email: string | null
-  /** `signedInWith(email)` in the chrome language, or `noEmail`: a function of the address, so the page says it. */
   emailLine: string
+  labLine: string
   administrator: boolean
   words: AccountWords
 }) {
@@ -79,6 +80,9 @@ export function AccountForms({
           <Field label={words.yourName} error={refusalAt(nameRefusal, 'name')} hint={`${[...newName].length} / ${NAME_MAX}`}>
             <input name="name" required maxLength={NAME_MAX} value={newName} onChange={(event) => setNewName(event.target.value)} />
           </Field>
+          <p className="admin-note account-lab">
+            {labLine} {!administrator && words.labHelp}
+          </p>
           {!administrator && <p className="admin-note">{words.nameShownPublicly}</p>}
           <button type="submit" className="admin-submit">
             {words.save}
@@ -114,13 +118,32 @@ export function AccountForms({
 }
 
 /** One labelled field, with the refusal shown at it (25.2) and an optional hint such as the counter. */
-export function Field({ label, error, hint, children }: { label: string; error?: string | undefined; hint?: string; children: ReactNode }) {
+export function Field({
+  label,
+  error,
+  hint,
+  htmlFor,
+  children,
+}: {
+  label: string
+  error?: string | undefined
+  hint?: string
+  htmlFor?: string
+  children: ReactNode
+}) {
   return (
     <div className="admin-field-group">
-      <label className="admin-field">
-        <span>{label}</span>
-        {children}
-      </label>
+      {htmlFor ? (
+        <div className="admin-field">
+          <label htmlFor={htmlFor}>{label}</label>
+          {children}
+        </div>
+      ) : (
+        <label className="admin-field">
+          <span>{label}</span>
+          {children}
+        </label>
+      )}
       {(error || hint) && (
         <p className={error ? 'admin-error' : 'admin-hint'} role={error ? 'alert' : undefined}>
           {error ?? hint}

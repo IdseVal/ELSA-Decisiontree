@@ -21,6 +21,13 @@ test.each([
   ['explainers[0].term.nl', 'Word or phrase 1 (nl)'],
   ['explainers[1].text.nl', 'What it means 2 (nl)'],
   ['theme.logo.alt.en', 'What the logo says (en)'],
+  ['startPage.title.en', 'Title (en)'],
+  ['startPage.description.nl', 'Text (nl)'],
+  ['startPage.buttonLabel.en', 'Start button label (en)'],
+  ['startPage.image.description.nl', 'What the picture shows (nl)'],
+  ['startPage.image.credit', 'Maker and licence'],
+  ['startPage.explainers[0].term.en', 'Word or phrase 1 (en)'],
+  ['startPage.explainers[0].text.nl', 'What it means 1 (nl)'],
 ])('%s names %s', (keyPath, name) => {
   expect(fieldOf(keyPath, words)).toBe(name)
 })

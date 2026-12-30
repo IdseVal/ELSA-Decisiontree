@@ -2429,7 +2429,8 @@ a.language:hover,
 }
 
 /* **[#172]** Its text, longer than the box, ends in an ellipsis while it is not being typed in. */
-.admin-field input {
+.admin-field input,
+.admin-field select {
   min-width: 0;
   height: 32px;
   padding: 4px 8px;
@@ -2579,11 +2580,93 @@ fieldset:disabled .admin-submit {
  * **[#196]** A fixed share, and the address column the row's free room: every row's address
  * starts at one edge, whatever actions follow it -- the administrator's row has one (38.5).
  */
+.admin-row-identity {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  flex: 0 1 16rem;
+  min-width: 0;
+}
+
 .admin-row-name {
-  flex: 0 1 12rem;
   min-width: 0;
   overflow-wrap: anywhere;
   font-weight: 600;
+}
+
+.admin-row-lab {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--elsa-text);
+  background: var(--elsa-background);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-row-lab--none {
+  color: var(--elsa-text-muted);
+  border-style: dashed;
+}
+
+.lab-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.lab-thumb {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 32px;
+  object-fit: contain;
+  border: 1px solid var(--rule-soft);
+  border-radius: 4px;
+  background: var(--elsa-background);
+  padding: 2px;
+}
+
+.lab-thumb--empty {
+  border-style: dashed;
+}
+
+.lab-preview {
+  display: block;
+  width: 100%;
+  max-height: 120px;
+  object-fit: contain;
+  border: 1px solid var(--rule-soft);
+  border-radius: 6px;
+  background: var(--elsa-background);
+  padding: 6px;
+}
+
+.lab-counts {
+  color: var(--elsa-text-muted);
+  white-space: nowrap;
+}
+
+.lab-empty {
+  padding: 16px;
+  text-align: center;
+}
+
+.admin-link--disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.panel-lab {
+  color: var(--elsa-text-muted);
 }
 
 .admin-row-login,
@@ -2879,9 +2962,37 @@ fieldset:disabled .admin-submit {
 }
 
 /* **[#249]** Below 480 the pills stand 4 apart, as the bar's controls do: `website` from `logout` too. */
-@media (max-width: 479px) {
+@media (max-width: 767px) {
+  .admin-chrome:not(.editor-chrome) {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .page-brand,
+  .admin-chrome:not(.editor-chrome) .page-controls {
+    gap: 6px;
+  }
+
   .admin-chrome:not(.editor-chrome) .admin-nav {
+    gap: 5px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .admin-link,
+  .admin-chrome:not(.editor-chrome) .language {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 479px) {
+  .admin-chrome:not(.editor-chrome) {
+    padding: 0 6px;
     gap: 4px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .page-controls,
+  .admin-chrome:not(.editor-chrome) .admin-nav {
+    gap: 3px;
   }
 }
 
@@ -2940,22 +3051,28 @@ fieldset:disabled .admin-submit {
  * stack at their usual gap of 12 inside the page's padding, and under the guaranteed height.
  */
 @media (max-width: 763px) and (max-height: 639px) {
+  .admin-page:has(.admin-cards) {
+    padding-block: 4px;
+  }
+
   .admin-cards .admin-field {
     grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr);
   }
 
-  .admin-cards .admin-field input {
-    height: 28px;
+  .admin-cards .admin-field input,
+  .admin-cards .admin-field select {
+    height: 24px;
   }
 
   .admin-cards .admin-submit {
-    min-height: 32px;
+    min-height: 26px;
+    padding: 3px 12px;
   }
 
   .admin-cards .admin-hint,
   .admin-cards .admin-note {
-    font-size: 11px;
-    line-height: 14px;
+    font-size: 10.5px;
+    line-height: 12.5px;
   }
 
   .admin-cards {
@@ -2963,7 +3080,14 @@ fieldset:disabled .admin-submit {
   }
 
   .admin-cards .admin-card {
-    padding-block: 6px;
+    padding: 4px 10px;
+    gap: 3px;
+  }
+
+  .admin-cards .admin-card h1,
+  .admin-cards .admin-card h2 {
+    font-size: 14px;
+    line-height: 18px;
   }
 }
 
@@ -3540,6 +3664,42 @@ fieldset:disabled .admin-submit {
     min-width: 0;
     font-size: 11px;
     line-height: 14px;
+  }
+}
+
+@media (max-width: 395px) {
+  .admin-chrome:not(.editor-chrome) {
+    padding: 0 5px;
+    gap: 3px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .page-controls,
+  .admin-chrome:not(.editor-chrome) .admin-nav {
+    gap: 3px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .admin-link,
+  .admin-chrome:not(.editor-chrome) .language {
+    padding: 2px 3px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 359px) {
+  .admin-chrome:not(.editor-chrome) {
+    padding: 0 4px;
+    gap: 2px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .page-controls,
+  .admin-chrome:not(.editor-chrome) .admin-nav {
+    gap: 2px;
+  }
+
+  .admin-chrome:not(.editor-chrome) .admin-link,
+  .admin-chrome:not(.editor-chrome) .language {
+    padding: 2px 3px;
+    font-size: 9px;
   }
 }
 
@@ -5770,6 +5930,7 @@ fieldset:disabled .admin-submit {
  * form's 16.
  */
 .panel-body .admin-field input,
+.panel-body .admin-field select,
 .panel-body .new-tree-add input {
   font-size: var(--small);
 }
@@ -5976,4 +6137,85 @@ fieldset:disabled .admin-submit {
   max-width: 100%;
   min-width: 0;
   padding-left: 4px;
+}
+
+/* --- V2 Starting Page: natural document vertical scroll & editorial prose ----------- */
+
+html:has([data-start-page]),
+body:has([data-start-page]) {
+  height: auto;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+body:has([data-start-page]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.start-page-main {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+.start-page-prose {
+  position: relative;
+}
+
+.start-page-prose .prose {
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+.start-page-prose .prose p,
+.start-page-prose .prose ul,
+.start-page-prose .prose ol {
+  margin: 0 0 1.15em;
+}
+
+.start-page-prose .prose > :last-child {
+  margin-bottom: 0;
+}
+
+.start-page-prose .prose li + li {
+  margin-top: 0.4em;
+}
+
+.start-page-prose .prose a {
+  color: var(--accent-secondary-read);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-secondary-read);
+  text-underline-offset: 0.2em;
+}
+
+.start-page-prose .prose .explainer {
+  z-index: 40;
+  border-radius: var(--radius-panel-inner);
+  border-color: var(--bezel-ring);
+  box-shadow: var(--elevation-float);
+}
+
+body:has([data-start-page]) .editor-float,
+body:has([data-start-page]) .preview-button,
+body:has([data-start-page]) .preview-back {
+  z-index: 25;
+}
+
+body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
+  z-index: 45;
+}
+
+.share.share--pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  line-height: 18px;
+}
+
+.share.share--pill svg {
+  flex: none;
+  display: block;
 }

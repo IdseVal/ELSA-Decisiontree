@@ -13,6 +13,28 @@ import { isImageFile, isThemeFile } from '../tree/validate.ts'
 /** 22.6: one file of at most 5 MiB per request. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
+export const MAX_LOGO_DIMENSION = 4096
+
+export type LogoExtension = 'png' | 'jpg' | 'webp'
+
+export const LAB_IMAGE_FILE = /^[a-z0-9]+([._-][a-z0-9]+)*\.(png|jpg|webp)$/
+
+export interface ValidatedLogoUpload {
+  readonly file: string
+  readonly extension: LogoExtension
+  readonly width: number
+  readonly height: number
+}
+
+export type LogoUploadValidation =
+  | { readonly ok: true; readonly value: ValidatedLogoUpload }
+  | {
+      readonly ok: false
+      readonly status: 413 | 415 | 422
+      readonly error: 'too-large' | 'unsupported-media-type' | 'image-dimensions'
+      readonly field: 'file'
+    }
+
 /** What the first bytes say a picture is. */
 export interface Sniffed {
   /** The extension the stored file gets. */
@@ -129,6 +151,31 @@ export function themeName(clientName: string, bytes: Uint8Array, extension: Them
   const name = serverName(clientName, bytes, extension, 'theme')
   if (!isThemeFile(name)) throw new Error(`"${name}" is not a theme file name of tree-format.md 3.6`)
   return name
+}
+
+/** Validates a Lab logo or custom collaboration logo upload using magic bytes, size, and pixel bounds. */
+export function validateLogoUpload(bytes: Uint8Array, clientName: string): LogoUploadValidation {
+  if (bytes.length > MAX_IMAGE_BYTES) {
+    return { ok: false, status: 413, error: 'too-large', field: 'file' }
+  }
+  const sniffed = sniff(bytes)
+  if (!sniffed || sniffed.extension === 'gif') {
+    return { ok: false, status: 415, error: 'unsupported-media-type', field: 'file' }
+  }
+  if (
+    sniffed.width < 1 ||
+    sniffed.width > MAX_LOGO_DIMENSION ||
+    sniffed.height < 1 ||
+    sniffed.height > MAX_LOGO_DIMENSION
+  ) {
+    return { ok: false, status: 422, error: 'image-dimensions', field: 'file' }
+  }
+  const extension: LogoExtension = sniffed.extension
+  const file = serverName(clientName, bytes, extension, 'logo')
+  if (!LAB_IMAGE_FILE.test(file)) {
+    throw new Error(`"${file}" violates LAB_IMAGE_FILE`)
+  }
+  return { ok: true, value: { file, extension, width: sniffed.width, height: sniffed.height } }
 }
 
 /** `<stem>-<8 hex of the SHA-256>.<extension>`, the stem `fallback` when nothing of the client's name is left. */

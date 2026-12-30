@@ -6,7 +6,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { imageName, sniff, sniffTheme, themeName } from '../../src/store/images.ts'
+import { imageName, LAB_IMAGE_FILE, MAX_IMAGE_BYTES, sniff, sniffTheme, themeName, validateLogoUpload } from '../../src/store/images.ts'
 import { isImageFile, isThemeFile } from '../../src/tree/validate.ts'
 import { GIF, JPEG, PNG, SVG, TEXT, WEBP } from './pictures.ts'
 
@@ -68,5 +68,42 @@ describe('**[#144]** sniffTheme and themeName: a theme file (33.8)', () => {
     expect(name).toMatch(/^open-sans-bold-[0-9a-f]{8}\.woff2$/)
     expect(isThemeFile(name)).toBe(true)
     expect(themeName('', PNG, 'png')).toMatch(/^theme-[0-9a-f]{8}\.png$/)
+  })
+})
+
+describe('validateLogoUpload', () => {
+  function pngOfSize(width: number, height: number): Uint8Array {
+    const copy = Uint8Array.from(PNG)
+    const view = new DataView(copy.buffer, copy.byteOffset, copy.byteLength)
+    view.setUint32(16, width)
+    view.setUint32(20, height)
+    return copy
+  }
+
+  test('accepts PNG, JPEG and WebP, deriving extension from magic bytes', () => {
+    for (const [bytes, clientName, expectedExt, width, height] of [
+      [PNG, '../Lab Logo.SVG', 'png', 1, 1],
+      [JPEG, 'brand.png', 'jpg', 3, 2],
+      [WEBP, 'ÉÈ.gif', 'webp', 4, 5],
+    ] as const) {
+      const result = validateLogoUpload(bytes, clientName)
+      expect(result.ok).toBe(true)
+      if (!result.ok) continue
+      expect(result.value.extension).toBe(expectedExt)
+      expect(result.value.width).toBe(width)
+      expect(result.value.height).toBe(height)
+      expect(LAB_IMAGE_FILE.test(result.value.file)).toBe(true)
+    }
+  })
+
+  test('rejects disguised SVG, GIF, text, empty payloads, oversize files, and pixel bombs', () => {
+    expect(validateLogoUpload(SVG, 'logo.png')).toEqual({ ok: false, status: 415, error: 'unsupported-media-type', field: 'file' })
+    expect(validateLogoUpload(GIF, 'logo.png')).toEqual({ ok: false, status: 415, error: 'unsupported-media-type', field: 'file' })
+    expect(validateLogoUpload(TEXT, 'logo.png')).toEqual({ ok: false, status: 415, error: 'unsupported-media-type', field: 'file' })
+    expect(validateLogoUpload(new Uint8Array(), 'logo.png')).toEqual({ ok: false, status: 415, error: 'unsupported-media-type', field: 'file' })
+    expect(validateLogoUpload(new Uint8Array(MAX_IMAGE_BYTES + 1), 'logo.png')).toEqual({ ok: false, status: 413, error: 'too-large', field: 'file' })
+    expect(validateLogoUpload(pngOfSize(4097, 100), 'logo.png')).toEqual({ ok: false, status: 422, error: 'image-dimensions', field: 'file' })
+    expect(validateLogoUpload(pngOfSize(100, 4097), 'logo.png')).toEqual({ ok: false, status: 422, error: 'image-dimensions', field: 'file' })
+    expect(validateLogoUpload(pngOfSize(4096, 4096), 'logo.png').ok).toBe(true)
   })
 })

@@ -16,13 +16,12 @@ import { dataDir, type StoreTree } from './serve.ts'
 
 export { ADMIN_EMAIL, ADMIN_PASSWORD }
 
-/** One account of a test data directory, besides the administrator the server creates. */
 export interface TestAccount {
-  /** **[#196]** The address it logs in with (35.1, 38.10); null as a converted store leaves an account (38.4). */
   email: string | null
   name: string
   password: string
   active?: boolean
+  labId?: string | null
 }
 
 /** **[#138]** A Tree of the directory with its roles (35.1): the creator and the collaborators by **[#196]** address. */
@@ -42,7 +41,7 @@ export interface RoledTree extends StoreTree {
 export async function buildDataDir({ trees, accounts }: { trees: RoledTree[]; accounts: TestAccount[] }): Promise<string> {
   const dir = await dataDir(trees)
   const records: Account[] = []
-  for (const { email, name, password, active = true } of accounts) {
+  for (const { email, name, password, active = true, labId = null } of accounts) {
     records.push({
       id: randomBytes(16).toString('hex'),
       name,
@@ -50,6 +49,7 @@ export async function buildDataDir({ trees, accounts }: { trees: RoledTree[]; ac
       passwordHash: await hashPassword(password),
       active,
       administrator: false,
+      labId,
       createdAt: new Date().toISOString(),
     })
   }

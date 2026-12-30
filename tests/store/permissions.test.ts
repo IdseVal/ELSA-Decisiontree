@@ -15,6 +15,7 @@ const account = (id: string, administrator = false, active = true): Account => (
   passwordHash: '',
   active,
   administrator,
+  labId: null,
   createdAt: '2026-09-26T00:00:00.000Z',
 })
 

@@ -34,7 +34,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import type { Chrome } from '../chrome.ts'
 import { useEditor, type TreeState } from './Editor.tsx'
 import { LanguageTags, type LanguageTagWords } from './LanguageTags.tsx'
-import { panelCalls, type AccountAnswer, type EntryAnswer } from './writes.ts'
+import { panelCalls, startPageCalls, type AccountAnswer, type EntryAnswer } from './writes.ts'
 
 /** The chrome strings the panel says, as strings. */
 export type PanelWords = Pick<
@@ -105,6 +105,15 @@ export function PanelButton({ words }: { words: Pick<PanelWords, 'settings' | 'p
   )
 }
 
+export interface StartPagePanelConfig {
+  enabled: boolean
+  editHref: string
+  publicStartHref: string
+  rootEditorHref: string
+  onStartPagePage?: boolean
+  words: Pick<Chrome, 'startPage' | 'enableStartPage' | 'disableStartPage' | 'editStartPage' | 'startPageHint'>
+}
+
 export function Panel({
   treeId,
   words,
@@ -114,6 +123,7 @@ export function Panel({
   publishedAt: initialPublishedAt,
   accounts: initialAccounts,
   names,
+  labNames = {},
   publicHref,
   languages: initialLanguages,
   lang,
@@ -121,6 +131,7 @@ export function Panel({
   overviewHref,
   theme,
   tags,
+  startPage,
 }: {
   treeId: string
   words: PanelWords
@@ -129,11 +140,9 @@ export function Panel({
   administratorId: string
   meta: EntryAnswer['meta']
   publishedAt: string | null
-  /** Every active account (21.4): what the selects offer. */
   accounts: AccountAnswer[]
-  /** The names of the Tree's people at load, by id, a deactivated one's included: the list shows no one by id. */
   names: Record<string, string>
-  /** The Tree's root URL on the public site (4.1). */
+  labNames?: Record<string, string | null>
   publicHref: string
   languages: readonly string[]
   /** **[#147]** The language the page is shown in: kept on the address after a language write while it is declared. */
@@ -146,9 +155,10 @@ export function Panel({
   theme?: ReactNode
   /** **[#273]** The tags field, after the languages in "This Tree" (33.5). */
   tags?: ReactNode
+  startPage?: StartPagePanelConfig
 }) {
   const router = useRouter()
-  const { tree, setTree } = useEditor()
+  const { tree, setTree, settle } = useEditor()
   const [role, setRole] = useState(initialRole)
   const [meta, setMeta] = useState(initialMeta)
   const [publishedAt, setPublishedAt] = useState(initialPublishedAt)
@@ -157,10 +167,12 @@ export function Panel({
   const [languages, setLanguages] = useState(initialLanguages)
   const [written, setWritten] = useState(initialWritten)
   const [removing, setRemoving] = useState<string | null>(null)
+  const [hasStartPage, setHasStartPage] = useState(startPage?.enabled ?? false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<{ where: 'publish' | 'invite' | 'handOver' | 'languages' | 'admin' | 'delete'; text: string } | null>(null)
+  const [error, setError] = useState<{ where: 'publish' | 'startPage' | 'invite' | 'handOver' | 'languages' | 'admin' | 'delete'; text: string } | null>(null)
   const body = useRef<HTMLDivElement>(null)
   const manages = role !== 'collaborator'
+  const effectivePublicHref = hasStartPage && startPage ? startPage.publicStartHref : publicHref
 
   // The entry and the accounts are re-read each time the Sheet around the panel opens (33.3, 33.4).
   useEffect(() => {
@@ -177,6 +189,7 @@ export function Panel({
         setMeta(read.meta)
         setPublishedAt(read.meta.publishedAt ?? null)
         setWritten(read.written)
+        if ('manifest' in read && read.manifest) setHasStartPage(Boolean(read.manifest.startPage))
         setTree({ advisory: read.advisory.length, published: read.published, servable: read.servable })
       }
       if (listed.status === 200 && Array.isArray(listed.body)) setAccounts(listed.body)
@@ -186,6 +199,7 @@ export function Panel({
   }, [treeId, setTree])
 
   const nameOf = (id: string): string => accounts.find((account) => account.id === id)?.name ?? names[id] ?? id
+  const labOf = (id: string): string | null => accounts.find((account) => account.id === id)?.labName ?? labNames[id] ?? null
   const invitable = accounts.filter((account) => account.id !== meta.creator && account.id !== administratorId && !meta.collaborators.includes(account.id))
   const heirs = accounts.filter((account) => account.id !== meta.creator)
 
@@ -258,6 +272,25 @@ export function Panel({
       const entry = await panelCalls.entry(treeId)
       if (entry.status === 200 && entry.body && 'written' in entry.body) setWritten(entry.body.written)
       router.refresh()
+    })
+
+  const toggleStartPage = (): Promise<void> =>
+    run(async () => {
+      if (!startPage) return
+      await settle()
+      const enabling = !hasStartPage
+      const answer = enabling ? await startPageCalls.enable(treeId) : await startPageCalls.disable(treeId)
+      if (answer.status === 200 && answer.body && 'tree' in answer.body) {
+        setHasStartPage(enabling)
+        setTree(answer.body.tree)
+        if (!enabling && startPage.onStartPagePage) {
+          window.location.assign(startPage.rootEditorHref)
+          return
+        }
+        router.refresh()
+      } else {
+        setError({ where: 'startPage', text: words.requestFailed })
+      }
     })
 
   const deleteTree = (): Promise<void> =>
@@ -347,23 +380,65 @@ export function Panel({
               )}
               <dt>{words.publicLink}</dt>
               <dd>
-                <a href={publicHref} target="_blank" rel="noopener noreferrer" data-public-link="">
-                  {publicHref}
+                <a href={effectivePublicHref} target="_blank" rel="noopener noreferrer" data-public-link="">
+                  {effectivePublicHref}
                 </a>
               </dd>
             </dl>
           )}
         </section>
 
+        {startPage && (
+          <section className="panel-section" aria-labelledby="panel-start-page">
+            <h3 id="panel-start-page">{startPage.words.startPage}</h3>
+            <div className="panel-switch-row">
+              <button
+                type="button"
+                role="switch"
+                className="panel-switch"
+                aria-checked={hasStartPage}
+                aria-label={startPage.words.startPage}
+                title={hasStartPage ? startPage.words.disableStartPage : startPage.words.enableStartPage}
+                disabled={busy}
+                onClick={() => void toggleStartPage()}
+              >
+                <span className="panel-switch-knob" aria-hidden="true" />
+              </button>
+              <span>{hasStartPage ? startPage.words.disableStartPage : startPage.words.enableStartPage}</span>
+            </div>
+            <p className="admin-row-login">{startPage.words.startPageHint}</p>
+            {hasStartPage && !startPage.onStartPagePage && (
+              <div className="panel-actions">
+                <a
+                  href={startPage.editHref}
+                  className="admin-submit"
+                  data-edit-start-page=""
+                  onClick={(event) => {
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    event.preventDefault()
+                    void settle().then(() => window.location.assign(startPage.editHref))
+                  }}
+                >
+                  {startPage.words.editStartPage}
+                </a>
+              </div>
+            )}
+            {errorAt('startPage')}
+          </section>
+        )}
+
         <section className="panel-section" aria-labelledby="panel-collaborators">
           <h3 id="panel-collaborators">{words.collaborators}</h3>
           <ul className="panel-people">
             <li data-account={meta.creator}>
-              <span className="panel-name">{nameOf(meta.creator)}</span> <span className="admin-row-login">({words.creator})</span>
+              <span className="panel-name">{nameOf(meta.creator)}</span>
+              {labOf(meta.creator) && <span className="panel-lab"> · {labOf(meta.creator)}</span>}{' '}
+              <span className="admin-row-login">({words.creator})</span>
             </li>
             {meta.collaborators.map((id) => (
               <li key={id} data-account={id}>
                 <span className="panel-name">{nameOf(id)}</span>
+                {labOf(id) && <span className="panel-lab"> · {labOf(id)}</span>}
                 {manages && (
                   <button
                     type="button"
@@ -432,8 +507,8 @@ export function Panel({
               <>
                 <dt>{words.publicLink}</dt>
                 <dd>
-                  <a href={publicHref} target="_blank" rel="noopener noreferrer">
-                    {publicHref}
+                  <a href={effectivePublicHref} target="_blank" rel="noopener noreferrer">
+                    {effectivePublicHref}
                   </a>
                 </dd>
               </>
@@ -469,7 +544,7 @@ function AccountSelect({ name, label, accounts, disabled }: { name: string; labe
       </option>
       {accounts.map((account) => (
         <option key={account.id} value={account.id}>
-          {account.name}
+          {account.labName ? `${account.name} · ${account.labName}` : account.name}
         </option>
       ))}
     </select>

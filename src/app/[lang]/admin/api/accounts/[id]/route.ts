@@ -18,13 +18,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!body) return refuse(422, 'malformed')
   const { id } = await params
   const { accounts, sessions } = await store()
-  // The five fields of 22.1 and 38.2 and nothing else of the body goes on.
   const change: AccountChange = {
     name: body.name,
     email: body.email,
     active: body.active,
     password: body.password,
     currentPassword: body.currentPassword,
+    labId: body.labId,
   } as AccountChange
   try {
     const account = await accounts.update(session.account, id, change)
