@@ -12,6 +12,7 @@ import {
   absolute,
   addressSet,
   canonicalHref,
+  crossTreeNodeHref,
   SCHEMA_HREF,
   contentLanguage,
   followHref,
@@ -21,13 +22,16 @@ import {
   overviewHref,
   requested,
   themeHref,
+  trailEntriesOf,
   MAX_PATH_IDS,
+  MAX_TRAIL_ENTRIES,
   nodeHref,
   parseUrl,
   trailHref,
   withLang,
   type PageAddress,
 } from '../src/url.ts'
+import type { NodeId, TreeId } from '../src/tree/types.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 let tree: Tree
@@ -346,5 +350,95 @@ describe('the address set of a Node (16.3)', () => {
     expect(parse('/schemas/elsa-tree-9.json')).toBeNull()
     expect(parse('/schemas/elsa-tree-4.json')).toBeNull()
     expect(parse('/schemas/start')).toBeNull()
+  })
+})
+
+describe('cross-tree URLs and trail propagation', () => {
+  test('canonicalHref strips both path trail and crossTrail while preserving non-default lang', () => {
+    const address: PageAddress = {
+      treeId: 'ai-act-example',
+      trail: ['start'],
+      nodeId: 'prohibited-practices',
+      lang: 'nl',
+      defaultLang: 'en',
+      crossTrail: [{ treeId: 'ethics-data-governance' as TreeId, nodeId: 'start' as NodeId }],
+    }
+    expect(canonicalHref(address)).toBe('/ai-act-example/prohibited-practices?lang=nl')
+    expect(canonicalHref({ ...address, lang: 'en' })).toBe('/ai-act-example/prohibited-practices')
+  })
+
+  test('followHref, trailHref, and withLang preserve crossTrail while keeping clean encoding', () => {
+    const address: PageAddress = {
+      treeId: 'ai-act-example',
+      trail: ['start'],
+      nodeId: 'prohibited-practices',
+      lang: 'en',
+      defaultLang: 'en',
+      crossTrail: [{ treeId: 'ethics-data-governance' as TreeId, nodeId: 'start' as NodeId }],
+    }
+    expect(followHref(address, 'prohibited')).toBe(
+      '/ai-act-example/start/prohibited-practices/prohibited?trail=ethics-data-governance%3Astart',
+    )
+    expect(trailHref(address, 0)).toBe('/ai-act-example/start?trail=ethics-data-governance%3Astart')
+    expect(withLang(address, 'nl')).toBe(
+      '/ai-act-example/start/prohibited-practices?lang=nl&trail=ethics-data-governance%3Astart',
+    )
+  })
+
+  test('crossTreeNodeHref negotiates target language and formats bounded trail', () => {
+    const trail = [{ treeId: 'ethics-data-governance' as TreeId, nodeId: 'start' as NodeId }]
+    expect(
+      crossTreeNodeHref({
+        treeId: 'ai-act-applicability-agrifood' as TreeId,
+        nodeId: 'start' as NodeId,
+        targetLanguages: ['en', 'nl'],
+        targetDefaultLang: 'en',
+        currentLang: 'nl',
+        trail,
+      }),
+    ).toBe('/ai-act-applicability-agrifood/start?lang=nl&trail=ethics-data-governance%3Astart')
+
+    expect(
+      crossTreeNodeHref({
+        treeId: 'ai-act-applicability-agrifood' as TreeId,
+        nodeId: 'start' as NodeId,
+        targetLanguages: ['en', 'nl'],
+        targetDefaultLang: 'en',
+        currentLang: 'de',
+        trail,
+      }),
+    ).toBe('/ai-act-applicability-agrifood/start?trail=ethics-data-governance%3Astart')
+
+    expect(
+      crossTreeNodeHref({
+        treeId: 'single-language' as TreeId,
+        nodeId: 'start' as NodeId,
+        targetLanguages: ['nl'],
+        targetDefaultLang: 'nl',
+        currentLang: 'nl',
+        trail: [],
+      }),
+    ).toBe('/single-language/start')
+  })
+
+  test('trailEntriesOf combines crossTrail, path trail, and current node bounded to MAX_TRAIL_ENTRIES', () => {
+    const longCross = Array.from({ length: MAX_TRAIL_ENTRIES }, (_, i) => ({
+      treeId: 'other-tree' as TreeId,
+      nodeId: `n-${i}` as NodeId,
+    }))
+    const entries = trailEntriesOf({
+      treeId: 'ai-act-example',
+      trail: ['start'],
+      nodeId: 'prohibited-practices',
+      lang: 'en',
+      defaultLang: 'en',
+      crossTrail: longCross,
+    })
+    expect(entries).toHaveLength(MAX_TRAIL_ENTRIES)
+    expect(entries[0]).toEqual({ treeId: 'other-tree', nodeId: 'n-2' })
+    expect(entries.slice(-2)).toEqual([
+      { treeId: 'ai-act-example', nodeId: 'start' },
+      { treeId: 'ai-act-example', nodeId: 'prohibited-practices' },
+    ])
   })
 })

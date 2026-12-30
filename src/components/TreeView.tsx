@@ -37,13 +37,19 @@ import { chrome, chromeLang, shown, type Chrome } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
 import type { Across, Aside, NodePage, Placed } from '../neighbourhood.ts'
 import type { Readable } from '../tree/loader.ts'
-import { linksOf, type BubbleShapeConfig, type DraftNode, type Node } from '../tree/types.ts'
-import { PUBLIC_LINKS, type Links, type PageAddress } from '../url.ts'
+import { linksOf, type BubbleShapeConfig, type CrossTreeResolution, type DraftNode, type Node } from '../tree/types.ts'
+import { PUBLIC_LINKS, startPageHref, trailEntriesOf, type Links, type PageAddress } from '../url.ts'
 import { Branch } from './Branch.tsx'
 import { Bubble, Interior, marked, sheetWords } from './Bubble.tsx'
 import { Carousel } from './Carousel.tsx'
+import { RelationTray, type RelationTrayItem } from './RelationTray.tsx'
 import { Sheet } from './Sheet.tsx'
 import { Slider } from './Slider.tsx'
+
+export interface CrossTreeBackTarget {
+  href: string
+  title: string
+}
 
 /** The Node type a view draws: the public page's, or a draft's. */
 type AnyNode = Node | DraftNode
@@ -102,24 +108,45 @@ interface View {
   /** The addresses and the pictures (34.3): the public functions, or the editor's. */
   links: Links
   bubbleShape: BubbleShapeConfig | undefined
+  externalTargets: Readonly<Record<string, CrossTreeResolution>> | undefined
+  backTarget: CrossTreeBackTarget | null
+  startAgainTarget: { href: string; title: string } | null
   /** Edit mode (34.1); absent on every public page. */
   edit: EditMode | undefined
 }
 
-export function TreeView<N extends AnyNode>({ page, tree, edit }: { page: NodePage<N>; tree: Readable<N>; edit?: EditMode }) {
+export function TreeView<N extends AnyNode>({
+  page,
+  tree,
+  edit,
+  externalTargets,
+  backTarget = null,
+}: {
+  page: NodePage<N>
+  tree: Readable<N>
+  edit?: EditMode
+  externalTargets?: Readonly<Record<string, CrossTreeResolution>>
+  backTarget?: CrossTreeBackTarget | null
+}) {
   const { address, centre, neighbours } = page
   const lang = address.lang
   const links = edit?.links ?? PUBLIC_LINKS
   const hrefs = new Set(neighbours.placed.map((placed) => placed.href))
   const open = centre.chain[centre.chain.length - 1] ?? null
+  const startPage = !edit ? tree.manifest.startPage : undefined
+  const startAgainTarget = startPage
+    ? {
+        href: startPageHref(tree, lang),
+        title:
+          shown(startPage.title, lang, 'startPage.title', false).value ||
+          shown(tree.manifest.title, lang, 'tree.title', false).value ||
+          tree.id,
+      }
+    : null
   const viewAt = (at: PageAddress, idPrefix: string, isCentre: boolean): View => ({
     address: at,
     ui: chrome(lang),
     uiLang: chromeLang(lang),
-    // Every id a Branch names was accepted by `parseUrl` or validated by the loader, so the
-    // index knows it; the empty fallback only makes a stale index show no title, instead of a
-    // crash. **[#279]** On a public page a title the Tree lacks in `lang` is read in the first
-    // language that has it (19.4).
     titleOf: (id) => shown(tree.getTitle(id) ?? {}, lang, `${id}.title`, edit !== undefined).value,
     root: tree.manifest.root,
     idPrefix,
@@ -129,20 +156,19 @@ export function TreeView<N extends AnyNode>({ page, tree, edit }: { page: NodePa
     open: isCentre ? open : null,
     links,
     bubbleShape: tree.manifest.theme?.bubbleShape,
-    // **[#234]** A neighbour frame is drawn as the preview draws a draft's, with no slot (42.8): the
-    // editor's fields and controls are the centre's alone.
+    externalTargets,
+    backTarget: isCentre ? backTarget : null,
+    startAgainTarget,
     edit: isCentre || !edit ? edit : { ...edit, slots: {} },
   })
   const view = viewAt(centre.address, '', true)
   const buttons = buttonsOf(centre.node, edit)
-  // The editor's row, its next steps between their move arrows; the preview's setting has no slot (40.2).
   const arrows = edit?.slots.answerMoves !== undefined
-  // **[#232]** A row of five has two boxes of its own (42.4): the public page's and the preview's,
-  // and **[#233]** the editor's, which counts its `+` (42.7 item 7). A row of five names a second
-  // height, the narrow box's; every other row names one.
-  const five = buttons > 4
-  const [floorClass, floorHeight, narrowHeight] =
-    buttons <= 2
+  const unbounded = !edit?.slots.field && buttons > 5
+  const five = buttons > 4 && !unbounded
+  const [floorClass, floorHeight, narrowHeight] = unbounded
+    ? ['minimum-size minimum-size--unbounded', FLOOR_HEIGHT, null]
+    : buttons <= 2
       ? ['minimum-size', FLOOR_HEIGHT, null]
       : five && arrows
         ? ['minimum-size minimum-size--editor-five', EDITOR_FIVE_FLOOR_HEIGHT, EDITOR_FIVE_NARROW_FLOOR_HEIGHT]
@@ -238,10 +264,12 @@ function position({ x, y }: Placed<AnyNode>): { x: Across; y: number } {
  * or a Node opened by its own URL -- nothing is drawn, and the band stays empty.
  */
 function UpArrow({ view }: { view: View }) {
-  const { address, ui, uiLang, titleOf, idPrefix, placed, links } = view
+  const { address, ui, uiLang, titleOf, idPrefix, placed, links, backTarget } = view
   const parent = address.trail.length - 1
-  if (parent < 0) return null
-  const href = links.trail(address, parent)
+  if (parent < 0 && !backTarget) return null
+  const href = parent >= 0 ? links.trail(address, parent) : backTarget!.href
+  const parentTitle = parent >= 0 ? titleOf(address.trail[parent]!) : backTarget!.title
+  const canSlide = parent >= 0 && placed(href)
 
   return (
     <a
@@ -249,11 +277,10 @@ function UpArrow({ view }: { view: View }) {
       href={href}
       rel="prev"
       aria-labelledby={`${idPrefix}up-label`}
-      data-slide={placed(href) ? '' : undefined}
+      data-slide={canSlide ? '' : undefined}
     >
-      {/* `hidden`, not clipped: a name is read from a hidden element all the same (10.6). */}
       <span hidden id={`${idPrefix}up-label`} lang={uiLang}>
-        {ui.up(titleOf(address.trail[parent]!))}
+        {ui.up(parentTitle)}
       </span>
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
         <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
@@ -477,7 +504,7 @@ function buttonsOf(node: AnyNode, edit: EditMode | undefined): number {
 }
 
 function Answers({ node, view }: { node: AnyNode; view: View }) {
-  const { address, ui, uiLang, titleOf, root, idPrefix, placed, links, edit } = view
+  const { address, ui, uiLang, titleOf, root, idPrefix, placed, links, externalTargets, startAgainTarget, edit } = view
   const { relations } = linksOf(node)
   const lang = address.lang
   const offered = edit?.slots.structure?.(node) ?? []
@@ -489,9 +516,84 @@ function Answers({ node, view }: { node: AnyNode; view: View }) {
   const counted = isStep || offered.length > 0
   const named = (word: string, targetTitle: string): string => (draft || targetTitle !== '' ? `${word}: ${targetTitle}` : word)
   const titled = draft || shown(node.title, lang, `${node.id}.title`).value !== ''
+  const labelledBy = titled ? `${idPrefix}node-title` : undefined
+
+  if (isStep && !edit?.slots.field && offered.length === 0) {
+    const unbounded = steps.length > 5
+    const items: RelationTrayItem[] = steps.map(({ relation, index, label }) => {
+      if (relation.target.kind === 'local') {
+        const href = links.follow(address, relation.target.nodeId)
+        const targetTitle = titleOf(relation.target.nodeId)
+        return {
+          kind: 'local',
+          key: String(index),
+          href,
+          slides: placed(href),
+          label: label.value,
+          labelLang: label.lang,
+          name: named(label.value, targetTitle),
+        }
+      }
+
+      const targetKey = `${relation.target.treeId}:${relation.target.nodeId}`
+      const resolution = externalTargets?.[targetKey]
+      if (resolution?.status === 'available') {
+        const targetTreeTitle =
+          shown(resolution.treeTitle, lang, `${relation.target.treeId}.title`, draft).value || relation.target.treeId
+        const targetNodeTitle = shown(resolution.nodeTitle, lang, `${targetKey}.title`, draft).value
+        const hint = ui.crossTreeRelationHint(targetTreeTitle)
+        const name = targetNodeTitle ? `${label.value}: ${targetNodeTitle} (${hint})` : `${label.value} (${hint})`
+        return {
+          kind: 'external-available',
+          key: String(index),
+          targetKey,
+          treeId: relation.target.treeId,
+          nodeId: relation.target.nodeId,
+          label: label.value,
+          labelLang: label.lang,
+          targetTreeTitle,
+          targetLanguages: resolution.languages,
+          targetDefaultLang: resolution.defaultLanguage,
+          confirmBody: ui.crossTreeConfirmBody(targetTreeTitle),
+          hint,
+          name,
+        }
+      }
+
+      return {
+        kind: 'external-unavailable',
+        key: String(index),
+        targetKey,
+        label: label.value,
+        labelLang: label.lang,
+        name: `${label.value} — ${ui.crossTreeUnavailable}`,
+      }
+    })
+
+    return (
+      <RelationTray
+        items={items}
+        className={unbounded ? `answers answers--unbounded answers--${steps.length}` : `answers answers--${steps.length}`}
+        labelledBy={labelledBy}
+        unbounded={unbounded}
+        currentLang={lang}
+        nextTrail={trailEntriesOf(address)}
+        words={{
+          confirmTitle: ui.crossTreeConfirmTitle,
+          continueLabel: ui.crossTreeContinue,
+          cancelLabel: ui.cancel,
+          unavailableLabel: ui.crossTreeUnavailable,
+        }}
+        uiLang={uiLang}
+      />
+    )
+  }
+
+  const startAgainHref = startAgainTarget?.href ?? links.node({ ...address, trail: [], crossTrail: undefined, nodeId: root })
+  const startAgainTitle = startAgainTarget?.title ?? titleOf(root)
 
   return (
-    <div className={counted ? `answers answers--${steps.length + offered.length}` : 'answers'} role="group" aria-labelledby={titled ? `${idPrefix}node-title` : undefined}>
+    <div className={counted ? `answers answers--${steps.length + offered.length}` : 'answers'} role="group" aria-labelledby={labelledBy}>
       {isStep ? (
         steps.map(({ relation, index, label }) => {
           const isLocal = relation.target.kind === 'local'
@@ -507,11 +609,11 @@ function Answers({ node, view }: { node: AnyNode; view: View }) {
       ) : (
         <Branch
           className="answer answer--start-again"
-          href={links.node({ ...address, trail: [], nodeId: root })}
+          href={startAgainHref}
           word={ui.startAgain}
           wordLang={uiLang}
-          title={titleOf(root)}
-          name={named(ui.startAgain, titleOf(root))}
+          title={startAgainTitle}
+          name={named(ui.startAgain, startAgainTitle)}
         />
       )}
       {offered}

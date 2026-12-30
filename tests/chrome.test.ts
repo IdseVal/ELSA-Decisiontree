@@ -203,4 +203,43 @@ describe('the chrome strings', () => {
       'Omslagafbeelding',
     ])
   })
+
+  test('cross-tree confirmation and view toggle chrome keys match application.md 3.2 in en and nl (#287)', () => {
+    const en = chrome('en')
+    const nl = chrome('nl')
+    expect([
+      en.crossTreeConfirmTitle,
+      en.crossTreeConfirmBody('Agrifood AI Act'),
+      en.crossTreeContinue,
+      en.crossTreeUnavailable,
+      en.crossTreeRelationHint('Agrifood AI Act'),
+      en.bubbleView,
+      en.graphView,
+    ]).toEqual([
+      'Leave this decision tree?',
+      'You will move to a different decision tree (Agrifood AI Act), but you can always go back.',
+      'Continue',
+      'External tree unavailable',
+      'Opens another decision tree: Agrifood AI Act',
+      'Bubble view',
+      'Graph view',
+    ])
+    expect([
+      nl.crossTreeConfirmTitle,
+      nl.crossTreeConfirmBody('Agrifood AI-verordening'),
+      nl.crossTreeContinue,
+      nl.crossTreeUnavailable,
+      nl.crossTreeRelationHint('Agrifood AI-verordening'),
+      nl.bubbleView,
+      nl.graphView,
+    ]).toEqual([
+      'Deze beslisboom verlaten?',
+      'U gaat naar een andere beslisboom (Agrifood AI-verordening), maar u kunt altijd terug.',
+      'Doorgaan',
+      'Externe boom niet beschikbaar',
+      'Opent een andere beslisboom: Agrifood AI-verordening',
+      'Bubbelweergave',
+      'Grafiekweergave',
+    ])
+  })
 })
