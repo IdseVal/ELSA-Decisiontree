@@ -111,9 +111,11 @@ test.describe('the overview filter (26.6)', () => {
     await list(page).locator('label', { hasText: 'Wetgeving' }).click()
     expect(await shownTiles(page)).toEqual(['ai-act-example', 'food-tree', 'law-tree'])
     expect(page.url()).toBe(`${origin}/?lang=nl&tag=Agrifood&tag=Wetgeving`)
+    await expect(list(page).getByRole('group', { name: 'Toon de bomen met het label' })).toBeVisible()
     await page.screenshot({ path: path.join(SHOTS, 'overview-tags-chosen-nl-1280x640.png') })
 
-    await list(page).getByRole('button', { name: 'Alle filters wissen' }).click()
+    await page.keyboard.press('Escape')
+    await page.locator('[data-active-filters]').getByRole('link', { name: 'Alle filters wissen' }).click()
     expect(await shownTiles(page)).toEqual(['ai-act-example', 'food-tree', 'law-tree', 'plain'])
     expect(page.url()).toBe(`${origin}/?lang=nl`)
     await expect(pill(page)).toHaveText('Labels')

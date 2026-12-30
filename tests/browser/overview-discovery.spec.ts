@@ -414,6 +414,70 @@ test('server-side filtering and no-JS form parity hide hidden Trees and leak zer
   }
 })
 
+test('facet checkboxes render a visible keyboard focus ring, popover markup stays valid, and discovery bar aligns with the 1440px tile grid', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto(`${origin}/`)
+  await page.waitForLoadState('networkidle')
+
+  const alignment = await page.evaluate(() => {
+    const form = document.querySelector('form.overview-search')!.getBoundingClientRect()
+    const tiles = document.querySelector('ul.tiles')!.getBoundingClientRect()
+    const searchField = document.querySelector('.overview-search-field')!
+    return {
+      formLeft: form.left,
+      formRight: form.right,
+      formWidth: form.width,
+      tilesLeft: tiles.left,
+      tilesRight: tiles.right,
+      tilesWidth: tiles.width,
+      searchFieldTag: searchField.tagName,
+    }
+  })
+  expect(alignment.searchFieldTag).toBe('DIV')
+  expect(Math.abs(alignment.formLeft - alignment.tilesLeft)).toBeLessThanOrEqual(1)
+  expect(Math.abs(alignment.formRight - alignment.tilesRight)).toBeLessThanOrEqual(1)
+  expect(Math.round(alignment.formWidth)).toBe(1440)
+
+  const labTrigger = page.locator('[data-facet-trigger="lab"]')
+  await labTrigger.focus()
+  await page.keyboard.press('Enter')
+
+  const labPopover = page.locator('[data-discovery-facet="lab"]')
+  await expect(labPopover).toBeVisible()
+  await expect(labPopover.getByRole('group', { name: 'Lab' })).toBeVisible()
+  await expect(labPopover.locator('legend button')).toHaveCount(0)
+
+  const firstCheckbox = labPopover.locator('input[type="checkbox"]').first()
+  if (!(await firstCheckbox.evaluate((el) => el === document.activeElement))) {
+    await page.keyboard.press('Tab')
+  }
+  await expect(firstCheckbox).toBeFocused()
+  await page.keyboard.press('Tab')
+  const secondCheckbox = labPopover.locator('input[type="checkbox"]').nth(1)
+  await expect(secondCheckbox).toBeFocused()
+
+  const focusStyle = await secondCheckbox.evaluate((input) => {
+    const label = input.closest('label')!
+    const style = getComputedStyle(label)
+    return {
+      matchesFocusVisible: input.matches(':focus-visible'),
+      outlineStyle: style.outlineStyle,
+      outlineWidth: parseFloat(style.outlineWidth),
+      outlineColor: style.outlineColor,
+    }
+  })
+  expect(focusStyle.matchesFocusVisible).toBe(true)
+  expect(focusStyle.outlineStyle).toBe('solid')
+  expect(focusStyle.outlineWidth).toBeGreaterThanOrEqual(2)
+  expect(focusStyle.outlineColor).not.toBe('rgba(0, 0, 0, 0)')
+
+  await page.keyboard.press('Space')
+  await expect(secondCheckbox).toBeChecked()
+  await expect(labPopover.getByRole('group', { name: 'Lab' })).toBeVisible()
+})
+
 test('captures desktop and mobile screenshots of the redesigned V2 Overview page with and without active filters', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(`${origin}/`)

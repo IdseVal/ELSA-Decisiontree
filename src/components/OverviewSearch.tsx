@@ -78,10 +78,6 @@ export function OverviewSearch({
     commit({ ...query, [field]: nextKeys })
   }
 
-  const clearFacet = (facet: FacetKind): void => {
-    commit({ ...query, [facetField(facet)]: [] })
-  }
-
   const clearAll = (): void => {
     commit(EMPTY_DISCOVERY_QUERY)
   }
@@ -172,7 +168,7 @@ export function OverviewSearch({
 
   return (
     <MotionProvider>
-      <div className="overview-discovery mx-auto w-full max-w-[1440px] shrink-0 px-4 pt-4 sm:px-6 lg:px-8">
+      <div className="overview-discovery mx-auto w-full max-w-[calc(1440px+2*var(--overview-inset,16px))] shrink-0 px-[var(--overview-inset,16px)] pt-4">
         <noscript>
           <style>{'.discovery-facets-js { display: none; }'}</style>
         </noscript>
@@ -186,7 +182,7 @@ export function OverviewSearch({
         >
           <div className="flex flex-col gap-2.5 rounded-panel-inner border border-elsa-rule-soft bg-elsa-surface p-2.5 shadow-[inset_0_1px_0_var(--bezel-highlight)] sm:p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <label className="overview-search-field relative flex min-w-0 flex-1 basis-full items-center sm:basis-64">
+              <div className="overview-search-field relative flex min-w-0 flex-1 basis-full items-center sm:basis-64">
                 <MagnifyingGlass
                   size={17}
                   weight="light"
@@ -218,7 +214,7 @@ export function OverviewSearch({
                     <X size={13} weight="light" aria-hidden="true" />
                   </button>
                 )}
-              </label>
+              </div>
 
               {facetConfigs.length > 0 && (
                 <div className="discovery-facets-js flex flex-wrap items-center gap-1.5">
@@ -231,10 +227,8 @@ export function OverviewSearch({
                       icon={facet.icon}
                       options={facet.options}
                       selected={facet.selected}
-                      clearLabel={ui.clearFilters}
                       searchPlaceholder={facet.label}
                       onToggle={(key) => toggleFacet(facet.kind, key)}
-                      onClear={() => clearFacet(facet.kind)}
                     />
                   ))}
                 </div>
@@ -393,10 +387,8 @@ function FacetPopover({
   icon,
   options,
   selected,
-  clearLabel,
   searchPlaceholder,
   onToggle,
-  onClear,
 }: {
   kind: FacetKind
   label: string
@@ -404,10 +396,8 @@ function FacetPopover({
   icon: ReactNode
   options: readonly FacetOption[]
   selected: readonly string[]
-  clearLabel: string
   searchPlaceholder: string
   onToggle: (key: string) => void
-  onClear: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState('')
@@ -462,18 +452,7 @@ function FacetPopover({
         data-discovery-facet={kind}
       >
         <fieldset className="m-0 min-w-0 border-0 p-0">
-          <legend className="mb-2 flex w-full items-center justify-between px-1 text-xs font-medium text-elsa-text-muted">
-            <span>{legend}</span>
-            {count > 0 && (
-              <button
-                type="button"
-                onClick={onClear}
-                className="cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-elsa-accent-secondary-read hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elsa-accent-secondary-read"
-              >
-                {clearLabel}
-              </button>
-            )}
-          </legend>
+          <legend className="mb-2 block px-1 text-xs font-medium text-elsa-text-muted">{legend}</legend>
 
           {options.length > COMBOBOX_FILTER_THRESHOLD && (
             <div className="mb-2">
@@ -496,6 +475,7 @@ function FacetPopover({
                   <label
                     className={cn(
                       'flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors duration-150 ease-elsa-tactile',
+                      'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[-2px] has-[:focus-visible]:outline-elsa-accent-secondary-read',
                       checked ? 'bg-elsa-wash-secondary text-elsa-accent-secondary-read' : 'text-elsa-text hover:bg-elsa-wash',
                     )}
                   >
