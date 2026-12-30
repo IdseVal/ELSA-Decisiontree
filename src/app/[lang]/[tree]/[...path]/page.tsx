@@ -4,59 +4,105 @@ import { notFound } from 'next/navigation'
 import { chromeLanguage, shown } from '../../../../chrome.ts'
 import { Disclaimer } from '../../../../components/Disclaimer.tsx'
 import { NodeChrome } from '../../../../components/NodeChrome.tsx'
-import { TreeView } from '../../../../components/TreeView.tsx'
+import { TreeView, type CrossTreeBackTarget } from '../../../../components/TreeView.tsx'
 import { ThemeStyle } from '../../../../components/ThemeStyle.tsx'
 import { baseUrl, store } from '../../../../config.ts'
 import { graphScript, pageGraph } from '../../../../findability/jsonld.ts'
 import { plainDescription } from '../../../../markdown.ts'
 import { loadPage } from '../../../../neighbourhood.ts'
 import type { Tree } from '../../../../tree/loader.ts'
-import { absolute, addressSet, datasetHref, overviewHref, parseUrl, type PageAddress } from '../../../../url.ts'
+import { linksOf, type CrossTreeResolution } from '../../../../tree/types.ts'
+import {
+  absolute,
+  addressSet,
+  crossTreeNodeHref,
+  datasetHref,
+  overviewHref,
+  parseTrailParam,
+  parseUrl,
+  resolveBackTarget,
+  startPageHref,
+  type PageAddress,
+} from '../../../../url.ts'
 
-/**
- * The Node page, `/<tree-id>/<...trail>/<node-id>` (docs/specs/application.md 4.1). The
- * route parses the address, reads the centre the path names with its aside chain and its
- * neighbourhood -- at most seventeen Nodes (10.9, 11.2) -- and hands them to the tree view
- * with the Tree's index; everything else about how a Node looks is in `src/components/`.
- */
 interface Props {
   params: Promise<{ lang: string; tree: string; path: string[] }>
+  searchParams?: Promise<{ trail?: string | string[] }>
 }
 
 export default async function NodePage(props: Props) {
   const found = await addressOf(props)
   if (!found) notFound()
-  const page = await loadPage(found.tree, found.address)
+  const rawSearch = props.searchParams ? await props.searchParams : undefined
+  const rawTrail = typeof rawSearch?.trail === 'string' ? rawSearch.trail : Array.isArray(rawSearch?.trail) ? rawSearch.trail[0] : undefined
+  const crossTrail = parseTrailParam(rawTrail)
+  const address: PageAddress = crossTrail.length > 0 ? { ...found.address, crossTrail } : found.address
+  const page = await loadPage(found.tree, address)
   if (!page) notFound()
-  const script = await jsonLd(found.tree, found.address)
-  // **[#197]** Who authored the Tree, in the order they joined it: the one thing about an account a public page shows (39.8).
-  const authors = (await store()).authors(found.tree.id)
+  const currentStore = await store()
+  const script = await jsonLd(found.tree, address)
+  const authors = currentStore.authors(found.tree.id)
+
+  const externalTargets: Record<string, CrossTreeResolution> = {}
+  for (const relation of linksOf(page.centre.node).relations) {
+    if (relation.target.kind === 'external') {
+      const key = `${relation.target.treeId}:${relation.target.nodeId}`
+      if (!(key in externalTargets)) {
+        externalTargets[key] = currentStore.resolveCrossTreeTarget(relation.target)
+      }
+    }
+  }
+
+  let backTarget: CrossTreeBackTarget | null = null
+  if (page.centre.address.trail.length === 0) {
+    const resolved = resolveBackTarget(crossTrail, currentStore.resolveCrossTreeTarget)
+    if (resolved) {
+      const ancestorTitle =
+        shown(resolved.resolution.nodeTitle, address.lang, `${resolved.target.treeId}:${resolved.target.nodeId}.title`).value ||
+        resolved.target.nodeId
+      backTarget = {
+        href: crossTreeNodeHref({
+          treeId: resolved.target.treeId,
+          nodeId: resolved.target.nodeId,
+          targetLanguages: resolved.resolution.languages,
+          targetDefaultLang: resolved.resolution.defaultLanguage,
+          currentLang: address.lang,
+          trail: resolved.remainingTrail,
+        }),
+        title: ancestorTitle,
+      }
+    } else if (page.centre.node.id === found.tree.manifest.root && found.tree.manifest.startPage) {
+      const coverTitle =
+        shown(found.tree.manifest.startPage.title, address.lang, 'startPage.title').value ||
+        shown(found.tree.manifest.title, address.lang, 'tree.title').value ||
+        found.tree.id
+      backTarget = {
+        href: startPageHref(found.tree, address.lang),
+        title: coverTitle,
+      }
+    }
+  }
 
   return (
     <>
-      {/*
-        The JSON-LD of 16.4: one script, emitted by the server, holding one `@graph` --
-        the `Dataset` on the root Node's page, a `WebPage` here, a `Question` where this
-        Node asks one. Raw rather than React's text, like the Theme's `<style>` (13.1),
-        because a `<script>` element's content is not entity-decoded; `jsonld.ts` has
-        already escaped every `<` of it and checked its own output at the sink, and hands
-        back null rather than a payload that could close this element.
-      */}
       {script !== null && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: script }} />}
-      {/* **[#134]** The published Tree's Theme, which the root layout cannot know (13.1). */}
       <ThemeStyle tree={found.tree} />
-      {/* **[#205]** The bar, by the component the preview of a hidden Tree draws too (40.4). */}
       <NodeChrome
         tree={found.tree}
-        address={found.address}
+        address={address}
         authors={authors}
-        overview={overviewHref(chromeLanguage(found.address.lang))}
+        overview={overviewHref(chromeLanguage(address.lang))}
         shareAndEditor
       />
       <main>
-        <TreeView page={page} tree={found.tree} />
+        <TreeView
+          page={page}
+          tree={found.tree}
+          externalTargets={externalTargets}
+          backTarget={backTarget}
+        />
       </main>
-      <Disclaimer lang={found.address.lang} />
+      <Disclaimer lang={address.lang} />
     </>
   )
 }

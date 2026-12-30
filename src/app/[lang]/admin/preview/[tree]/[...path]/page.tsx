@@ -14,6 +14,7 @@ import { editorLinks } from '../../../../../../editor/links.ts'
 import { authorsOf } from '../../../../../../store/authors.ts'
 import { isStoreError } from '../../../../../../store/errors.ts'
 import type { Draft } from '../../../../../../tree/loader.ts'
+import { linksOf, type CrossTreeResolution } from '../../../../../../tree/types.ts'
 import { adminHref, adminThemeHref, parseUrl } from '../../../../../../url.ts'
 
 export const dynamic = 'force-dynamic'
@@ -41,7 +42,7 @@ export default async function PreviewPage({ params }: Props) {
   const { lang: segment, tree: treeId, path } = await params
   const session = await pageSession()
   if (!session) return <LoginPage lang={chromeLanguage(segment)} />
-  const { drafts, accounts } = await store()
+  const { drafts, accounts, resolveCrossTreeTarget } = await store()
   let draft: Draft
   try {
     drafts.permitted(session.account, treeId, 'read')
@@ -63,6 +64,13 @@ export default async function PreviewPage({ params }: Props) {
   if (!page) notFound()
   const edit = previewMode(address, draft.manifest.languages)
   const ui = chrome(address.lang)
+  const externalTargets: Record<string, CrossTreeResolution> = {}
+  for (const relation of linksOf(page.centre.node).relations) {
+    if (relation.target.kind === 'external') {
+      const key = `${relation.target.treeId}:${relation.target.nodeId}`
+      if (!(key in externalTargets)) externalTargets[key] = resolveCrossTreeTarget(relation.target)
+    }
+  }
 
   return (
     <>
@@ -87,7 +95,7 @@ export default async function PreviewPage({ params }: Props) {
         <span className="float-words">{ui.backToEditor}</span>
       </a>
       <main>
-        <TreeView page={page} tree={shown} edit={edit} />
+        <TreeView page={page} tree={shown} edit={edit} externalTargets={externalTargets} />
       </main>
       <Disclaimer lang={address.lang} />
     </>

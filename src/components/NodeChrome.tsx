@@ -9,11 +9,12 @@
  * the layout is given its own `[lang]` segment and nothing else, and a link to this page in
  * another language is built from the whole address -- this Trail, this Node.
  */
+import type { ReactNode } from 'react'
 import { chrome, chromeLang } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
 import type { ThemeHref } from '../theme.ts'
 import type { Readable } from '../tree/loader.ts'
-import type { PageAddress } from '../url.ts'
+import { canonicalHref, type PageAddress } from '../url.ts'
 import { Authors } from './Authors.tsx'
 import { BackToOverview } from './BackToOverview.tsx'
 import { LanguageSwitch } from './LanguageSwitch.tsx'
@@ -29,22 +30,16 @@ export function NodeChrome({
   shareAndEditor,
   edit,
   themeHref,
+  viewToggle,
 }: {
   tree: Pick<Readable, 'id' | 'manifest'>
   address: PageAddress
-  /** The Authors' names in the order they joined the Tree (39.3); none draws no mention. */
   authors: string[]
-  /** Where the arrow leads: the public overview, or from the preview the creators' at `/admin` (40.4). */
   overview: string
-  /**
-   * Whether the share button and "Editor" stand at the right. Not in the preview: the share
-   * button would copy an admin address, and "Editor" leads to `/admin`, where the arrow leads (40.4).
-   */
   shareAndEditor: boolean
-  /** The preview's setting (40.2): the language switch links through its `links`. */
   edit?: EditMode
-  /** How the logo's file is addressed: the preview's draft through the admin route (40.3). */
   themeHref?: ThemeHref
+  viewToggle?: ReactNode
 }) {
   const lang = address.lang
   return (
@@ -55,10 +50,17 @@ export function NodeChrome({
       </div>
       <Authors names={authors} lang={lang} />
       <div className="page-controls">
+        <div className="view-toggle-slot" data-view-toggle-slot="">
+          {viewToggle}
+        </div>
         <LanguageSwitch address={address} languages={tree.manifest.languages} edit={edit} />
         {shareAndEditor && (
           <>
-            <ShareButton ui={shareWords(lang)} uiLang={chromeLang(lang)} />
+            <ShareButton
+              ui={shareWords(lang)}
+              uiLang={chromeLang(lang)}
+              canonicalHref={canonicalHref(address)}
+            />
             <ToEditor lang={lang} />
           </>
         )}

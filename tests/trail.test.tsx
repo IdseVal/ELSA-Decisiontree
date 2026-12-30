@@ -13,11 +13,13 @@ import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { chrome, chromeLang } from '../src/chrome.ts'
+import { NodeChrome } from '../src/components/NodeChrome.tsx'
 import { ShareButton } from '../src/components/ShareButton.tsx'
 import type { Neighbour } from '../src/components/Slider.tsx'
 import { TreeView } from '../src/components/TreeView.tsx'
 import { loadPage } from '../src/neighbourhood.ts'
 import { openTree, type Tree } from '../src/tree/loader.ts'
+import type { CrossTreeResolution, LanguageTag, NodeId, TreeId } from '../src/tree/types.ts'
 import { parseUrl } from '../src/url.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -182,5 +184,74 @@ describe('the share button', () => {
   test('marks its language only where the chrome does not speak the page\'s language', () => {
     expect(renderToStaticMarkup(<ShareButton ui={words('nl')} uiLang={chromeLang('nl')} />)).toContain('<button class="share" type="button">Kopieer link')
     expect(renderToStaticMarkup(<ShareButton ui={words('de')} uiLang={chromeLang('de')} />)).toContain('lang="en">Copy link')
+  })
+
+  test('NodeChrome reserves the Graph View toggle slot and renders the Share button (#287)', async () => {
+    const tree = trees.get('ai-act-example')!
+    const address = parseUrl('/ai-act-example/start/prohibited-practices', '_', tree)!
+    const html = renderToStaticMarkup(
+      <NodeChrome tree={tree} address={address} authors={[]} overview="/" shareAndEditor />,
+    )
+    expect(html).toContain('data-view-toggle-slot=""')
+    expect(html).toContain('<button class="share" type="button">Copy link</button>')
+
+    const withSlot = renderToStaticMarkup(
+      <NodeChrome
+        tree={tree}
+        address={address}
+        authors={[]}
+        overview="/"
+        shareAndEditor
+        viewToggle={<button type="button">Graph view</button>}
+      />,
+    )
+    expect(withSlot).toContain('data-view-toggle-slot=""><button type="button">Graph view</button>')
+  })
+
+  test('TreeView renders cross-tree backTarget on UpArrow and external relation states (#287)', async () => {
+    const ethics = await openTree(path.join(here, '..', 'trees', 'ethics-data-governance'))
+    const address = parseUrl('/ethics-data-governance/start', '_', ethics)!
+    const loaded = (await loadPage(ethics, address))!
+
+    const resolved: Record<string, CrossTreeResolution> = {
+      'ai-act-applicability-agrifood:start': {
+        status: 'available',
+        treeId: 'ai-act-applicability-agrifood' as TreeId,
+        nodeId: 'start' as NodeId,
+        treeTitle: { en: 'EU AI Act Applicability', nl: 'Toepasbaarheid EU AI-verordening' },
+        nodeTitle: { en: 'Scope check', nl: 'Reikwijdte' },
+        languages: ['en' as LanguageTag, 'nl' as LanguageTag],
+        defaultLanguage: 'en' as LanguageTag,
+      },
+    }
+
+    const html = renderToStaticMarkup(
+      <TreeView
+        page={loaded}
+        tree={ethics}
+        externalTargets={resolved}
+        backTarget={{ href: '/ethics-data-governance', title: 'Agrifood AI Ethics' }}
+      />,
+    )
+    expect(html).toContain('href="/ethics-data-governance"')
+    expect(html).toContain('Back to: Agrifood AI Ethics')
+    expect(html).toContain('data-external-target="ai-act-applicability-agrifood:start"')
+
+    const unavailableHtml = renderToStaticMarkup(
+      <TreeView
+        page={loaded}
+        tree={ethics}
+        externalTargets={{
+          'ai-act-applicability-agrifood:start': {
+            status: 'unavailable',
+            treeId: 'ai-act-applicability-agrifood' as TreeId,
+            nodeId: 'start' as NodeId,
+            reason: 'tree-not-found',
+          },
+        }}
+      />,
+    )
+    expect(unavailableHtml).toContain('data-external-unavailable=""')
+    expect(unavailableHtml).toContain('External tree unavailable')
   })
 })
