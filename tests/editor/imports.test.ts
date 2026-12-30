@@ -34,8 +34,19 @@ async function files(dir: string): Promise<string[]> {
 }
 
 describe('the editor’s client components (34.4)', () => {
-  test('import of src/ only tree/measure.ts, tree/grammar.ts, markdown.ts, contrast.ts, components/Explainer.tsx and **[#234]** components/slide-gate.ts at run time, and of their own folder', async () => {
-    const allowed = new Set(['tree/measure.ts', 'tree/grammar.ts', 'markdown.ts', 'contrast.ts', 'components/Explainer.tsx', 'components/slide-gate.ts'])
+  test('import of src/ only approved pure modules, V2 UI primitives, and shared client seams at run time', async () => {
+    const allowed = new Set([
+      'tree/measure.ts',
+      'tree/grammar.ts',
+      'tree/bubble-shape.ts',
+      'markdown.ts',
+      'contrast.ts',
+      'components/Explainer.tsx',
+      'components/slide-gate.ts',
+      'components/bubble-shape-context.ts',
+      'components/BubbleShape.tsx',
+      'components/ui/index.ts',
+    ])
     for (const file of await files(path.join(src, 'editor'))) {
       const text = await readFile(file, 'utf8')
       if (!text.startsWith("'use client'")) continue
@@ -45,7 +56,8 @@ describe('the editor’s client components (34.4)', () => {
         if (!specifier.startsWith('.')) continue // a package
         const target = resolved(file, specifier)
         const inEditor = target.startsWith('editor/')
-        expect(inEditor || allowed.has(target), `${path.basename(file)} imports ${target}`).toBe(true)
+        const inUi = target.startsWith('components/ui/')
+        expect(inEditor || inUi || allowed.has(target), `${path.basename(file)} imports ${target}`).toBe(true)
       }
     }
   })
@@ -59,12 +71,17 @@ describe('the editor’s client components (34.4)', () => {
     expect(runtimeImports(await readFile(path.join(src, 'editor', 'Editor.tsx'), 'utf8'))).toContain('../components/slide-gate.ts')
   })
 
-  test('the four modules they import are pure: no node: module, no ajv, no schema', async () => {
-    for (const name of ['tree/measure.ts', 'tree/grammar.ts', 'markdown.ts', 'contrast.ts']) {
+  test('bubble-shape-context.ts imports nothing but React, and Editor.tsx fills it (#286)', async () => {
+    expect(runtimeImports(await readFile(path.join(src, 'components', 'bubble-shape-context.ts'), 'utf8'))).toEqual(['react'])
+    expect(runtimeImports(await readFile(path.join(src, 'editor', 'Editor.tsx'), 'utf8'))).toContain('../components/bubble-shape-context.ts')
+  })
+
+  test('the pure modules they import are pure: no node: module, no ajv, no schema', async () => {
+    for (const name of ['tree/measure.ts', 'tree/grammar.ts', 'tree/bubble-shape.ts', 'markdown.ts', 'contrast.ts']) {
       const imports = runtimeImports(await readFile(path.join(src, name), 'utf8'))
       expect(imports.filter((i) => i.startsWith('node:') || i.includes('ajv') || i.includes('schemas/')), name).toEqual([])
       for (const relative of imports.filter((i) => i.startsWith('.'))) {
-        expect(['tree/measure.ts', 'tree/grammar.ts'], `${name} imports ${relative}`).toContain(resolved(path.join(src, name), relative))
+        expect(['tree/measure.ts', 'tree/grammar.ts', 'tree/bubble-shape.ts'], `${name} imports ${relative}`).toContain(resolved(path.join(src, name), relative))
       }
     }
   })

@@ -373,6 +373,14 @@ export interface Chrome {
   backgroundOpacity: string
   backgroundImageHint: string
   backgroundContrast: string
+  bubbleShape: string
+  bubbleShapeCircle: string
+  bubbleShapeCustom: string
+  bubbleShapeSeed: string
+  bubbleShapeRandomize: string
+  bubbleShapeStyle: string
+  bubbleShapeOrganic: string
+  bubbleShapePuffy: string
   fontBodyHint: string
   fontHeadingHint: string
   fontLicenceHint: string
@@ -660,6 +668,14 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     backgroundOpacity: 'Opacity',
     backgroundImageHint: 'A picture behind the whole page, over the Page colour, covering the window. The lower its opacity, the more of the Page colour shows through.',
     backgroundContrast: 'Text on the page over the picture is not measured for contrast: a low opacity keeps it readable.',
+    bubbleShape: 'Bubble shape',
+    bubbleShapeCircle: 'Classic circle (default)',
+    bubbleShapeCustom: 'Custom seed shape',
+    bubbleShapeSeed: 'Shape seed',
+    bubbleShapeRandomize: 'Randomize seed',
+    bubbleShapeStyle: 'Contour style',
+    bubbleShapeOrganic: 'Organic',
+    bubbleShapePuffy: 'Puffy cloud',
     fontBodyHint: 'The font of the running text: descriptions, Sources, the side-bubble buttons and captions.',
     fontHeadingHint: "The font of the titles: the tree's name, each step's title, the Sources heading and the words on the Yes and No buttons.",
     fontLicenceHint: 'A font is shared with this tree, so its licence must allow that, and the tree says which it is. A font whose licence you cannot name does not belong in it.',
@@ -914,6 +930,14 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     backgroundOpacity: 'Dekking',
     backgroundImageHint: 'Een afbeelding achter de hele pagina, over de kleur Pagina, die het venster vult. Hoe lager de dekking, hoe meer van de kleur Pagina erdoor schijnt.',
     backgroundContrast: 'Tekst op de pagina boven de afbeelding wordt niet op contrast gemeten: een lage dekking houdt hem leesbaar.',
+    bubbleShape: 'Bubbelvorm',
+    bubbleShapeCircle: 'Klassieke cirkel (standaard)',
+    bubbleShapeCustom: 'Aangepaste vorm op basis van seed',
+    bubbleShapeSeed: 'Vorm-seed',
+    bubbleShapeRandomize: 'Willekeurige seed',
+    bubbleShapeStyle: 'Vormstijl',
+    bubbleShapeOrganic: 'Organisch',
+    bubbleShapePuffy: 'Wolkachtig',
     fontBodyHint: 'Het lettertype van de lopende tekst: beschrijvingen, bronnen, de knoppen van de zijbubbels en bijschriften.',
     fontHeadingHint: 'Het lettertype van de titels: de naam van de boom, de titel van elke stap, de kop Bronnen en de woorden op de knoppen Ja en Nee.',
     fontLicenceHint: 'Een lettertype wordt met deze boom gedeeld, dus de licentie moet dat toestaan, en de boom zegt welke het is. Een lettertype waarvan je de licentie niet kunt noemen, hoort er niet in.',

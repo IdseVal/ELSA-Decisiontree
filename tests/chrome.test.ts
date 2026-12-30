@@ -102,4 +102,47 @@ describe('the chrome strings', () => {
     expect([chrome('en').preview, chrome('en').backToEditor]).toEqual(['Preview', 'Back to the editor'])
     expect([chrome('nl').preview, chrome('nl').backToEditor]).toEqual(['Voorbeeld', 'Terug naar de editor'])
   })
+
+  test('bubbleShape chrome strings match application.md 3.2 in en and nl (#286)', () => {
+    const en = chrome('en')
+    const nl = chrome('nl')
+    expect([
+      en.bubbleShape,
+      en.bubbleShapeCircle,
+      en.bubbleShapeCustom,
+      en.bubbleShapeSeed,
+      en.bubbleShapeRandomize,
+      en.bubbleShapeStyle,
+      en.bubbleShapeOrganic,
+      en.bubbleShapePuffy,
+    ]).toEqual([
+      'Bubble shape',
+      'Classic circle (default)',
+      'Custom seed shape',
+      'Shape seed',
+      'Randomize seed',
+      'Contour style',
+      'Organic',
+      'Puffy cloud',
+    ])
+    expect([
+      nl.bubbleShape,
+      nl.bubbleShapeCircle,
+      nl.bubbleShapeCustom,
+      nl.bubbleShapeSeed,
+      nl.bubbleShapeRandomize,
+      nl.bubbleShapeStyle,
+      nl.bubbleShapeOrganic,
+      nl.bubbleShapePuffy,
+    ]).toEqual([
+      'Bubbelvorm',
+      'Klassieke cirkel (standaard)',
+      'Aangepaste vorm op basis van seed',
+      'Vorm-seed',
+      'Willekeurige seed',
+      'Vormstijl',
+      'Organisch',
+      'Wolkachtig',
+    ])
+  })
 })

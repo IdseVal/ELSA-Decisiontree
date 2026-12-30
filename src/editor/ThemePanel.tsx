@@ -29,13 +29,17 @@
  * is. Text over the picture cannot be measured without reading its pixels, so the panel says so
  * beside the slider rather than pretending to a ratio.
  */
+import { Shuffle } from '@phosphor-icons/react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { Chrome } from '../chrome.ts'
+import { BubbleShapeMiniature } from '../components/BubbleShape.tsx'
+import { Badge, Button, Input, SurfaceBezel, Switch } from '../components/ui/index.ts'
 import { shortfalls, type Shortfall } from '../contrast.ts'
 import type { FontLicence } from '../fonts.ts'
+import { BUBBLE_SHAPE_SEED_MAX, BUBBLE_SHAPE_SEED_MIN, DEFAULT_BUBBLE_SHAPE_SEED } from '../tree/bubble-shape.ts'
 import { refusedInFamily } from '../tree/grammar.ts'
-import type { ColourRole, Colours, FontFamily, FontFile, Logo, Theme } from '../tree/types.ts'
+import type { BubbleShapeConfig, BubbleShapeStyle, ColourRole, Colours, FontFamily, FontFile, Logo, Theme } from '../tree/types.ts'
 import { useEditor } from './Editor.tsx'
 import { heldToLimit } from './Field.tsx'
 import { Hint } from './Hint.tsx'
@@ -113,6 +117,14 @@ export type ThemeWords = Pick<
   | 'backgroundOpacity'
   | 'backgroundImageHint'
   | 'backgroundContrast'
+  | 'bubbleShape'
+  | 'bubbleShapeCircle'
+  | 'bubbleShapeCustom'
+  | 'bubbleShapeSeed'
+  | 'bubbleShapeRandomize'
+  | 'bubbleShapeStyle'
+  | 'bubbleShapeOrganic'
+  | 'bubbleShapePuffy'
   | 'fontBodyHint'
   | 'fontHeadingHint'
   | 'fontLicenceHint'
@@ -184,19 +196,27 @@ export function ThemePanel({
   licences: readonly FontLicence[]
 }) {
   const router = useRouter()
-  const { setTree, readOnly } = useEditor()
+  const { setTree, setBubbleShape, readOnly } = useEditor()
   const [theme, setTheme] = useState<Theme>(initialTheme ?? {})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [lastSeed, setLastSeed] = useState<number>(initialTheme?.bubbleShape?.seed ?? DEFAULT_BUBBLE_SHAPE_SEED)
+  const [lastStyle, setLastStyle] = useState<BubbleShapeStyle>(initialTheme?.bubbleShape?.style ?? 'organic')
+  const [seedText, setSeedText] = useState<string>(String(initialTheme?.bubbleShape?.seed ?? DEFAULT_BUBBLE_SHAPE_SEED))
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** **[#274]** The opacity's own wait, so a colour and the opacity changed together are two writes, neither lost. */
   const settleOpacity = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const settleShape = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const shapeToggleId = useId()
+  const seedInputId = useId()
+  const styleLabelId = useId()
   const disabled = busy || readOnly
 
   useEffect(
     () => () => {
       clearTimeout(settle.current ?? undefined)
       clearTimeout(settleOpacity.current ?? undefined)
+      clearTimeout(settleShape.current ?? undefined)
     },
     [],
   )
@@ -221,8 +241,10 @@ export function ThemePanel({
         return false
       }
       const written = answer.body as WriteResponse
-      // A colour or **[#274]** an opacity still settling is newer than the answer: the answer must not paint it back.
-      if (!settle.current && !settleOpacity.current) setTheme(written.manifest?.theme ?? {})
+      if (!settle.current && !settleOpacity.current && !settleShape.current) {
+        setTheme(written.manifest?.theme ?? {})
+        setBubbleShape(written.manifest?.theme?.bubbleShape)
+      }
       setTree(written.tree)
       router.refresh()
       return true
@@ -307,6 +329,93 @@ export function ThemePanel({
   const removeBackground = (): Promise<boolean> => {
     settledOpacity()
     return save('background-image', null)
+  }
+
+  const bubbleShape = theme.bubbleShape
+  const settledShape = (): void => {
+    clearTimeout(settleShape.current ?? undefined)
+    settleShape.current = null
+  }
+  const applyBubbleShape = (next: BubbleShapeConfig | undefined): void => {
+    setTheme((held) => {
+      if (next) return { ...held, bubbleShape: next }
+      const { bubbleShape: _removed, ...rest } = held
+      return rest
+    })
+    setBubbleShape(next)
+  }
+  const toggleBubbleShape = (enabled: boolean): void => {
+    settledShape()
+    if (!enabled) {
+      applyBubbleShape(undefined)
+      void save('bubbleShape', null)
+      return
+    }
+    const next: BubbleShapeConfig = { seed: lastSeed, style: lastStyle }
+    setSeedText(String(next.seed))
+    applyBubbleShape(next)
+    void save('bubbleShape', next)
+  }
+  const changeSeedText = (raw: string): void => {
+    setSeedText(raw)
+    const trimmed = raw.trim()
+    if (!/^-?\d+$/.test(trimmed)) return
+    const parsed = Number(trimmed)
+    if (!Number.isSafeInteger(parsed) || parsed < BUBBLE_SHAPE_SEED_MIN || parsed > BUBBLE_SHAPE_SEED_MAX) return
+    const normalized = parsed === 0 ? 0 : parsed
+    const next: BubbleShapeConfig = { seed: normalized, style: bubbleShape?.style ?? lastStyle }
+    setLastSeed(normalized)
+    applyBubbleShape(next)
+    clearTimeout(settleShape.current ?? undefined)
+    settleShape.current = setTimeout(() => {
+      settleShape.current = null
+      void save('bubbleShape', next)
+    }, COLOUR_SETTLE_MS)
+  }
+  const blurSeed = (): void => {
+    if (!bubbleShape) return
+    const trimmed = seedText.trim()
+    if (/^-?\d+$/.test(trimmed)) {
+      const parsed = Number(trimmed)
+      if (Number.isFinite(parsed)) {
+        const clamped = Math.min(BUBBLE_SHAPE_SEED_MAX, Math.max(BUBBLE_SHAPE_SEED_MIN, Math.trunc(parsed))) || 0
+        if (clamped !== bubbleShape.seed) {
+          settledShape()
+          const next: BubbleShapeConfig = { seed: clamped, style: bubbleShape.style }
+          setLastSeed(clamped)
+          setSeedText(String(clamped))
+          applyBubbleShape(next)
+          void save('bubbleShape', next)
+          return
+        }
+        setSeedText(String(bubbleShape.seed))
+        if (settleShape.current) {
+          settledShape()
+          void save('bubbleShape', bubbleShape)
+        }
+        return
+      }
+    }
+    setSeedText(String(bubbleShape.seed))
+  }
+  const randomizeSeed = (): void => {
+    settledShape()
+    const current = bubbleShape?.seed ?? lastSeed
+    let fresh = Math.floor(Math.random() * 999_999) + 1
+    if (fresh === current) fresh += 1
+    const next: BubbleShapeConfig = { seed: fresh, style: bubbleShape?.style ?? lastStyle }
+    setLastSeed(fresh)
+    setSeedText(String(fresh))
+    applyBubbleShape(next)
+    void save('bubbleShape', next)
+  }
+  const changeStyle = (style: BubbleShapeStyle): void => {
+    if (!bubbleShape || bubbleShape.style === style) return
+    settledShape()
+    const next: BubbleShapeConfig = { seed: bubbleShape.seed, style }
+    setLastStyle(style)
+    applyBubbleShape(next)
+    void save('bubbleShape', next)
   }
 
   const families = theme.fonts ?? []
@@ -396,6 +505,93 @@ export function ThemePanel({
         ) : (
           <FilePicker label={words.uploadBackgroundImage} accept="image/png,image/jpeg,image/webp" disabled={disabled} onFile={uploadBackground} />
         )}
+      </div>
+
+      <div className="theme-part w-full" data-part="bubble-shape">
+        <h5>{words.bubbleShape}</h5>
+        <SurfaceBezel variant="panel" className="w-full" innerClassName="p-3.5 space-y-3.5">
+          <div
+            className="flex flex-col items-center gap-2 rounded-xl border border-elsa-rule-soft bg-elsa-bg px-3 py-3"
+            data-bubble-shape-preview={bubbleShape ? bubbleShape.style : 'circle'}
+            data-bubble-shape-seed={bubbleShape ? String(bubbleShape.seed) : ''}
+          >
+            <BubbleShapeMiniature shape={bubbleShape} width={156} height={104} />
+            <Badge variant={bubbleShape ? 'secondary' : 'outline'}>
+              {bubbleShape
+                ? `#${bubbleShape.seed} · ${bubbleShape.style === 'puffy' ? words.bubbleShapePuffy : words.bubbleShapeOrganic}`
+                : words.bubbleShapeCircle}
+            </Badge>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor={shapeToggleId} className="cursor-pointer font-elsa-body text-xs font-medium text-elsa-text">
+              {bubbleShape ? words.bubbleShapeCustom : words.bubbleShapeCircle}
+            </label>
+            <Switch
+              id={shapeToggleId}
+              checked={bubbleShape !== undefined}
+              onCheckedChange={toggleBubbleShape}
+              disabled={disabled}
+              aria-label={words.bubbleShapeCustom}
+            />
+          </div>
+
+          {bubbleShape ? (
+            <div className="space-y-3 border-t border-elsa-rule-soft pt-3">
+              <div className="space-y-1.5">
+                <label htmlFor={seedInputId} className="block font-elsa-body text-xs font-medium text-elsa-text-muted">
+                  {words.bubbleShapeSeed}
+                </label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id={seedInputId}
+                    type="number"
+                    step={1}
+                    min={BUBBLE_SHAPE_SEED_MIN}
+                    max={BUBBLE_SHAPE_SEED_MAX}
+                    value={seedText}
+                    disabled={readOnly}
+                    onChange={(event) => changeSeedText(event.currentTarget.value)}
+                    onBlur={blurSeed}
+                    className="h-9 text-xs tabular-nums"
+                  />
+                  <Button variant="outline" size="sm" onClick={randomizeSeed} disabled={disabled} className="shrink-0">
+                    <Shuffle weight="light" className="size-4" aria-hidden="true" />
+                    {words.bubbleShapeRandomize}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span id={styleLabelId} className="block font-elsa-body text-xs font-medium text-elsa-text-muted">
+                  {words.bubbleShapeStyle}
+                </span>
+                <div role="radiogroup" aria-labelledby={styleLabelId} className="grid grid-cols-2 gap-2">
+                  <Button
+                    role="radio"
+                    aria-checked={bubbleShape.style === 'organic'}
+                    variant={bubbleShape.style === 'organic' ? 'primary' : 'outline'}
+                    size="sm"
+                    disabled={disabled}
+                    onClick={() => changeStyle('organic')}
+                  >
+                    {words.bubbleShapeOrganic}
+                  </Button>
+                  <Button
+                    role="radio"
+                    aria-checked={bubbleShape.style === 'puffy'}
+                    variant={bubbleShape.style === 'puffy' ? 'primary' : 'outline'}
+                    size="sm"
+                    disabled={disabled}
+                    onClick={() => changeStyle('puffy')}
+                  >
+                    {words.bubbleShapePuffy}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </SurfaceBezel>
       </div>
 
       <div className="theme-part" data-part="fonts">

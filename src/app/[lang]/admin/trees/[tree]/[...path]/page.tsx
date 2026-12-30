@@ -100,6 +100,7 @@ export default async function EditorPage({ params }: Props) {
       revision={entry.meta.revision}
       violations={draft.advisory.filter((violation) => violation.file in nodes)}
       tree={{ advisory: entry.advisory.length, published: entry.published, servable: entry.servable }}
+      initialBubbleShape={draft.manifest.theme?.bubbleShape}
     >
       {/*
         The draft's Theme, so a colour changed in the draft is seen before publishing (13.1,
@@ -391,6 +392,14 @@ function themeWords(ui: Chrome): ThemeWords {
     backgroundOpacity: ui.backgroundOpacity,
     backgroundImageHint: ui.backgroundImageHint,
     backgroundContrast: ui.backgroundContrast,
+    bubbleShape: ui.bubbleShape,
+    bubbleShapeCircle: ui.bubbleShapeCircle,
+    bubbleShapeCustom: ui.bubbleShapeCustom,
+    bubbleShapeSeed: ui.bubbleShapeSeed,
+    bubbleShapeRandomize: ui.bubbleShapeRandomize,
+    bubbleShapeStyle: ui.bubbleShapeStyle,
+    bubbleShapeOrganic: ui.bubbleShapeOrganic,
+    bubbleShapePuffy: ui.bubbleShapePuffy,
     fontBodyHint: ui.fontBodyHint,
     fontHeadingHint: ui.fontHeadingHint,
     fontLicenceHint: ui.fontLicenceHint,
