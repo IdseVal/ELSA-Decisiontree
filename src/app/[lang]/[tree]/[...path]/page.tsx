@@ -44,11 +44,13 @@ export default async function NodePage(props: Props) {
   const authors = currentStore.authors(found.tree.id)
 
   const externalTargets: Record<string, CrossTreeResolution> = {}
-  for (const relation of linksOf(page.centre.node).relations) {
-    if (relation.target.kind === 'external') {
-      const key = `${relation.target.treeId}:${relation.target.nodeId}`
-      if (!(key in externalTargets)) {
-        externalTargets[key] = currentStore.resolveCrossTreeTarget(relation.target)
+  for (const node of [page.centre.node, ...page.neighbours.placed.map((placed) => placed.node)]) {
+    for (const relation of linksOf(node).relations) {
+      if (relation.target.kind === 'external') {
+        const key = `${relation.target.treeId}:${relation.target.nodeId}`
+        if (!(key in externalTargets)) {
+          externalTargets[key] = currentStore.resolveCrossTreeTarget(relation.target)
+        }
       }
     }
   }

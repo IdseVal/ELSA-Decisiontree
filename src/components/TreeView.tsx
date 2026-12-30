@@ -156,7 +156,7 @@ export function TreeView<N extends AnyNode>({
     open: isCentre ? open : null,
     links,
     bubbleShape: tree.manifest.theme?.bubbleShape,
-    externalTargets: isCentre ? externalTargets : undefined,
+    externalTargets,
     backTarget: isCentre ? backTarget : null,
     startAgainTarget,
     edit: isCentre || !edit ? edit : { ...edit, slots: {} },
