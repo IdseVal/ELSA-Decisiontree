@@ -4,7 +4,7 @@
  * compared field by field to tell a collaborator's write from one's own. **[#172]** And the
  * cap a field's typing stops at (28.4, amended). Pure; the client components import it.
  */
-import { countedLength, estimatedLines } from '../tree/measure.ts'
+import { countedLength } from '../tree/measure.ts'
 import type { DraftNode, LocalisedText } from '../tree/types.ts'
 import type { FieldLimit } from './mode.ts'
 
@@ -36,8 +36,8 @@ function cappedLength(text: string): number {
  * description of three lines and 42 characters takes no 43rd.
  */
 export function fitsLimit(text: string, limit: FieldLimit, before: string): boolean {
-  const within = cappedLength(text) <= limit.characters && (limit.lines === undefined || estimatedLines(text) <= limit.lines)
-  const noLonger = cappedLength(text) <= cappedLength(before) && (limit.lines === undefined || estimatedLines(text) <= estimatedLines(before))
+  const within = cappedLength(text) <= limit.characters
+  const noLonger = cappedLength(text) <= cappedLength(before)
   return within || noLonger
 }
 
@@ -92,8 +92,7 @@ export function keyOf(nodeId: string, keyPath: string): string {
  */
 export function valueAt(node: DraftNode | undefined, path: string, lang: string | null): string | undefined {
   if (!node) return undefined
-  // **[#179]** The draft's `terminal.label` is read as `label` (toDraftNode).
-  const found = path === 'terminal.label' ? node.label : walk(node, path)
+  const found = path === 'terminal.label' ? (node.kind === 'terminal' ? node.terminal.label : undefined) : walk(node, path)
   if (lang === null) return typeof found === 'string' ? found : undefined
   const localised = found as LocalisedText | undefined
   const text = localised?.[lang]
@@ -132,12 +131,15 @@ export function fieldValues(node: DraftNode): Record<string, string> {
     out[`images[${i}].credit`] = image.credit
   })
   node.options.forEach((option, i) => localised(`options[${i}].title`, option.title))
-  // **[#222]** A next step's words, by its place: a move repaints each label field from here (41.7 item 4).
-  node.answers?.forEach((answer, i) => localised(`answers[${i}].label`, answer.label))
+  if (node.kind === 'step') {
+    node.relations.forEach((relation, i) => localised(`relations[${i}].label`, relation.label))
+  }
   node.explainers.forEach((explainer, i) => {
     localised(`explainers[${i}].term`, explainer.term)
     localised(`explainers[${i}].text`, explainer.text)
   })
-  localised('terminal.label', node.label)
+  if (node.kind === 'terminal') {
+    localised('terminal.label', node.terminal.label)
+  }
   return out
 }

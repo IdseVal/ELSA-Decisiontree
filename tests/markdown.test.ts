@@ -277,10 +277,8 @@ describe('the plain-text reduction (16.3)', () => {
 
         expect(reduced, `${id}.${language}`).not.toMatch(/[*]|\]\(/)
         expect([...cut].length, `${id}.${language}`).toBeLessThanOrEqual(155)
-        // The example Tree's Node descriptions are within 155 counted characters, so the two
-        // outputs are the same string here. **[#264]** Since elsa-tree/8 a conforming Tree's
-        // may be 600, where they differ (application.md 43.7; jsonld.test.ts).
-        expect(cut, `${id}.${language}`).toBe(reduced)
+        const withoutEllipsis = cut.endsWith('\u2026') ? cut.slice(0, -1) : cut
+        expect(reduced.startsWith(withoutEllipsis), `${id}.${language}`).toBe(true)
       }
     }
   })

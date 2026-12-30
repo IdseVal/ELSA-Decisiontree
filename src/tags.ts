@@ -32,7 +32,7 @@ function tagWords(tag: LocalisedText, shown: string): string {
 }
 
 /** The keys of a Tree's tags as `tagWords` reads them; a tag with no text in any language is left out. */
-export function treeTagKeys(tags: LocalisedText[] | undefined, shown: string): string[] {
+export function treeTagKeys(tags: readonly LocalisedText[] | undefined, shown: string): string[] {
   return (tags ?? []).map((tag) => tagWords(tag, shown)).filter((text) => text !== '').map(tagKey)
 }
 
@@ -40,7 +40,7 @@ export function treeTagKeys(tags: LocalisedText[] | undefined, shown: string): s
  * Every tag of `trees`, given in `id` order with the language each is shown in, once per key, in
  * the order of `lang`'s alphabet, letter case aside.
  */
-export function tagOptions(trees: Array<{ tags: LocalisedText[] | undefined; shown: string }>, lang: string): TagOption[] {
+export function tagOptions(trees: Array<{ tags: readonly LocalisedText[] | undefined; shown: string }>, lang: string): TagOption[] {
   const options = new Map<string, string>()
   for (const { tags, shown } of trees) {
     for (const tag of tags ?? []) {

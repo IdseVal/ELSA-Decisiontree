@@ -1,0 +1,509 @@
+{
+  "$schema": "/schemas/elsa-graph-1.json",
+  "format": "elsa-graph/1",
+  "languages": [
+    "en",
+    "nl"
+  ],
+  "root": "start",
+  "startPage": {
+    "title": {
+      "en": "Agrifood AI Ethics & Data Governance Guide",
+      "nl": "Gids AI-ethiek en datagovernance in agrifood"
+    },
+    "description": {
+      "en": "Complement legal compliance with responsible agrifood data stewardship. This companion knowledge graph helps researchers, cooperatives, and agritech developers evaluate [farmer data sovereignty](#data-sovereignty), GDPR personal-data boundaries, ecological and regional dataset bias, and transparent farmer consent — with direct links back to the **EU AI Act Applicability Graph**.",
+      "nl": "Vul juridische naleving aan met verantwoord databeheer in de agrifoodsector. Deze bijbehorende kennisgrafiek helpt onderzoekers, coöperaties en agritech-ontwikkelaars bij het beoordelen van [datasoevereiniteit van boeren](#data-sovereignty), AVG-grenzen voor persoonsgegevens, ecologische en regionale bias in datasets en transparante toestemming — met directe terugkoppelingen naar de **EU AI-verordening toepasbaarheidsgrafiek**."
+    },
+    "buttonLabel": {
+      "en": "Start governance review",
+      "nl": "Start governancetoets"
+    },
+    "image": {
+      "file": "cover-governance.svg",
+      "description": {
+        "en": "Connected diagram illustrating farm data stewardship, bias auditing, and transparent consent",
+        "nl": "Verbonden diagram dat databeheer op de boerderij, bias-audits en transparante toestemming verbeeldt"
+      },
+      "credit": "Illustration created for ELSA-Decisiontree V2, CC0 1.0"
+    },
+    "explainers": [
+      {
+        "id": "data-sovereignty",
+        "term": {
+          "en": "farmer data sovereignty",
+          "nl": "datasoevereiniteit van boeren"
+        },
+        "text": {
+          "en": "The principle recognised in the EU Code of Conduct on Agricultural Data Sharing and the EU Data Act that the farm operator generating agronomic data retains transparent control over who accesses, reuses, and monetises it.",
+          "nl": "Het beginsel uit de EU-gedragscode voor het delen van landbouwgegevens en de EU Dataverordening dat de agrarisch ondernemer controle houdt over wie toegang heeft tot teelt- en bedrijfsdata en waarvoor deze worden hergebruikt."
+        }
+      }
+    ]
+  },
+  "title": {
+    "en": "Agrifood AI Ethics & Data Governance Guide",
+    "nl": "Gids AI-ethiek en datagovernance in agrifood"
+  },
+  "description": {
+    "en": "Companion knowledge graph for responsible agrifood AI: farm data ownership, EU Data Act & GDPR boundaries, dataset bias audits, and farmer-centred explainability.",
+    "nl": "Bijbehorende kennisgrafiek voor verantwoorde agrifood-AI: eigendom van bedrijfsdata, EU Dataverordening & AVG-grenzen, bias-audits en uitlegbaarheid voor boeren."
+  },
+  "tags": [
+    {
+      "en": "Agrifood",
+      "nl": "Agrifood"
+    },
+    {
+      "en": "Data Governance",
+      "nl": "Datagovernance"
+    },
+    {
+      "en": "Ethics",
+      "nl": "Ethiek"
+    },
+    {
+      "en": "GDPR",
+      "nl": "AVG"
+    }
+  ],
+  "metadata": {
+    "version": "1.0",
+    "author": "ELSA-Lab for sustainable food systems, Wageningen University & Research",
+    "licence": "CC BY 4.0 (CONTENT-LICENSE at the repository root)"
+  },
+  "theme": {
+    "colours": {
+      "background": "#f6faf6",
+      "surface": "#ffffff",
+      "text": "#1a2b1e",
+      "text-muted": "#4a5d4e",
+      "accent": "#1b6b3a",
+      "accent-secondary": "#2d5a8c",
+      "danger": "#b42318"
+    },
+    "bubbleShape": {
+      "seed": 42,
+      "style": "organic"
+    }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "title": {
+        "en": "Does your agrifood dataset contain personal or farm-originating data?",
+        "nl": "Bevat uw agrifood-dataset persoons- of bedrijfsgebonden data?"
+      },
+      "description": {
+        "en": "Precision-farming platforms routinely combine parcel telemetry, machinery logs, livestock sensors, and operator schedules. Whenever data can identify a sole-proprietor farmer or seasonal worker, it qualifies as [personal data](#personal-data) under the GDPR — alongside commercial sharing rights under the **EU Data Act (Regulation (EU) 2023/2854)**.\n\nOpen the two side bubbles to compare farm data rights and GDPR legal bases, or jump back to the **EU AI Act Applicability Graph** if you have not yet checked regulatory scope.",
+        "nl": "Precisielandbouwplatforms combineren perceeltelemetrie, machinelogs, veesensoren en werkroosters. Zodra gegevens herleidbaar zijn tot een individuele boer of seizoensmedewerker, vormen zij [persoonsgegevens](#personal-data) onder de AVG — naast de deelrechten uit de **EU Dataverordening (Verordening (EU) 2023/2854)**.\n\nOpen de twee zijbubbels voor rechten op landbouwdata en AVG-grondslagen, of ga terug naar de **EU AI-verordening toepasbaarheidsgrafiek** als u het juridisch bereik nog niet hebt getoetst."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "position": {
+        "x": 360,
+        "y": 0
+      },
+      "sources": [
+        {
+          "id": "gdpr-art-4",
+          "kind": "legal",
+          "label": {
+            "en": "Regulation (EU) 2016/679 (GDPR), Article 4 & Article 6",
+            "nl": "Verordening (EU) 2016/679 (AVG), artikel 4 & artikel 6"
+          },
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+        },
+        {
+          "id": "data-act",
+          "kind": "legal",
+          "label": {
+            "en": "Regulation (EU) 2023/2854 (EU Data Act)",
+            "nl": "Verordening (EU) 2023/2854 (EU Dataverordening)"
+          },
+          "url": "https://eur-lex.europa.eu/eli/reg/2023/2854/oj"
+        }
+      ],
+      "images": [
+        {
+          "file": "farm-data.svg",
+          "description": {
+            "en": "Stylised agricultural field with structured farm-data record card",
+            "nl": "Gestileerd akkerlandschap met gestructureerde landbouwdatakaart"
+          },
+          "credit": "Illustration created for ELSA-Decisiontree V2, CC0 1.0",
+          "source": "data-act"
+        }
+      ],
+      "relations": [
+        {
+          "label": {
+            "en": "Identifiable farm or worker data — audit data quality & bias",
+            "nl": "Herleidbare boer- of werknemersdata — toets datakwaliteit & bias"
+          },
+          "target": "data-quality-bias"
+        },
+        {
+          "label": {
+            "en": "Strictly anonymised agronomic telemetry — review transparency",
+            "nl": "Strikt geanonimiseerde teeltdata — bekijk transparantie"
+          },
+          "target": "transparency-consent"
+        },
+        {
+          "label": {
+            "en": "Check EU AI Act legal applicability first",
+            "nl": "Toets eerst toepasbaarheid van de EU AI-verordening"
+          },
+          "target": "ai-act-applicability-agrifood:start"
+        }
+      ],
+      "options": [
+        {
+          "title": {
+            "en": "Farm data rights & EU Data Act",
+            "nl": "Rechten op landbouwdata & EU Dataverordening"
+          },
+          "target": "farm-data-rights"
+        },
+        {
+          "title": {
+            "en": "GDPR legal bases for agritech",
+            "nl": "AVG-grondslagen voor agritech"
+          },
+          "target": "gdpr-legal-bases"
+        }
+      ],
+      "explainers": [
+        {
+          "id": "personal-data",
+          "term": {
+            "en": "personal data",
+            "nl": "persoonsgegevens"
+          },
+          "text": {
+            "en": "Any information relating to an identified or identifiable natural person; in European agriculture, parcel coordinates or machinery logs tied to a family farm often identify the farmer directly (GDPR Article 4(1)).",
+            "nl": "Alle informatie over een geïdentificeerde of identificeerbare natuurlijke persoon; in de Europese landbouw herleiden perceelcoördinaten of machinelogs vaak rechtstreeks naar de boer (AVG artikel 4, punt 1)."
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-quality-bias",
+      "title": {
+        "en": "Have you audited dataset representativeness and agrifood bias?",
+        "nl": "Hebt u representativiteit en bias in uw agrifood-dataset getoetst?"
+      },
+      "description": {
+        "en": "Models trained exclusively on large capital-intensive farms or narrow climate zones systematically underperform on diverse soil types, organic rotations, or smaller mixed farms — creating severe [dataset shift](#dataset-shift) and inequitable advisory outcomes.\n\nUnder **AI Act Article 10** (for high-risk systems) and ELSA responsible-innovation standards, training, validation, and testing datasets must be examined for coverage gaps, measurement noise, and unfair socio-economic impacts.",
+        "nl": "Modellen die uitsluitend zijn getraind op grootschalige intensieve bedrijven of één klimaatzone presteren structureel slechter op andere grondsoorten, biologische teeltrotaties of kleinere gemengde bedrijven — wat leidt tot [dataset-verschuiving](#dataset-shift) en ongelijke adviezen.\n\nOnder **artikel 10 van de AI-verordening** (voor hoog-risicosystemen) en ELSA-normen voor verantwoorde innovatie moeten trainings-, validatie- en testsets worden getoetst op dekkingslacunes, meetruis en ongewenste sociaaleconomische effecten."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "position": {
+        "x": 160,
+        "y": 240
+      },
+      "sources": [
+        {
+          "id": "ai-act-art-10",
+          "kind": "legal",
+          "label": {
+            "en": "Article 10 EU AI Act (data and data governance)",
+            "nl": "Artikel 10 EU AI-verordening (data en datagovernance)"
+          },
+          "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02024R1689-20260727#art_10"
+        },
+        {
+          "id": "fao-ai-ethics",
+          "kind": "literature",
+          "label": {
+            "en": "Wageningen ELSA-Lab / FAO Principles on Responsible AI in Agriculture",
+            "nl": "Wageningen ELSA-Lab / FAO-principes voor verantwoorde AI in de landbouw"
+          },
+          "url": "https://www.fao.org/digital-agriculture/en"
+        }
+      ],
+      "images": [
+        {
+          "file": "bias-audit.svg",
+          "description": {
+            "en": "Balanced scale symbolising representative agrifood datasets and fairness auditing",
+            "nl": "Evenwichtige weegschaal als symbool voor representatieve agrifood-datasets en bias-audits"
+          },
+          "credit": "Illustration created for ELSA-Decisiontree V2, CC0 1.0",
+          "source": "ai-act-art-10"
+        }
+      ],
+      "relations": [
+        {
+          "label": {
+            "en": "Audit complete — proceed to transparency & consent",
+            "nl": "Audit voltooid — ga door naar transparantie & toestemming"
+          },
+          "target": "transparency-consent"
+        },
+        {
+          "label": {
+            "en": "Inspect high-risk Chapter III obligations in AI Act graph",
+            "nl": "Bekijk hoog-risicoverplichtingen in AI-verordening-grafiek"
+          },
+          "target": "ai-act-applicability-agrifood:high-risk"
+        },
+        {
+          "label": {
+            "en": "Re-check farm data ownership & GDPR scope",
+            "nl": "Eigendom van bedrijfsdata & AVG-bereik opnieuw bekijken"
+          },
+          "target": "start"
+        }
+      ],
+      "options": [
+        {
+          "title": {
+            "en": "Agrifood bias audit checklist",
+            "nl": "Checklist agrifood bias-audit"
+          },
+          "target": "bias-audit-checklist"
+        }
+      ],
+      "explainers": [
+        {
+          "id": "dataset-shift",
+          "term": {
+            "en": "dataset shift",
+            "nl": "dataset-verschuiving"
+          },
+          "text": {
+            "en": "A mismatch between the statistical distribution of training data and real-world deployment conditions — common in agriculture across seasons, weather extremes, cultivars, and farm scales.",
+            "nl": "Een afwijking tussen de statistische verdeling van trainingsdata en de praktijk — veelvoorkomend in de landbouw door seizoenen, weersextremen, rassen en bedrijfsomvang."
+          }
+        }
+      ]
+    },
+    {
+      "id": "transparency-consent",
+      "title": {
+        "en": "Are explainability, human override, and informed consent ensured?",
+        "nl": "Zijn uitlegbaarheid, menselijke ingreep en geïnformeerde toestemming geborgd?"
+      },
+      "description": {
+        "en": "Responsible agrifood AI keeps **farmers and food-safety professionals in meaningful control**:\n\n- Provide clear model cards stating accuracy limits, intended crops or livestock species, and known failure modes;\n- Preserve an effortless **human override** on automated irrigation, dosing, or sorting actuators;\n- Disclose contractual data-sharing terms plainly without vendor lock-in or dark patterns.",
+        "nl": "Verantwoorde agrifood-AI houdt **boeren en voedselveiligheidsprofessionals betekenisvol aan het roer**:\n\n- Bied heldere modelkaarten met nauwkeurigheidsgrenzen, beoogde gewassen of diersoorten en bekende faalwijzen;\n- Waarborg een eenvoudige **menselijke ingreep** bij geautomatiseerde irrigatie-, doserings- of sorteersystemen;\n- Communiceer contractuele voorwaarden voor datadeling transparant zonder leveranciersafhankelijkheid."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "position": {
+        "x": 540,
+        "y": 240
+      },
+      "sources": [
+        {
+          "id": "eu-code-ag-data",
+          "kind": "literature",
+          "label": {
+            "en": "EU Code of Conduct on Agricultural Data Sharing by Contractual Agreement",
+            "nl": "EU-gedragscode voor het delen van landbouwgegevens bij contractuele overeenkomst"
+          },
+          "url": "https://copa-cogeca.eu"
+        }
+      ],
+      "images": [
+        {
+          "file": "transparency-consent.svg",
+          "description": {
+            "en": "Verified consent card representing transparent disclosures and human oversight",
+            "nl": "Geverifieerde toestemmingskaart als symbool voor transparante informatie en menselijk toezicht"
+          },
+          "credit": "Illustration created for ELSA-Decisiontree V2, CC0 1.0"
+        }
+      ],
+      "relations": [
+        {
+          "label": {
+            "en": "All safeguards documented — governance ready",
+            "nl": "Alle waarborgen gedocumenteerd — governance gereed"
+          },
+          "target": "governance-ready"
+        },
+        {
+          "label": {
+            "en": "Gaps found — return to dataset bias audit",
+            "nl": "Lacunes gevonden — terug naar bias-audit"
+          },
+          "target": "data-quality-bias"
+        },
+        {
+          "label": {
+            "en": "Unresolved ethical trade-off — escalate review",
+            "nl": "Opgeloste ethische spanning ontbreekt — escaleer toetsing"
+          },
+          "target": "ethics-review-required"
+        }
+      ]
+    },
+    {
+      "id": "governance-ready",
+      "title": {
+        "en": "Agrifood data governance safeguards are in place",
+        "nl": "Waarborgen voor agrifood-datagovernance zijn op orde"
+      },
+      "description": {
+        "en": "Your project documents clear farm data rights, legal bases, dataset representativeness checks, and meaningful human oversight. Revisit this review whenever you add new sensor modalities, expand to new regions, or update contractual data-sharing terms.",
+        "nl": "Uw project documenteert heldere rechten op landbouwdata, juridische grondslagen, representativiteitstoetsen en betekenisvol menselijk toezicht. Herhaal deze toets wanneer u nieuwe sensoren toevoegt, uitbreidt naar andere regio’s of datadelingsvoorwaarden wijzigt."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "position": {
+        "x": 360,
+        "y": 480
+      },
+      "images": [
+        {
+          "file": "governance-outcome.svg",
+          "description": {
+            "en": "Green shield with checkmark signifying documented ethical and data governance readiness",
+            "nl": "Groen schild met vinkje als teken van gedocumenteerde ethische en datagovernance-gereedheid"
+          },
+          "credit": "Illustration created for ELSA-Decisiontree V2, CC0 1.0"
+        }
+      ],
+      "terminal": {
+        "label": {
+          "en": "Governance ready",
+          "nl": "Governance gereed"
+        }
+      }
+    },
+    {
+      "id": "ethics-review-required",
+      "title": {
+        "en": "Escalate to formal ELSA & ethics committee review",
+        "nl": "Escaleer naar formele ELSA- en ethische commissietoetsing"
+      },
+      "description": {
+        "en": "Before deploying the system in live agrifood environments, convene a multidisciplinary **ELSA review** involving agronomists, affected farmers or worker representatives, data-protection officers, and legal counsel to resolve open fairness, consent, or power-asymmetry concerns.",
+        "nl": "Organiseer vóór inzet in de agrifoodpraktijk een multidisciplinaire **ELSA-toetsing** met agronomen, betrokken boeren of werknemersvertegenwoordigers, functionarissen gegevensbescherming en juristen om openstaande vragen rond eerlijkheid, toestemming of machtsongelijkheid op te lossen."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "position": {
+        "x": 700,
+        "y": 480
+      },
+      "images": [
+        {
+          "file": "bias-audit.svg",
+          "description": {
+            "en": "Scales representing formal multidisciplinary ethics and governance review",
+            "nl": "Weegschaal als symbool voor formele multidisciplinaire ethische toetsing"
+          },
+          "credit": "Illustration created for ELSA-Decisiontree V2, CC0 1.0"
+        }
+      ],
+      "terminal": {
+        "label": {
+          "en": "Ethics review",
+          "nl": "Ethische toetsing"
+        }
+      }
+    },
+    {
+      "id": "farm-data-rights",
+      "title": {
+        "en": "Farm data rights under the EU Data Act & Code of Conduct",
+        "nl": "Rechten op landbouwdata onder de EU Dataverordening & Gedragscode"
+      },
+      "description": {
+        "en": "Under the **EU Data Act (Regulation (EU) 2023/2854)**, users of connected agricultural machinery and IoT sensors have a statutory right to access data generated by their use and to share it with third-party service providers under fair, reasonable, and non-discriminatory terms.",
+        "nl": "Op grond van de **EU Dataverordening (Verordening (EU) 2023/2854)** hebben gebruikers van verbonden landbouwmachines en IoT-sensoren een wettelijk recht op toegang tot de gegenereerde gebruiksdata en op het delen daarvan met derde dienstverleners onder eerlijke, redelijke en niet-discriminerende voorwaarden."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "sources": [
+        {
+          "kind": "legal",
+          "label": {
+            "en": "EU Data Act, Chapter II (B2C & B2B connected-product data sharing)",
+            "nl": "EU Dataverordening, Hoofdstuk II (datadeling verbonden producten)"
+          },
+          "url": "https://eur-lex.europa.eu/eli/reg/2023/2854/oj"
+        }
+      ],
+      "images": [
+        {
+          "file": "farm-data.svg",
+          "description": {
+            "en": "Farm data ownership diagram",
+            "nl": "Diagram eigendom van landbouwdata"
+          },
+          "credit": "Illustration created for ELSA-Decisiontree V2, CC0 1.0"
+        }
+      ]
+    },
+    {
+      "id": "gdpr-legal-bases",
+      "title": {
+        "en": "GDPR legal bases & data minimisation in agritech",
+        "nl": "AVG-grondslagen & dataminimalisatie in agritech"
+      },
+      "description": {
+        "en": "Processing personal data under GDPR Article 6 requires an explicit lawful basis — typically **contractual necessity**, **informed freely given consent**, or **legitimate interest** balanced against data subjects’ rights. Apply purpose limitation, storage limitation, and pseudonymisation before training ML models.",
+        "nl": "Verwerking van persoonsgegevens onder AVG artikel 6 vereist een expliciete rechtsgrond — doorgaans **uitvoering van een overeenkomst**, **vrije en geïnformeerde toestemming** of **gerechtvaardigd belang** afgewogen tegen de rechten van betrokkenen. Pas doelbinding, opslagbeperking en pseudonimisering toe vóór modeltraining."
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "sources": [
+        {
+          "kind": "legal",
+          "label": {
+            "en": "GDPR Articles 5 & 6 (principles & lawfulness of processing)",
+            "nl": "AVG artikelen 5 & 6 (beginselen & rechtmatigheid van verwerking)"
+          },
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+        }
+      ],
+      "images": [
+        {
+          "file": "transparency-consent.svg",
+          "description": {
+            "en": "Checklist card for lawful personal-data processing",
+            "nl": "Controlekaart voor rechtmatige verwerking van persoonsgegevens"
+          },
+          "credit": "Illustration created for ELSA-Decisiontree V2, CC0 1.0"
+        }
+      ]
+    },
+    {
+      "id": "bias-audit-checklist",
+      "title": {
+        "en": "Agrifood dataset bias & representativeness checklist",
+        "nl": "Checklist voor bias en representativiteit in agrifood-datasets"
+      },
+      "description": {
+        "en": "Verify four dimensions before releasing an agrifood AI model:\n\n1. **Geographic & soil diversity:** Does validation cover all target climates and soil classes?\n2. **Farm-scale equity:** Are smallholder, organic, and conventional farms represented fairly?\n3. **Seasonal drift:** Was the model evaluated across anomalous weather years?\n4. **Sensor calibration:** Are systematic differences across hardware vendors accounted for?",
+        "nl": "Controleer vier dimensies vóór vrijgave van een agrifood-AI-model:\n\n1. **Geografische & bodemdiversiteit:** Dekt validatie alle beoogde klimaten en grondsoorten?\n2. **Bedrijfsschaal & teeltwijze:** Zijn kleinschalige, biologische en gangbare bedrijven eerlijk vertegenwoordigd?\n3. **Seizoensverschuiving:** Is het model getest over afwijkende weerjaren?\n4. **Sensorkalibratie:** Zijn systematische verschillen tussen leveranciers gecorrigeerd?"
+      },
+      "metadata": {
+        "version": "1.0"
+      },
+      "images": [
+        {
+          "file": "bias-audit.svg",
+          "description": {
+            "en": "Balanced scale representing dataset representativeness audit",
+            "nl": "Evenwichtige weegschaal als symbool voor representativiteitstoets"
+          },
+          "credit": "Illustration created for ELSA-Decisiontree V2, CC0 1.0"
+        }
+      ]
+    }
+  ]
+}

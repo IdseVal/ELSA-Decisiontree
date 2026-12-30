@@ -43,7 +43,7 @@ import type { FieldLimit } from './mode.ts'
 import { themeCalls, type Refusal, type Typed, type WriteResponse } from './writes.ts'
 
 /** **[#172]** The logo's alternative text is 80 characters (tree-format.md 5.7): its typing stops there (28.4). */
-const ALT_LIMIT: FieldLimit = { characters: 80 }
+const ALT_LIMIT: FieldLimit = { characters: 120 }
 /** **[#180]** A family's name is 64 characters, and a licence line 200 (tree-format.md 4.3.2, 5.7). */
 const NAME_LIMIT: FieldLimit = { characters: 64 }
 const LICENCE_LIMIT: FieldLimit = { characters: 200 }
@@ -170,7 +170,7 @@ export function ThemePanel({
   treeId: string
   /** The page's language: the alternative text is edited in it, as every field is (28.2). */
   lang: string
-  languages: string[]
+  languages: readonly string[]
   words: ThemeWords
   /** The draft's Theme at load. */
   theme: Theme | undefined

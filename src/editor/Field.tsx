@@ -48,7 +48,7 @@ import { createPortal } from 'react-dom'
 import { Explainer as ExplainerText } from '../components/Explainer.tsx'
 import { richTextToHtml } from '../markdown.ts'
 import { linkOf } from '../tree/grammar.ts'
-import { countedLength, estimatedLines } from '../tree/measure.ts'
+import { countedLength } from '../tree/measure.ts'
 import type { Explainer, Source, Violation } from '../tree/types.ts'
 import { useEditor } from './Editor.tsx'
 import { capped, cutTo, keyOf, plainLine, RAW_HTML, valueAt } from './fields.ts'
@@ -121,7 +121,7 @@ export function Field({
   /** The public element shown while a rich field is not being edited, until its text changes. */
   rendered?: ReactNode
   /** The Node's explainers, for the rich field's own render after an edit. */
-  explainers?: Explainer[]
+  explainers?: readonly Explainer[]
   /** The other declared languages, for the rim's tags (28.3). */
   others?: OtherLanguage[]
   /** A select's choices: the field is a `<select>` of them. */
@@ -213,8 +213,8 @@ export function Field({
   }, [focused, text, limit])
 
   const length = countedLength(text)
-  const lines = limit?.lines !== undefined ? estimatedLines(text) : null
-  const over = limit !== null && (length > limit.characters || (lines !== null && lines > limit.lines!))
+  const lines: number | null = null
+  const over = limit !== null && length > limit.characters
   const changed = api.changedAt(nodeId, keyPath)
   const state = [
     'editor-field',

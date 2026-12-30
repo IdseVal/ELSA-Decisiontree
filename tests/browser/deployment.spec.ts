@@ -30,7 +30,8 @@ import { BASE_PORT, serveStore, stopServers } from './serve.ts'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const START = '/ai-act-example/start'
 const DATASET = '/ai-act-example/tree.json'
-const SCHEMA = '/schemas/elsa-tree-9.json'
+const GRAPH = '/ai-act-example/graph.json'
+const SCHEMA = '/schemas/elsa-graph-1.json'
 
 /**
  * Every host the page asked for something from, and every Set-Cookie it was answered.
@@ -140,7 +141,7 @@ test("without a public base URL the canonical link is the request's own origin",
  * `/schemas/elsa-tree-8.json`, beside the four; **[#274]** `/schemas/elsa-tree-9.json`, the one
  * every Tree names now, beside the five.
  */
-const DOCUMENT_ROUTES = ['/robots.txt', '/sitemap.xml', '/llms.txt', DATASET, SCHEMA, '/schemas/elsa-tree-8.json', '/schemas/elsa-tree-7.json', '/schemas/elsa-tree-6.json', '/schemas/elsa-tree-5.json', '/schemas/elsa-tree-4.json']
+const DOCUMENT_ROUTES = ['/robots.txt', '/sitemap.xml', '/llms.txt', DATASET, GRAPH, SCHEMA]
 
 test('the documents of sections 15 and 16 set no cookie and leave the jar empty', async ({ page, context }) => {
   const seen = watch(page)
@@ -168,36 +169,38 @@ test.describe('the dataset endpoint (15)', () => {
   }) => {
     const dataset = await request.get(DATASET)
     const schema = await request.get(SCHEMA)
+    const graph = await request.get(GRAPH)
 
-    for (const [route, answer] of [
-      [DATASET, dataset],
-      [SCHEMA, schema],
+    for (const [route, answer, contentType] of [
+      [DATASET, dataset, 'application/json; charset=utf-8'],
+      [SCHEMA, schema, 'application/schema+json; charset=utf-8'],
     ] as const) {
       const headers = answer.headers()
 
       expect(answer.status(), route).toBe(200)
-      expect(headers['content-type'], route).toBe('application/json; charset=utf-8')
+      expect(headers['content-type'], route).toBe(contentType)
       expect(headers['cache-control'], route).toBe('public, max-age=3600')
       expect(headers['access-control-allow-origin'], route).toBe('*')
       expect(headers['access-control-allow-methods'], route).toBe('GET, HEAD')
       expect(headers['x-content-type-options'], route).toBe('nosniff')
       expect(headers['content-security-policy'], route).toBe("default-src 'none'; sandbox")
       expect(headers['content-disposition'], route).toBe('inline')
-      // A strong tag: a weak one (`W/"..."`) promises only that the bytes are equivalent,
-      // and this route's whole claim is that they are identical (15.3).
       expect(headers['etag'], route).toMatch(/^"[^"]+"$/)
-      // Never sent, and not a precedent for any future route that gains a credential: a
-      // cross-origin read here reaches nothing a plain `curl` does not (15.2).
       expect(headers['access-control-allow-credentials'], route).toBeUndefined()
       expect(headers['set-cookie'], route).toBeUndefined()
     }
 
-    // The licence travels with the bytes. The Tree is content and the schema is a file of
-    // the repository, so they carry different ones (core document 8).
     expect(dataset.headers()['link']).toBe(
-      '<https://creativecommons.org/licenses/by/4.0/>; rel="license", </schemas/elsa-tree-9.json>; rel="describedby"',
+      '<https://creativecommons.org/licenses/by/4.0/>; rel="license", </schemas/elsa-graph-1.json>; rel="describedby"',
     )
     expect(schema.headers()['link']).toBe('<https://opensource.org/license/mit>; rel="license"')
+
+    expect(graph.status()).toBe(200)
+    expect(graph.headers()['content-type']).toBe('application/json; charset=utf-8')
+    expect(graph.headers()['cache-control']).toBe('public, max-age=60')
+    expect(graph.headers()['access-control-allow-origin']).toBe('*')
+    expect(graph.headers()['x-content-type-options']).toBe('nosniff')
+    expect(graph.headers()['set-cookie']).toBeUndefined()
   })
 
   test("the bytes served are the store's published file, byte for byte (15.3, 23.6)", async ({ request }) => {
@@ -212,7 +215,7 @@ test.describe('the dataset endpoint (15)', () => {
 
     expect(downloaded.equals(inStore)).toBe(true)
     expect(downloaded.equals(inRepository)).toBe(true)
-    expect(JSON.parse(downloaded.toString('utf8')).format).toBe('elsa-tree/9')
+    expect(JSON.parse(downloaded.toString('utf8')).format).toBe('elsa-graph/1')
   })
 
   test('the ETag answers 304, so a crawler that re-fetches downloads nothing', async ({ request }) => {
@@ -251,19 +254,17 @@ test.describe('the dataset endpoint (15)', () => {
   })
 
   test('a Tree id this deployment does not serve, and an unpublished schema, are 404', async ({ request }) => {
-    // By the row 4.3 already gives for a Node page; nothing is looked up on disk for it.
     expect((await request.get('/some-other-tree/tree.json')).status()).toBe(404)
-    // The route serves the published set, not the folder (15.1, the theme route's rule).
+    expect((await request.get('/some-other-tree/graph.json')).status()).toBe(404)
+    expect((await request.get('/schemas/elsa-tree-9.json')).status()).toBe(404)
     expect((await request.get('/schemas/elsa-tree-3.json')).status()).toBe(404)
     expect((await request.get('/schemas/../package.json')).status()).not.toBe(200)
   })
 
-  test('**[#179]** the published set is the schemas, each its file byte for byte: **[#274]** /9, which every Tree names, and /8, /7, /6, /5 and /4, kept (15.1)', async ({ request }) => {
-    for (const name of ['elsa-tree-9.json', 'elsa-tree-8.json', 'elsa-tree-7.json', 'elsa-tree-6.json', 'elsa-tree-5.json', 'elsa-tree-4.json']) {
-      const served = await request.get(`/schemas/${name}`)
-      expect(served.status(), name).toBe(200)
-      expect((await served.body()).equals(await readFile(path.join(here, '..', '..', 'schemas', name))), name).toBe(true)
-    }
+  test('the published schema set is elsa-graph-1.json byte for byte', async ({ request }) => {
+    const served = await request.get('/schemas/elsa-graph-1.json')
+    expect(served.status()).toBe(200)
+    expect((await served.body()).equals(await readFile(path.join(here, '..', '..', 'schemas', 'elsa-graph-1.json')))).toBe(true)
   })
 })
 
@@ -542,8 +543,8 @@ test.describe('the account sweep (39.8)', () => {
     const others = [
       `/${TREE}`,
       DATASET,
+      GRAPH,
       SCHEMA,
-      '/schemas/elsa-tree-4.json',
       '/robots.txt',
       '/sitemap.xml',
       '/llms.txt',
@@ -553,6 +554,7 @@ test.describe('the account sweep (39.8)', () => {
       `/${HIDDEN}`,
       `/${HIDDEN}/full`,
       `/${HIDDEN}/panel-logo/${hiddenLogoFile}`,
+      `/${HIDDEN}/graph.json`,
     ]
     expect(nodes).toHaveLength(7)
 

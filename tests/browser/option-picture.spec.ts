@@ -188,7 +188,7 @@ for (const [width, height] of [
 
     test('on the public page, eight Options: each button 236 x 100, its picture filling the inner end on both sides', async ({ page }) => {
       await expectContour(page, '/full-node/full', 'the full Node, public', 8, 'full-node-public')
-      await expectContour(page, `/${FIRST_TREE}/annex-i-legislation`, 'annex-i-legislation, public', 8, 'annex-i-legislation-public')
+      await expectContour(page, `/${FIRST_TREE}/annex-iii-areas`, 'annex-iii-areas, public', 8, 'annex-iii-areas-public')
     })
 
     test('a target without a picture: the empty slot fills the inner end the same way', async ({ page }) => {
@@ -198,7 +198,7 @@ for (const [width, height] of [
     test('in the editor, eight Options: the same buttons, the box of each title five lines; and the side-bubble + fills its end, on the left as on the right', async ({ page }) => {
       expect((await login(page, origin, ANNA.email, ANNA.password)).status).toBe(204)
       await expectContour(page, '/admin/trees/full-node/full', 'the full Node, editor', 8, 'full-node-editor')
-      await expectContour(page, `/admin/trees/${FIRST_TREE}/annex-i-legislation`, 'annex-i-legislation, editor', 8, 'annex-i-legislation-editor')
+      await expectContour(page, `/admin/trees/${FIRST_TREE}/annex-iii-areas`, 'annex-iii-areas, editor', 8, 'annex-iii-areas-editor')
       // One Option on the right and the `+` in the next free slot, the left (30.4); with none, the `+` on the right.
       await expectContour(page, '/admin/trees/full-node/opt-one', 'opt-one, editor: one Option and the +', 2)
       await expect(page.locator('.options > li.options-add[data-side="left"] .side-add-plus')).toBeVisible()

@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       docs_only: ${{ steps.decide.outputs.docs_only }}
+      specs_only: ${{ steps.decide.outputs.specs_only }}
       trivial: ${{ steps.decide.outputs.trivial }}
     steps:
       - uses: actions/checkout@v4
@@ -48,8 +49,9 @@ jobs:
         run: |
           gh pr edit "$PR" --remove-label state:tested  || true
           gh pr edit "$PR" --remove-label state:blocked || true
+          gh pr edit "$PR" --remove-label state:waiting || true
 
-      - name: Decide docs-only / trivial
+      - name: Decide docs-only / specs-only / trivial
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,14 +63,24 @@ jobs:
           git fetch -q origin dev
           files=$(git diff --name-only "origin/dev...HEAD")
           docs_only=true
+          specs_touched=false
           if [ -z "$files" ]; then docs_only=false; fi
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
+              docs/specs/*) specs_touched=true ;;
               docs/*|*.md|*.txt) ;;
               *) docs_only=false ;;
             esac
           done <<< "$files"
+
+          # v0.4.2: changes under docs/specs/ still run the fast `checks` job so spec edits
+          # can never silently turn unit/contract tests red on dev, while skipping slow browser shards.
+          specs_only=false
+          if [ "$docs_only" = true ] && [ "$specs_touched" = true ]; then
+            docs_only=false
+            specs_only=true
+          fi
 
           trivial=false
           issue=$(printf '%s' "$HEAD_REF" | grep -oE 'issue-[0-9]+' | grep -oE '[0-9]+' | head -n1 || true)
@@ -82,11 +94,15 @@ jobs:
             if [ "$docs_only" = true ]; then
               gh pr edit "$PR" --add-label state:tested || true
               gh pr comment "$PR" --body "Deterministic code checks and AI Verifier skipped (docs-only change); the Reviewer still reads every line." || true
+            elif [ "$specs_only" = true ]; then
+              gh pr edit "$PR" --add-label state:tested || true
+              gh pr comment "$PR" --body "Specs-only change (\`docs/specs/\`): fast deterministic \`checks\` still run to keep \`dev\` green; browser shards and AI Verifier are skipped, and the Reviewer reads every line." || true
             elif [ "$trivial" = true ]; then
               gh pr comment "$PR" --body "Issue labelled \`trivial\`: deterministic CI checks still run, AI Verifier is skipped, and the Reviewer still reads every line." || true
             fi
           fi
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "specs_only=$specs_only" >> "$GITHUB_OUTPUT"
           echo "trivial=$trivial" >> "$GITHUB_OUTPUT"
 
   checks:
@@ -156,7 +172,7 @@ jobs:
 
   browser:
     needs: classify
-    if: needs.classify.outputs.docs_only != 'true'
+    if: needs.classify.outputs.docs_only != 'true' && needs.classify.outputs.specs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

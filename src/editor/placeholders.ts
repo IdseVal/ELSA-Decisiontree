@@ -33,7 +33,7 @@ export function placeholderOf(path: string, words: PlaceholderWords): string {
   if (/^images\[\d+\]\.description$/.test(path)) return words.placeholderImageDescription
   if (/^images\[\d+\]\.credit$/.test(path)) return words.placeholderCredit
   if (path === 'terminal.label') return words.endingText
-  if (/^answers\[\d+\]\.label$/.test(path)) return words.nextStepWords
+  if (/^relations\[\d+\]\.label$/.test(path)) return words.nextStepWords
   if (/^explainers\[\d+\]\.term$/.test(path)) return words.placeholderTerm
   if (/^explainers\[\d+\]\.text$/.test(path)) return words.placeholderExplanation
   if (path === 'theme.logo.alt') return words.placeholderLogoAlt

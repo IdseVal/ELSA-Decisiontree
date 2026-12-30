@@ -69,7 +69,8 @@ export default async function NodePage(props: Props) {
 async function jsonLd(tree: Tree, address: PageAddress): Promise<string | null> {
   const node = await tree.getNode(address.nodeId)
   if (!node) return null
-  return graphScript(await pageGraph(tree, node, address.lang, baseUrl(await headers())))
+  const currentStore = await store()
+  return graphScript(await pageGraph(tree, node, address.lang, baseUrl(await headers()), currentStore.resolveCrossTreeTarget))
 }
 
 /**

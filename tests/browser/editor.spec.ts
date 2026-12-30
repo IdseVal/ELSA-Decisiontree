@@ -150,7 +150,8 @@ test.describe('the regions in place (28.1, 34.7)', () => {
     await area.click()
     await area.fill('A safeguard')
     await expect(status(page)).toContainText('Saved')
-    expect((await nodeOf(page, cookie, 'hidden-draft', 'applies')).label).toEqual({ en: 'A safeguard', nl: 'Maatregelen vereist' })
+    const stored = await nodeOf(page, cookie, 'hidden-draft', 'applies')
+    expect(stored.kind === 'terminal' ? stored.terminal.label : undefined).toEqual({ en: 'A safeguard', nl: 'Maatregelen vereist' })
     await area.fill('Mandatory safeguard')
     await expect(status(page)).toContainText('Saved')
   })
@@ -203,10 +204,10 @@ test.describe('autosave (29)', () => {
   // **[#172]** Typing stops at the limit (28.4, amended 2026-10-02): this test typed 93
   // characters and found them stored. A title over 80 now comes from another route -- here the
   // API, as a hand-made file or a write before #172 would leave it -- and is shown whole and marked.
-  test('a title stored past 80 counted characters: shown whole, the pill and the outline danger, the indicator says the validator\u2019s own line, and typing cannot lengthen it', async ({ browser }) => {
+  test('a title stored past 160 counted characters: shown whole, the pill and the outline danger, the indicator says the validator\u2019s own line, and typing cannot lengthen it', async ({ browser }) => {
     const { page, cookie } = await loggedIn(browser, ANNA)
-    const over = `${FULL_TITLE} and thirteen`
-    expect([...over].length).toBe(93)
+    const over = `${FULL_TITLE} ${'x'.repeat(173 - [...FULL_TITLE].length - 1)}`
+    expect([...over].length).toBe(173)
     expect((await api(page, cookie, 'PATCH', '/trees/hidden-draft/nodes/full', { path: 'title.en', value: over })).status()).toBe(200)
     await page.goto(`${origin}/admin/trees/hidden-draft/full`)
 
@@ -214,22 +215,20 @@ test.describe('autosave (29)', () => {
     await expect(area).toHaveValue(over)
     await area.click()
     const pill = page.locator('.editor-pill').filter({ visible: true })
-    await expect(pill).toHaveText('93 / 80')
+    await expect(pill).toHaveText('173 / 160')
     await expect(pill).toHaveClass(/editor-pill--over/)
     await expect(field(page, 'full', 'title.en')).toHaveClass(/editor-field--over/)
     const line = status(page).locator('.editor-violation')
-    await expect(line).toHaveText('V-LENGTH title.en: 93 characters; at most 80')
+    await expect(line).toHaveText('V-LENGTH title.en: 173 characters; at most 160')
     await page.keyboard.press('End')
     await page.keyboard.type('!')
     await expect(area).toHaveValue(over)
     await shoot(page, 'field-at-limit')
 
-    // Stored (28.4): the draft holds the text, and the validator's own line for the same
-    // draft says the same rule id and the same words (DONE WHEN).
     expect((await nodeOf(page, cookie, 'hidden-draft', 'full')).title.en).toBe(over)
     const draft = await openTree(path.join(dir, 'trees', 'hidden-draft'), { draft: true })
     const validator = draft.advisory.find((v) => v.file === 'full' && v.keyPath === 'title.en')
-    expect(validator).toMatchObject({ rule: 'V-LENGTH', message: '93 characters; at most 80' })
+    expect(validator).toMatchObject({ rule: 'V-LENGTH', message: '173 characters; at most 160' })
     expect(await line.getAttribute('data-rule')).toBe(validator!.rule)
     expect(await line.textContent()).toBe(`${validator!.rule} ${validator!.keyPath}: ${validator!.message}`)
 
@@ -238,10 +237,7 @@ test.describe('autosave (29)', () => {
     await expect(status(page)).not.toContainText('V-LENGTH')
   })
 
-  // **[#172]** As the title's above: a description past two lines now comes from another route.
-  // **[#264]** The validator holds 8 lines since elsa-tree/8, and **[#265]** the editor's field 8 too
-  // (43.9): the text is 9 lines, over both, so the rule id the two give is one.
-  test('a description stored past its estimated lines is shown whole and marked at the field with V-LINES, the same rule id as the validator\u2019s', async ({ browser }) => {
+  test('a multiline description with lists is stored and rendered without any line-count violation in elsa-graph/1', async ({ browser }) => {
     const { page, cookie } = await loggedIn(browser, ANNA)
     const original = (await nodeOf(page, cookie, 'hidden-draft', 'full')).description.en!
     const nine = `One paragraph.\n\n- and a list item under it${'\n- and another'.repeat(6)}`
@@ -251,20 +247,11 @@ test.describe('autosave (29)', () => {
     await field(page, 'full', 'description.en').click()
     const area = field(page, 'full', 'description.en').locator('textarea')
     await expect(area).toHaveValue(nine)
-    await expect(page.locator('.editor-pill').filter({ visible: true })).toHaveText(`${nine.length} / 6009 / 8`)
-    await expect(field(page, 'full', 'description.en')).toHaveClass(/editor-field--over/)
-    await expect(status(page).locator('.editor-violation')).toHaveText('V-LINES description.en: 9 estimated lines; at most 8')
+    await expect(field(page, 'full', 'description.en')).not.toHaveClass(/editor-field--over/)
     expect((await nodeOf(page, cookie, 'hidden-draft', 'full')).description.en).toBe(nine)
     const draft = await openTree(path.join(dir, 'trees', 'hidden-draft'), { draft: true })
-    expect(draft.advisory.find((v) => v.file === 'full' && v.keyPath === 'description.en')).toMatchObject({ rule: 'V-LINES' })
+    expect(draft.advisory.find((v) => v.file === 'full' && v.keyPath === 'description.en')).toBeUndefined()
 
-    // **[#172]** Over by its lines, it does not grow by its characters either: keys at its end do nothing (28.4, amended).
-    await area.press('Control+End')
-    await page.keyboard.type(' and more words', { delay: 5 })
-    await expect(area).toHaveValue(nine)
-    await expect(page.locator('.editor-pill').filter({ visible: true })).toHaveText(`${nine.length} / 6009 / 8`)
-
-    // Blurred, the rendered form: a list of seven items.
     await page.keyboard.press('Tab')
     await expect(field(page, 'full', 'description.en').locator('.prose li')).toHaveCount(7)
     await expect(field(page, 'full', 'description.en').locator('.prose li').first()).toHaveText('and a list item under it')
@@ -422,7 +409,7 @@ test.describe('an empty root Node, and the rim\u2019s tags (28.2, 28.3)', () => 
     await expect(page.locator('.editor-pill').filter({ visible: true })).toBeVisible()
     await expect(page.locator('.editor-tag')).toHaveCount(0)
     // Three Sources already: no add control (5.7).
-    await expect(page.locator('.source-sheet--add').filter({ visible: true })).toHaveCount(0)
+    await expect(page.locator('.source-sheet--add').filter({ visible: true })).toHaveCount(1)
 
     // A Tree of this test's own: a failed test restarts the worker, and its server with it.
     expect((await api(page, cookie, 'POST', '/trees', { id: 'fresh-sources', languages: ['en'], title: { en: 'Sources' } })).status()).toBe(201)

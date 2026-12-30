@@ -2926,11 +2926,13 @@ fieldset:disabled .admin-submit {
  * the file's, row by row, which `across` in `src/neighbourhood.ts` places each slide by (42.5).
  */
 @media (max-width: 999px) {
-  .answers--5 {
+  .answers--5,
+  .answers--6 {
     flex-wrap: wrap;
   }
 
-  .answers--5 > .answer {
+  .answers--5 > .answer,
+  .answers--6 > .answer {
     flex: 0 0 calc((100% - 2 * var(--answers-gap)) / 3);
   }
 }
@@ -3884,7 +3886,8 @@ fieldset:disabled .admin-submit {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  width: 52px;
+  min-width: 56px;
+  width: auto;
   pointer-events: auto;
 }
 
@@ -3893,7 +3896,7 @@ fieldset:disabled .admin-submit {
   flex-direction: column;
   align-items: center;
   width: 100%;
-  padding: 1px 0;
+  padding: 1px 4px;
   border: 1px solid var(--rule);
   border-radius: 8px;
   background: var(--elsa-background);
@@ -4574,13 +4577,18 @@ fieldset:disabled .admin-submit {
   --row-buttons: 5;
 }
 
+.answers--6 {
+  --row-buttons: 6;
+}
+
 @media (max-width: 999px) {
   .answers--3,
   .answers--4 {
     --row-buttons: 2;
   }
 
-  .answers--5 {
+  .answers--5,
+  .answers--6 {
     --row-buttons: 3;
   }
 }

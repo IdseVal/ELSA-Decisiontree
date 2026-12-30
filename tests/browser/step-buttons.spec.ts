@@ -73,12 +73,12 @@ test.beforeAll(async ({ browser }) => {
   const { page, cookie } = await loggedIn(browser)
   // A Node is made from a parent's Link (22.4): made under an aside, pointed at the full Node,
   // unhung from the aside, and made the root, it stands above the full Node.
-  const made = await api(page, cookie, 'POST', `/trees/${TREE}/nodes`, { from: { node: 'opt-two', link: 'answer', label: { en: 'Yes', nl: 'Ja' } } })
+  const made = await api(page, cookie, 'POST', `/trees/${TREE}/nodes`, { from: { node: 'opt-two', link: 'relation', label: { en: 'Yes', nl: 'Ja' } } })
   expect(made.status()).toBe(201)
   top = ((await made.json()) as { node: DraftNode }).node.id
   for (const [route, change] of [
-    [`/nodes/${top}`, { op: 'set-answer', index: 0, target: 'full', label: { en: 'Yes', nl: 'Ja' } }],
-    ['/nodes/opt-two', { op: 'remove-answer', index: 0 }],
+    [`/nodes/${top}`, { op: 'add-relation', target: 'full', label: { en: 'Yes', nl: 'Ja' } }],
+    ['/nodes/opt-two', { op: 'remove-relation', index: 0 }],
     [`/nodes/${top}`, { path: 'title.en', value: 'The first step' }],
     [`/nodes/${top}`, { path: 'title.nl', value: 'De eerste stap' }],
     ['', { path: 'root', value: top }],
@@ -325,8 +325,7 @@ test('"Tree does not end here after all" gives **[#233]** the row\'s one + back 
   await expect(page.locator('[data-field="does-not-apply terminal.label.en"]')).toHaveCount(0)
   await expect(cross(page)).toBeVisible()
   const node = await nodeOf(page, cookie, 'does-not-apply')
-  expect(node.kind).toBe('explanation')
-  expect(node.label).toBeUndefined()
+  expect(node.kind).toBe('draft-empty')
 })
 
 test('the cross deletes after one confirmation and lands on the parent, **[#221]** which keeps its other next steps in their order (41.7 item 5)', async ({ browser }) => {
@@ -337,5 +336,9 @@ test('the cross deletes after one confirmation and lands on the parent, **[#221]
   await page.waitForURL(fullNode())
   await expect(page.locator('.tree-frame:not([aria-hidden]) .answers > .answer--next')).toHaveCount(3)
   expect((await api(page, cookie, 'GET', `/trees/${TREE}/nodes/applies`)).status()).toBe(404)
-  expect((await nodeOf(page, cookie, 'full')).answers!.map((answer) => answer.target)).toEqual(['does-not-apply', 'deployer-only', 'not-applicable'])
+  const full = await nodeOf(page, cookie, 'full')
+  expect(full.kind).toBe('step')
+  if (full.kind === 'step') {
+    expect(full.relations.map((relation) => (relation.target.kind === 'local' ? relation.target.nodeId : relation.target.ref))).toEqual(['does-not-apply', 'deployer-only', 'not-applicable'])
+  }
 })

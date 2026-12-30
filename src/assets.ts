@@ -99,6 +99,8 @@ export interface Dataset {
   licence: string
   /** The `rel="describedby"` URL: the contract, one hop from the data. Absent on the contract itself. */
   describedBy?: string
+  /** Optional Content-Type override; defaults to `application/json; charset=utf-8`. */
+  contentType?: string
 }
 
 /**
@@ -132,7 +134,7 @@ export async function datasetResponse(dataset: Dataset, request: Request): Promi
   const links = [`<${dataset.licence}>; rel="license"`]
   if (dataset.describedBy) links.push(`<${dataset.describedBy}>; rel="describedby"`)
   const headers = {
-    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Type': dataset.contentType ?? 'application/json; charset=utf-8',
     Link: links.join(', '),
     ETag: etag,
     'Access-Control-Allow-Origin': '*',

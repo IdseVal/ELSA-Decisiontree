@@ -123,7 +123,7 @@ let sharing: { from: Visit; copied: string; trailFrom: string[]; opened?: Visit;
 
 /** The four situations of application.md 10.3, which is how a screenshot is chosen. */
 function situation(node: Node): string {
-  if (node.kind === 'question') return node.options.length > 0 ? 'question-with-options' : 'question-without-options'
+  if (node.kind === 'step') return node.options.length > 0 ? 'question-with-options' : 'question-without-options'
   return node.kind
 }
 
@@ -146,9 +146,11 @@ async function reachableNodes(): Promise<Map<string, Node>> {
     const id = queue.shift()!
     if (nodes.has(id)) continue
     const node = await tree.getNode(id)
-    if (!node) throw new Error(`the loader cannot read ${id}`)
+    if (!node || node.kind === 'draft-empty') throw new Error(`the loader cannot read ${id}`)
     nodes.set(id, node)
-    if (node.kind === 'question') queue.push(...node.answers.map((answer) => answer.target))
+    if (node.kind === 'step') {
+      queue.push(...node.relations.flatMap((relation) => (relation.target.kind === 'local' ? [relation.target.nodeId] : [])))
+    }
     queue.push(...node.options.map((o) => o.target))
   }
   return nodes
@@ -324,11 +326,12 @@ class Walker {
   private async explore(ids: string[]): Promise<void> {
     const node = this.nodes.get(ids[ids.length - 1]!)!
     const links: { how: string; target: string; selector: string }[] = []
-    if (node.kind === 'question') {
-      // **[#221]** Every next step, by its place in the row (41.3), named by its words.
-      node.answers.forEach((answer, index) =>
-        links.push({ how: answer.label[this.run.lang] ?? `${index + 1}`, target: answer.target, selector: `${CENTRE} .answer--next:nth-child(${index + 1})` }),
-      )
+    if (node.kind === 'step') {
+      node.relations.forEach((relation, index) => {
+        if (relation.target.kind === 'local') {
+          links.push({ how: relation.label[this.run.lang] ?? `${index + 1}`, target: relation.target.nodeId, selector: `${CENTRE} .answer--next:nth-child(${index + 1})` })
+        }
+      })
     }
     for (const option of node.options) {
       const href = pageUrl([...ids, option.target], this.run.lang)

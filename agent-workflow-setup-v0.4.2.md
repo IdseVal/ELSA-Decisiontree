@@ -1,4 +1,4 @@
-# The ORCA ADE Agent Workflow: Complete Setup (v0.4.1)
+# The ORCA ADE Agent Workflow: Complete Setup (v0.4.2)
 
 How to build this environment from an empty repository. **Every file is listed in full**, so
 the whole workflow is constructable from this document alone -- including the multi-harness
@@ -8,6 +8,15 @@ deterministic GitHub Actions pipeline, Windows + Linux (`systemd`) installers, d
 remote VPS hosting (`orca serve`), and the owner's runbook.
 
 ---
+
+## What Changed in v0.4.2 (Auto-Wake & Unblocked CI Flow)
+
+Building directly on v0.4.1, v0.4.2 eliminates overnight stalls discovered during parallel multi-machine runs:
+
+1. **`state:waiting` Auto-Wake (`<!-- orca:wait-for-pr=N -->` / `<!-- orca:wait-for-dev=<sha> -->`):** When a PR hits a pre-existing failure on `origin/dev` that an open sibling PR is already fixing, the agent fixes its own branch failures first, posts a wait marker + `state:waiting` label (NEVER `needs-human`), and ends. The dispatcher holds the PR at zero circuit-breaker cost and automatically wakes it the exact tick the sibling PR merges/closes or `origin/dev` advances (with an anti-deadlock safety valve if a marker is missing — formally verified in `tests/models/test_dispatcher_failover_model.py`).
+2. **`docs/specs/` Fast CI Guard + 4x Sharded Playwright Browser CI:** Pure narrative docs still skip CI, while `docs/specs/**` edits run the fast `checks` job (~1.5 min) so spec updates can never silently turn unit/contract tests red on `dev`; Playwright E2E runs in 4 parallel matrix shards (`--shard=i/4`), cutting 45-min timeouts down to ~12 min.
+3. **`cancelled` CI Conclusion Handling:** GitHub Actions marks timed-out jobs as `cancelled`; `dispatch.py` now blocks and re-dispatches `cancelled` runs on the current PR head instead of leaving them stuck in `in CI (checks)`.
+4. **Tighter `needs-human` & Contract-Superseded Test Guidance:** `implementer.md` reserves `needs-human` strictly for real product/architecture ambiguity (never sibling-PR waits, and never before fixing own-branch failures) and clarifies updating obsolete UI/pixel-budget tests when a new frozen contract intentionally supersedes them (while strictly protecting security/privacy/legal tests).
 
 ## What Changed in v0.4.1 (Evolution Summary)
 
@@ -805,8 +814,11 @@ TESTS & FORMAL MODELS (make mistakes impossible, v0.4.0):
 - Run the FULL suite, typecheck, linters, formal models, and builds before opening the
   PR; fix what you broke.
 - A fake that behaves better than the real thing proves nothing. A test can pin a
-  mistake: if your change is right and an old test is wrong (and NOT a security/legal
-  guard), change the test deliberately, in its own commit, with the reason stated.
+  mistake or a superseded contract: when a new frozen contract intentionally supersedes a
+  legacy UI/layout/pixel-budget test (such as old V1 font-size or zero-scroll checks) and
+  the test is NOT a security, privacy, authentication, authorization, or legal guard,
+  update or replace that test with a test for the new contract in its own clear commit
+  with the reason stated.
 
 REPORTING & PROOF-BEFORE-TRUST:
 - The PR body states what you changed, why, and WHAT YOU MEASURED.
@@ -842,7 +854,28 @@ FIX CYCLES (your brief will say "this PR was sent back" and include the comments
   RUN. Do not argue in circles.
 
 
-NEEDING THE HUMAN (a decision, a credential, a missing skill):
+WAITING ON A SIBLING PR OR BASE BRANCH (`state:waiting`, v0.4.2):
+- NEVER add `needs-human` just because `origin/dev` has a pre-existing failure that an
+  open sibling PR (e.g. PR #298) is already fixing! `needs-human` freezes the PR until a
+  human wakes up and clicks GitHub manually.
+- Instead:
+  1. First fix and push EVERY failure that belongs to YOUR own branch (do not leave your
+     own lint/type/unit/browser failures unfixed while waiting!).
+  2. Post a concise comment on the PR naming the exact blocker and include one structured
+     wait marker:
+     * `<!-- orca:wait-for-pr=298 -->` (or comma-separated `298,299`) to auto-wake the
+       instant those sibling PR(s) merge or close, OR
+     * `<!-- orca:wait-for-dev=<current-origin-dev-sha> -->` to auto-wake as soon as
+       `origin/dev` advances past that commit.
+  3. Add `state:waiting`: `gh pr edit <pr> --add-label state:waiting` (leave
+     `state:blocked` on, do NOT add `needs-human`), and END YOUR RUN.
+  The dispatcher will hold the PR without spending a breaker cycle and automatically wake
+  it the moment the dependency lands.
+
+NEEDING THE HUMAN (genuine product/architectural ambiguity, credentials, missing skill):
+- Reserve `needs-human` strictly for real human decisions that no open PR can resolve.
+- Before adding `needs-human` on a PR, fix and push all failures caused by your own
+  branch first so the human only answers the true decision.
 - Post a comment on the ISSUE or PR explaining exactly what you need and what you will do
   with the answer. Add the label `needs-human` (`gh issue edit N --add-label needs-human`
   or `gh pr edit N --add-label needs-human`). Commit and push any work worth keeping.
@@ -1027,6 +1060,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       docs_only: ${{ steps.decide.outputs.docs_only }}
+      specs_only: ${{ steps.decide.outputs.specs_only }}
       trivial: ${{ steps.decide.outputs.trivial }}
     steps:
       - uses: actions/checkout@v4
@@ -1041,8 +1075,9 @@ jobs:
         run: |
           gh pr edit "$PR" --remove-label state:tested  || true
           gh pr edit "$PR" --remove-label state:blocked || true
+          gh pr edit "$PR" --remove-label state:waiting || true
 
-      - name: Decide docs-only / trivial
+      - name: Decide docs-only / specs-only / trivial
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1054,14 +1089,24 @@ jobs:
           git fetch -q origin dev
           files=$(git diff --name-only "origin/dev...HEAD")
           docs_only=true
+          specs_touched=false
           if [ -z "$files" ]; then docs_only=false; fi
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
+              docs/specs/*) specs_touched=true ;;
               docs/*|*.md|*.txt) ;;
               *) docs_only=false ;;
             esac
           done <<< "$files"
+
+          # v0.4.2: changes under docs/specs/ still run the fast `checks` job so spec edits
+          # can never silently turn unit/contract tests red on dev, while skipping slow browser shards.
+          specs_only=false
+          if [ "$docs_only" = true ] && [ "$specs_touched" = true ]; then
+            docs_only=false
+            specs_only=true
+          fi
 
           trivial=false
           issue=$(printf '%s' "$HEAD_REF" | grep -oE 'issue-[0-9]+' | grep -oE '[0-9]+' | head -n1 || true)
@@ -1075,18 +1120,22 @@ jobs:
             if [ "$docs_only" = true ]; then
               gh pr edit "$PR" --add-label state:tested || true
               gh pr comment "$PR" --body "Deterministic code checks and AI Verifier skipped (docs-only change); the Reviewer still reads every line." || true
+            elif [ "$specs_only" = true ]; then
+              gh pr edit "$PR" --add-label state:tested || true
+              gh pr comment "$PR" --body "Specs-only change (\`docs/specs/\`): fast deterministic \`checks\` still run to keep \`dev\` green; browser shards and AI Verifier are skipped, and the Reviewer reads every line." || true
             elif [ "$trivial" = true ]; then
               gh pr comment "$PR" --body "Issue labelled \`trivial\`: deterministic CI checks still run, AI Verifier is skipped, and the Reviewer still reads every line." || true
             fi
           fi
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "specs_only=$specs_only" >> "$GITHUB_OUTPUT"
           echo "trivial=$trivial" >> "$GITHUB_OUTPUT"
 
   checks:
     needs: classify
     if: needs.classify.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1119,8 +1168,16 @@ jobs:
             npm run verify:models
           fi
           if has_script validate; then
-            echo "==> npm run validate"
-            npm run validate
+            if [ -d trees ]; then
+              for d in trees/*/; do
+                [ -f "${d}tree.json" ] || continue
+                echo "==> npm run validate $d"
+                npm run validate "$d"
+              done
+            else
+              echo "==> npm run validate"
+              npm run validate
+            fi
           fi
           if has_script test; then
             echo "==> npm test"
@@ -1139,6 +1196,28 @@ jobs:
             python3 -m unittest discover -s tests/models -p "test_*.py" -v
           fi
 
+  browser:
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true' && needs.classify.outputs.specs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Cache Playwright browsers
         id: pw-cache
         uses: actions/cache@v4
@@ -1154,11 +1233,15 @@ jobs:
             npx playwright install-deps chromium
           fi
 
-      - name: Run browser E2E suite
+      - name: Run browser E2E suite (shard ${{ matrix.shard }}/4)
         run: |
           set -euo pipefail
           if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['test:browser'] ? 0 : 1)"; then
-            npm run test:browser
+            if node -e "const p=require('./package.json'); process.exit(String(p.scripts['test:browser']).includes('playwright') ? 0 : 1)"; then
+              npm run test:browser -- --shard=${{ matrix.shard }}/4
+            elif [ "${{ matrix.shard }}" = "1" ]; then
+              npm run test:browser
+            fi
           fi
 ```
 
@@ -1734,6 +1817,7 @@ LABEL_ESCALATED = "escalated"
 LABEL_NEEDS_HUMAN = "needs-human"
 LABEL_TESTED = "state:tested"
 LABEL_BLOCKED = "state:blocked"
+LABEL_WAITING = "state:waiting"   # v0.4.2: waiting on sibling PR or base branch advance; auto-wakes
 LABEL_TRIVIAL = "trivial"
 LABEL_COMPLEX = "complex"     # default name; `models.complex_label` may rename it
 HOST_LABEL_PREFIX = "host:"       # v0.4.1: explicit machine routing (`host:workstation`, `host:drecserver`)
@@ -1742,6 +1826,7 @@ HEARTBEAT_REF_PREFIX = "refs/orca/heartbeats/"
 REMOTE_HB_PREFIX = "refs/orca/remote-heartbeats/"
 _CLAIM_MARKER_RE = re.compile(r"<!--\s*orca:claim\s+host=([a-z0-9._-]+)\s+expires=(\d+)\s*-->")
 _CYCLE_MARKER_RE = re.compile(r"<!--\s*orca:(cycle=(\d+)|breaker-reset)\s*-->")
+_WAIT_MARKER_RE = re.compile(r"<!--\s*orca:wait-for-(?:pr=([0-9,\s]+)|dev=([0-9a-fA-F]{6,40}))\s*-->")
 
 # Every label the workflow uses. `doctor --fix` creates the missing ones.
 REQUIRED_LABELS: dict[str, tuple[str, str]] = {
@@ -1751,6 +1836,7 @@ REQUIRED_LABELS: dict[str, tuple[str, str]] = {
     LABEL_NEEDS_HUMAN: ("An agent needs the human: answer in the comments, then remove this label", "D93F0B"),
     LABEL_TESTED: ("Verifier passed (or docs-only/trivial); informational", "0E8A16"),
     LABEL_BLOCKED: ("Verifier or Reviewer sent the PR back; a fix run is dispatched", "D93F0B"),
+    LABEL_WAITING: ("Waiting on a sibling PR or base branch advance; auto-wakes with no human action", "1D76DB"),
     LABEL_TRIVIAL: ("Skips the Verifier, never the Reviewer", "C5DEF5"),
     "research": ("Issue type: routed to the Planner; facts + evidence as the deliverable", "5319E7"),
     "architecture": ("Issue type: routed to the Architect; contracts and ADRs", "5319E7"),
@@ -4791,6 +4877,56 @@ def _live_pr_verdict(pr_number: int) -> Optional[tuple[str, set[str]]]:
     return str(raw.get("state") or "OPEN").upper(), {l["name"] for l in raw.get("labels", [])}
 
 
+def parse_wait_markers(comments_text: str) -> tuple[list[int], str | None]:
+    """Return the latest `(wait_pr_numbers, wait_dev_sha)` declared in PR comments (v0.4.2).
+
+    Agents post `<!-- orca:wait-for-pr=298 -->` (or comma-separated PR numbers) or
+    `<!-- orca:wait-for-dev=f8d41f3 -->` alongside `state:waiting` so the dispatcher
+    auto-wakes the PR when the blocker lands instead of paging a human.
+    """
+    matches = list(_WAIT_MARKER_RE.finditer(comments_text or ""))
+    if not matches:
+        return [], None
+    last = matches[-1]
+    if last.group(1):
+        prs = sorted({int(tok.strip()) for tok in last.group(1).split(",") if tok.strip().isdigit()})
+        return prs, None
+    if last.group(2):
+        return [], last.group(2).lower()
+    return [], None
+
+
+def should_wake_waiting_pr(
+    wait_prs: list[int],
+    wait_dev_sha: str | None,
+    open_pr_numbers: set[int],
+    current_dev_sha: str,
+) -> tuple[bool, str]:
+    """Pure wake predicate for `state:waiting` PRs (v0.4.2); formally verified in CI.
+
+    Safety valve: a `state:waiting` PR with no valid marker wakes immediately so no PR
+    can ever deadlock waiting on nothing.
+    """
+    if wait_prs:
+        still_open = [n for n in wait_prs if n in open_pr_numbers]
+        if not still_open:
+            joined = ", ".join(f"#{n}" for n in wait_prs)
+            return True, f"dependency PR(s) {joined} closed/merged"
+        return False, f"waiting on open PR(s) {', '.join(f'#{n}' for n in still_open)}"
+    if wait_dev_sha:
+        cur = (current_dev_sha or "").strip().lower()
+        if cur and not cur.startswith(wait_dev_sha) and not wait_dev_sha.startswith(cur):
+            return True, f"base branch advanced past `{wait_dev_sha[:7]}` to `{cur[:7]}`"
+        return False, f"waiting for base branch to advance past `{wait_dev_sha[:7]}`"
+    return True, "no active wait marker found"
+
+
+def _origin_base_sha(base: str) -> str:
+    run(["git", "-C", str(REPO_ROOT), "fetch", "-q", "origin", base], timeout=60)
+    ok, out, _ = run(["git", "-C", str(REPO_ROOT), "rev-parse", f"origin/{base}"], timeout=15)
+    return out.strip().lower() if ok else ""
+
+
 def _reap_local_review_run(pr: PR, s: dict[str, Any], issue: Optional[Issue], cfg: dict[str, Any],
                            state: State, key: str) -> bool:
     """Monitor or reap an in-flight local `verify` or `review` run. Returns True if this PR
@@ -4999,6 +5135,33 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
             reset_breaker(state, issue.number, f"PR #{pr.number}: `escalated` removed from issue #{issue.number}")
             state.save()
 
+        # --- `state:waiting` auto-wake on sibling PR merge / base branch advance (v0.4.2) ---
+        if LABEL_WAITING in pr.labels:
+            fix = s.get("fix")
+            if fix and run_alive(int(fix.get("pid", 0))):
+                log.debug("PR #%s: waiting, letting the run that set state:waiting exit first", pr.number)
+                continue
+            comments = gh_recent_comments(pr.number, limit=15)
+            wait_prs, wait_dev_sha = parse_wait_markers(comments)
+            open_pr_nums = {p.number for p in obs.prs if p.number != pr.number}
+            base = cfg["branches"]["base"]
+            base_sha = _origin_base_sha(base) if wait_dev_sha else ""
+            wake, reason = should_wake_waiting_pr(wait_prs, wait_dev_sha, open_pr_nums, base_sha)
+            if not wake:
+                log.debug("PR #%s: state:waiting (%s)", pr.number, reason)
+                continue
+            act(f"PR #{pr.number}: auto-waking from state:waiting ({reason})",
+                lambda n=pr.number, r=reason, b=base: (
+                    gh_label("pr", n, add=[LABEL_BLOCKED], remove=[LABEL_WAITING]),
+                    gh_comment("pr", n,
+                               f"Auto-waking PR #{n}: {r}. Removing `state:waiting` so a fresh "
+                               f"fix run merges `origin/{b}`, re-verifies, and pushes.")))
+            for k in ("fix", "fix_done_seen", "blocked_handled", "advisory_done_oid"):
+                s.pop(k, None)
+            s["free_wake_cycle"] = True
+            state.save()
+            continue
+
         # --- conflicting with the base branch (v0.2.6) ------------------------------------
         # GitHub creates NO workflow run for a PR whose merge commit it cannot compute, so
         # a conflicting PR without `state:blocked` would sit "in CI" forever. Label it, so
@@ -5171,15 +5334,16 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                                 f"run starts now on the Verifier's list alone. If the Reviewer posts an "
                                 f"advisory list later, it is answered in the next round."))
                 s.pop("ci_wait_since", None)
-                # v0.2.19: a block the dispatcher applied itself because the PR CONFLICTS with
-                # the base branch is not a failed attempt: the merge run spends no cycle.
+                # v0.2.19 / v0.4.2: a conflict-merge block or a `state:waiting` auto-wake is
+                # not a failed attempt: the fix run spends no breaker cycle.
                 conflict_merge = bool(s.pop("conflict_block", None)) and pr.conflicting
+                free_cycle = conflict_merge or bool(s.pop("free_wake_cycle", None))
                 cycle = 1
                 if issue:
                     si = state.issue(issue.number)
                     gh_c = github_cycle_count(issue.number) if fleet_enabled(cfg) else 0
                     base_c = max(int(si.get("cycle", 1)), gh_c)
-                    cycle = (max(1, base_c) if conflict_merge else base_c + 1)
+                    cycle = (max(1, base_c) if free_cycle else base_c + 1)
                     si["cycle"] = cycle
                 if cycle > max_cycles:
                     def _esc(pr=pr, issue=issue):
@@ -5219,7 +5383,7 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                             return spawn_headless(wt_dir, brief, log_name, cfg, model)
                         kind = "conflict merge" if conflict_merge else "fix"
                         pid = act(f"PR #{pr.number}: blocked -> dispatch {kind} run on `{self_id}` (cycle {cycle}/{max_cycles}"
-                                  f"{', not counted' if conflict_merge else ''}, model {model or 'CLI default'})", _fix)
+                                  f"{', not counted' if free_cycle else ''}, model {model or 'CLI default'})", _fix)
                         if pid:
                             s["fix"] = {"pid": pid, "started": now_ms(), "log": log_name, "model": model,
                                         "head_oid": pr.head_oid}
@@ -5760,6 +5924,8 @@ def cmd_status(cfg: dict[str, Any], state: State) -> int:
             stage = f"verifying pid={vrun['pid']}"
         elif rrun and run_alive(int(rrun.get("pid", 0))):
             stage = f"{'advisory ' if rrun.get('advisory') else ''}reviewing pid={rrun['pid']}"
+        elif LABEL_WAITING in pr.labels:
+            stage = "waiting (auto-wake)"
         elif LABEL_BLOCKED in pr.labels:
             fix = s.get("fix")
             stage = "blocked (fix run live)" if fix and run_alive(int(fix.get("pid", 0))) else "blocked"
@@ -6323,6 +6489,7 @@ After=network-online.target
 
 [Service]
 Type=simple
+KillMode=process
 WorkingDirectory=${REPO_ROOT}
 Environment=ORCA_MACHINE_ID=${MACHINE_ID}
 Environment=PATH=${HOME}/.local/bin:${HOME}/.antigravity/bin:/usr/local/bin:/usr/bin:/bin
@@ -6502,7 +6669,7 @@ both Windows and Linux without machine-specific paths in `.orca/dispatch.yml`):
 
 ---
 
-### `tests/models/test_dispatcher_failover_model.py` (Formal Verification Model, v0.4.1)
+### `tests/models/test_dispatcher_failover_model.py` (Formal Verification Model, v0.4.1 / v0.4.2)
 
 Exhaustively verifies the priority-failover + two-phase claim protocol against the real
 functions in `.orca/dispatcher/dispatch.py` and runs automatically in CI.
@@ -6786,6 +6953,71 @@ class TestDispatcherFailoverFormalModel(unittest.TestCase):
         owns_ws, _ = dispatch.should_own_item({"ready"}, CFG, hbs, "workstation", False)
         self.assertFalse(owns_drec)
         self.assertTrue(owns_ws)
+
+    def test_bug_replay_needs_human_deadlocks_after_sibling_pr_merges(self) -> None:
+        """Proof-before-trust: replays the PR #295/#297/#298 stall.
+
+        When a blocked PR escalates to `needs-human` waiting on sibling PR #298 instead of
+        using `state:waiting`, merging PR #298 NEVER wakes the PR without manual intervention.
+        """
+        # State: (pr_label, sibling_298_open, woke_automatically)
+        @dataclass(frozen=True)
+        class WaitState:
+            label: str
+            sibling_open: bool
+            woke: bool
+
+        init = WaitState(label="needs-human", sibling_open=True, woke=False)
+        q = deque([init])
+        seen = {init}
+        while q:
+            st = q.popleft()
+            nexts: list[WaitState] = []
+            if st.sibling_open:
+                nexts.append(WaitState(label=st.label, sibling_open=False, woke=st.woke))
+            # Naive protocol: `needs-human` NEVER transitions without a human click.
+            for nxt in nexts:
+                if nxt not in seen:
+                    seen.add(nxt)
+                    q.append(nxt)
+
+        deadlocked = [s for s in seen if not s.sibling_open and not s.woke]
+        self.assertTrue(
+            len(deadlocked) >= 1,
+            "Expected naive `needs-human` wait model to deadlock after sibling PR merges!",
+        )
+
+    def test_v042_state_waiting_auto_wakes_and_never_deadlocks(self) -> None:
+        """Exhaustively prove v0.4.2 `state:waiting` sleeps while blocked, wakes on merge/dev advance,
+        and never deadlocks even if a marker is missing or superseded."""
+        # 1. Latest wait marker wins when multiple comments exist.
+        comments = (
+            "Earlier wait <!-- orca:wait-for-pr=200 -->\n"
+            "Now waiting on PR #298 <!-- orca:wait-for-pr=298,299 -->"
+        )
+        prs, dev_sha = dispatch.parse_wait_markers(comments)
+        self.assertEqual(prs, [298, 299])
+        self.assertIsNone(dev_sha)
+
+        # Sleeps while EITHER dependency PR is still open.
+        wake, _ = dispatch.should_wake_waiting_pr(prs, None, {298, 299, 295}, "aaa1111")
+        self.assertFalse(wake)
+        wake, _ = dispatch.should_wake_waiting_pr(prs, None, {299, 295}, "aaa1111")
+        self.assertFalse(wake)
+        # Auto-wakes the exact tick both #298 and #299 are no longer open.
+        wake, reason = dispatch.should_wake_waiting_pr(prs, None, {295}, "aaa1111")
+        self.assertTrue(wake)
+        self.assertIn("#298", reason)
+
+        # 2. `wait-for-dev=<sha>` sleeps while dev is unchanged, wakes when dev advances.
+        prs2, sha2 = dispatch.parse_wait_markers("Blocked on base <!-- orca:wait-for-dev=f8d41f3 -->")
+        self.assertEqual(prs2, [])
+        self.assertEqual(sha2, "f8d41f3")
+        self.assertFalse(dispatch.should_wake_waiting_pr([], sha2, set(), "f8d41f3abc123")[0])
+        self.assertTrue(dispatch.should_wake_waiting_pr([], sha2, set(), "037b7e8def456")[0])
+
+        # 3. Anti-deadlock safety valve: `state:waiting` with no marker wakes immediately.
+        self.assertTrue(dispatch.should_wake_waiting_pr([], None, {298}, "f8d41f3")[0])
 
 
 if __name__ == "__main__":

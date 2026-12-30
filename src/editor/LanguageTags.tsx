@@ -44,7 +44,7 @@ export function LanguageTags({
 }: {
   /** The id of the group's label. */
   id: string
-  languages: string[]
+  languages: readonly string[]
   words: LanguageTagWords
   /** Whether the tag at `index` has a remove cross. */
   removable: (index: number) => boolean

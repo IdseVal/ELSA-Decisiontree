@@ -84,13 +84,11 @@ describe('the shape the convention gives', () => {
 
   test('the free-form paragraph stands between the blockquote and the first heading', async () => {
     const file = await generate([example])
-    const between = file.slice(file.indexOf('\n>'), file.indexOf('## The Trees'))
+    const between = file.slice(file.indexOf('\n>'), file.indexOf('## The Trees')).replace(/\s+/g, ' ')
 
-    expect(between).toContain('interactive legal decision trees')
+    expect(between).toContain('interactive legal decision trees and knowledge graphs')
     expect(between).toContain('Every step is a page of its own with a real URL')
-    expect(between).toContain('each tree is one JSON file')
-    // The same disclaimer every page carries permanently (core document 8), not a second
-    // wording of it: a file that softened it would be the copy a reader trusted.
+    expect(between).toContain('validated elsa-graph/1 JSON file')
     expect(between).toContain('This is not legal advice.')
   })
 })
@@ -100,7 +98,7 @@ describe('the Trees', () => {
     const lines = section(await generate([example, dutch]), 'The Trees')
 
     expect(lines).toEqual([
-      `- [${example.manifest.title.en}](https://elsa.example.org/ai-act-example/start): A small example Tree that exercises every element of the \`elsa-tree/9\` format. Its legal content is simplified and not to be relied on.`,
+      `- [${example.manifest.title.en}](https://elsa.example.org/ai-act-example/start): A small example Tree that exercises every core element of the \`elsa-graph/1\` format. Its legal content is simplified and not to be relied on.`,
       `- [${dutch.manifest.title.nl}](https://elsa.example.org/single-language/${dutch.manifest.root}): ${lines[1]!.split('): ')[1]}`,
     ])
     // A Dutch-default Tree is listed in Dutch: its own language, not the chrome's.
@@ -140,24 +138,25 @@ describe('the Trees', () => {
 })
 
 describe('what the file points at', () => {
-  test('the datasets section names every Tree file and the one schema, absolutely', async () => {
+  test('the datasets section names every Tree file, its graph topology, and the one schema, absolutely', async () => {
     const lines = section(await generate([example, dutch]), 'The datasets')
 
-    expect(lines).toHaveLength(3)
+    expect(lines).toHaveLength(5)
     expect(lines[0]).toContain(`- [${example.manifest.title.en}: the Tree file](https://elsa.example.org/ai-act-example/tree.json):`)
-    expect(lines[1]).toContain('(https://elsa.example.org/single-language/tree.json):')
-    expect(lines[2]).toContain('- [The JSON Schema](https://elsa.example.org/schemas/elsa-tree-9.json):')
+    expect(lines[1]).toContain(`- [${example.manifest.title.en}: the graph topology](https://elsa.example.org/ai-act-example/graph.json):`)
+    expect(lines[2]).toContain('(https://elsa.example.org/single-language/tree.json):')
+    expect(lines[3]).toContain('(https://elsa.example.org/single-language/graph.json):')
+    expect(lines[4]).toContain('- [The JSON Schema](https://elsa.example.org/schemas/elsa-graph-1.json):')
   })
 
-  test('walking a Tree gives the overview, the sitemap and the URL grammar', async () => {
+  test('walking a Tree gives the overview, the sitemap and the V2 URL grammar', async () => {
     const file = await generate([example])
 
     expect(file).toContain('- [The overview](https://elsa.example.org/):')
     expect(file).toContain('- [Sitemap](https://elsa.example.org/sitemap.xml):')
-    // The grammar, not a list of addresses: an agent reaches any step without guessing and
-    // the file does not grow with the Trees (16.5).
-    expect(file).toContain('The address of one step is `/<tree-id>/<step-id>`')
-    expect(file).toContain('`?lang=<tag>` chooses the')
+    expect(file).toContain('The direct address of one step is `/<tree-id>/<node-id>`')
+    expect(file).toContain('`?view=graph`')
+    expect(file).toContain('`?lang=<tag>`')
   })
 
   test('every URL in the document is absolute, at the base the route was given', async () => {

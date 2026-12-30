@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { lastmodDate, sitemapXml } from '../../src/findability/sitemap.ts'
 import { openTree, type Tree } from '../../src/tree/loader.ts'
+import type { NodeId } from '../../src/tree/types.ts'
 import { addressSet, overviewAddressSet } from '../../src/url.ts'
 import { HIDDEN_ID, servedWithHiddenTree } from './hidden-tree.ts'
 
@@ -241,9 +242,9 @@ describe('the document itself', () => {
   test('Trees too large together for one sitemap fail loudly rather than truncating', () => {
     // 16.2, 23.4: the protocol allows 50,000 URLs, now a sum over the Trees. A generator
     // that quietly dropped the rest would hide pages from a crawler with nothing to see.
-    const half = {
+    const half: Tree = {
       ...tree,
-      nodeIds: () => Array.from({ length: 12_500 }, (_ignored, index) => `node-${index}`),
+      nodeIds: () => Array.from({ length: 12_500 }, (_ignored, index) => `node-${index}` as NodeId),
     }
 
     // 2 + 12,500 x 2 x 2 = 50,002, where one of them alone is 25,002.

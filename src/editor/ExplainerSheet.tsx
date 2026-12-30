@@ -19,9 +19,8 @@ import { Field, type FieldWords } from './Field.tsx'
 import { marks, unmarked } from './Marker.tsx'
 import type { FieldLimit } from './mode.ts'
 
-/** The maxima of an explainer's two texts (tree-format.md 5.7, 5.9). */
-const TERM_LIMIT: FieldLimit = { characters: 40 }
-const TEXT_LIMIT: FieldLimit = { characters: 200 }
+const TERM_LIMIT: FieldLimit = { characters: 80 }
+const TEXT_LIMIT: FieldLimit = { characters: 1000 }
 
 export function ExplainerSheet({
   nodeId,
@@ -33,7 +32,7 @@ export function ExplainerSheet({
   /** The explainer's id: stable, so it names the explainer while its term changes (decision 5). */
   id: string
   /** The draft's declared languages, in the manifest's order. */
-  languages: string[]
+  languages: readonly string[]
   onClose: () => void
 }) {
   const api = useEditor()

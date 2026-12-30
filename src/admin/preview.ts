@@ -12,7 +12,7 @@ import type { EditMode } from '../editor/mode.ts'
 import { previewLinks } from '../editor/links.ts'
 import { centreOf, draftCentre, neighbourhood, type NodePage } from '../neighbourhood.ts'
 import type { Readable } from '../tree/loader.ts'
-import type { DraftNode, LocalisedText, Manifest } from '../tree/types.ts'
+import type { DraftNode, LocalisedText, Manifest, Relation } from '../tree/types.ts'
 import type { PageAddress } from '../url.ts'
 import { editorWords } from './slots.tsx'
 
@@ -21,7 +21,7 @@ import { editorWords } from './slots.tsx'
  * image route, and no slot -- so no field, no structure control, no step button. The treeId, the
  * languages and the words are the editor's, which no component reads without a slot.
  */
-export function previewMode(address: PageAddress, languages: string[]): EditMode {
+export function previewMode(address: PageAddress, languages: readonly string[]): EditMode {
   return { treeId: address.treeId, links: previewLinks(), languages, words: editorWords(chrome(address.lang)), slots: {} }
 }
 
@@ -86,10 +86,12 @@ export function previewDraft(draft: Readable<DraftNode>, lang: string): Readable
 export function previewNode(n: DraftNode, lang: string): DraftNode {
   const ui = chrome(lang)
   const filled = filler(lang)
-  return {
-    ...n,
+  const common = {
+    id: n.id,
     title: filled(n.title),
     description: filled(n.description),
+    metadata: n.metadata,
+    ...(n.position ? { position: n.position } : {}),
     sources: n.sources.map((source) => ({ ...source, label: filled(source.label) })),
     images: n.images.map((image) => ({
       ...image,
@@ -97,10 +99,26 @@ export function previewNode(n: DraftNode, lang: string): DraftNode {
       credit: image.credit ? image.credit : `[${ui.placeholderCredit}]`,
     })),
     options: n.options.map((option) => ({ ...option, title: filled(option.title) })),
-    // **[#222]** A next step's empty words are the bracketed placeholder on its button (41.7 item 7).
-    ...(n.answers === undefined ? {} : { answers: n.answers.map((answer) => ({ ...answer, label: filled(answer.label) })) }),
     explainers: n.explainers.map((explainer) => ({ ...explainer, term: filled(explainer.term), text: filled(explainer.text) })),
-    ...(n.label === undefined ? {} : { label: filled(n.label, ui.endingText) }),
+  }
+  switch (n.kind) {
+    case 'step':
+      return {
+        ...common,
+        kind: 'step',
+        relations: n.relations.map((relation) => ({ ...relation, label: filled(relation.label) })) as [Relation, ...Relation[]],
+      }
+    case 'terminal':
+      return {
+        ...common,
+        kind: 'terminal',
+        options: [],
+        terminal: { label: filled(n.terminal.label, ui.endingText) },
+      }
+    case 'explanation':
+      return { ...common, kind: 'explanation' }
+    case 'draft-empty':
+      return { ...common, kind: 'draft-empty', relations: [] }
   }
 }
 

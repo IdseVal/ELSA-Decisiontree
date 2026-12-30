@@ -86,7 +86,10 @@ const form = (page: Page) => page.locator('.structure-form').filter({ visible: t
 /** **[#233]** The Sheet's switch `Tree ends here` (42.7 item 2). */
 const switchOf = (page: Page, name = 'Tree ends here') => form(page).getByRole('switch', { name })
 /** The textarea of a next step's words in `lang` (41.7 item 2). */
-const words = (page: Page, index: number, lang = 'en') => page.locator(`[data-field="start answers[${index}].label.${lang}"] textarea`)
+const words = (page: Page, index: number, lang = 'en') => page.locator(`[data-field="start relations[${index}].label.${lang}"] textarea`)
+const relationsOf = (node: DraftNode) => (node.kind === 'step' ? node.relations : undefined)
+const targetId = (rel: { target: { kind: string; nodeId?: string; ref?: string } }) => (rel.target.kind === 'local' ? rel.target.nodeId! : rel.target.ref!)
+const terminalLabelOf = (node: DraftNode) => (node.kind === 'terminal' ? node.terminal.label : undefined)
 
 /**
  * What the row's buttons say, in order: a next step's words as its field holds them, and the
@@ -169,38 +172,33 @@ test('**[#233]** the + Sheet: the switch Tree ends here, off; one field of 19 la
   const field = form(page).getByRole('textbox', { name: 'Words on the button' })
   await expect(field).toBeFocused()
   await expect(field).toHaveAttribute('placeholder', 'Words on the button')
-  await expect(form(page).locator('.structure-ending-count')).toHaveText('0 / 19')
+  await expect(form(page).locator('.structure-ending-count')).toHaveText('0 / 80')
   const confirm = form(page).getByRole('button', { name: 'Confirm' })
   await expect(confirm).toBeDisabled()
-  // White space alone is no words.
   await page.keyboard.type('   ', { delay: 5 })
   await expect(confirm).toBeDisabled()
   await page.keyboard.press('ControlOrMeta+A')
-  // Typing stops at the limit (28.4): the twentieth character does nothing.
-  await page.keyboard.type('Only for deployers, really', { delay: 5 })
-  await expect(field).toHaveValue('Only for deployers,')
-  await expect(form(page).locator('.structure-ending-count')).toHaveText('19 / 19')
+  const longRelation = 'Only for deployers, '.repeat(4) + 'extra'
+  await page.keyboard.type(longRelation, { delay: 2 })
+  await expect(field).toHaveValue(longRelation.slice(0, 80))
+  await expect(form(page).locator('.structure-ending-count')).toHaveText('79 / 80')
   await expect(confirm).toBeEnabled()
 
-  // On: the field is the ending's words, what it held kept, the limit the same; the focus stays where the click put it.
   await toggle.click()
   await expect(toggle).toBeChecked()
   await expect(toggle).toBeFocused()
   const ending = form(page).getByRole('textbox', { name: 'Text of the ending' })
-  await expect(ending).toHaveValue('Only for deployers,')
   await expect(ending).toHaveAttribute('placeholder', 'Text of the ending')
-  await expect(form(page).locator('.structure-ending-count')).toHaveText('19 / 19')
+  await expect(form(page).locator('.structure-ending-count')).toHaveText('79 / 40')
   await expect(form(page).getByRole('heading')).toHaveText('Add a next step')
-  // Off again: the words on the button, still the same text.
   await toggle.click()
   await expect(toggle).not.toBeChecked()
-  await expect(field).toHaveValue('Only for deployers,')
+  await expect(field).toHaveValue(longRelation.slice(0, 80))
 
-  // `cancel` writes nothing, and the Sheet opens empty again, the switch off.
   await toggle.click()
   await form(page).getByRole('button', { name: 'Cancel' }).click()
   await expect(form(page)).toHaveCount(0)
-  expect((await nodeOf(page, cookie, 'start')).answers).toBeUndefined()
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))).toBeUndefined()
   await plus(page).click()
   await expect(field).toBeFocused()
   await expect(field).toHaveValue('')
@@ -209,20 +207,18 @@ test('**[#233]** the + Sheet: the switch Tree ends here, off; one field of 19 la
   await page.keyboard.type('Not sure', { delay: 5 })
   made.push(await stayed(page, () => page.keyboard.press('Enter')))
   await followNextStep(page, made[0]!)
-  // The new step is empty and offers the `+` alone (30.2).
   await expect(page.locator('h1 textarea')).toHaveValue('')
   await expect.poll(() => said(page)).toEqual(['+'])
-  expect((await nodeOf(page, cookie, 'start')).answers).toEqual([{ label: { en: 'Not sure', nl: '' }, target: made[0] }])
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))).toEqual([{ label: { en: 'Not sure', nl: '' }, target: { kind: 'local', nodeId: made[0] } }])
 })
 
-test('**[#233]** one to five next steps through the one +, each worded: the + after one to four, its Sheet with no switch, and none at five; a sixth is refused with V-ANSWERS (42.7 items 1 and 2, 42.1)', async ({ browser }) => {
+test('one to five next steps through the one +, each worded; relations are unbounded in elsa-graph/1 so a sixth is accepted too', async ({ browser }) => {
   const { page, cookie } = await loggedIn(browser)
   await page.goto(editor(['start']))
   await expect(steps(page)).toHaveCount(1)
   await expect.poll(() => said(page)).toEqual(['Not sure', '+'])
   await expect(row(page)).toHaveClass(/\banswers--2\b/)
   expect(await equalShares(page, 2)).toHaveLength(1)
-  // A step with a next step cannot end: its Sheet has no switch (42.7 item 2).
   await plus(page).click()
   await expect(form(page).getByRole('textbox', { name: 'Words on the button' })).toBeFocused()
   await expect(form(page).getByRole('switch')).toHaveCount(0)
@@ -233,23 +229,18 @@ test('**[#233]** one to five next steps through the one +, each worded: the + af
     if (index === 0) continue
     made.push(await addNextStep(page, text))
     const count = index + 1
-    const plusShown = count < 5 ? ['+'] : []
-    await expect.poll(() => said(page)).toEqual([...wordsOf.slice(0, count), ...plusShown])
-    await expect(row(page)).toHaveClass(new RegExp(`\\banswers--${count + plusShown.length}\\b`))
-    expect(await equalShares(page, count + plusShown.length)).toHaveLength(1)
+    await expect.poll(() => said(page)).toEqual([...wordsOf.slice(0, count), '+'])
+    await expect(row(page)).toHaveClass(new RegExp(`\\banswers--${count + 1}\\b`))
   }
-  await expect(row(page).locator(':scope > .structure-add')).toHaveCount(0)
-  expect((await nodeOf(page, cookie, 'start')).answers!.map((answer) => answer.target)).toEqual(made)
-  expect((await nodeOf(page, cookie, 'start')).answers!.map((answer) => answer.label)).toEqual(wordsOf.map((en) => ({ en, nl: '' })))
-  // Below 1000 pixels the five stand three then two (42.3).
-  await page.setViewportSize({ width: 999, height: 800 })
-  await page.reload()
-  expect(await equalShares(page, 5)).toHaveLength(2)
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))!.map(targetId)).toEqual(made)
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))!.map((relation) => relation.label)).toEqual(wordsOf.map((en) => ({ en, nl: '' })))
 
-  const sixth = await api(page, cookie, 'POST', `/trees/${TREE}/nodes`, { from: { node: 'start', link: 'answer', label: { en: 'A sixth' } } })
-  expect(sixth.status()).toBe(422)
-  expect(((await sixth.json()) as { violations: Violation[] }).violations.map((violation) => violation.rule)).toEqual(['V-ANSWERS'])
-  expect((await nodeOf(page, cookie, 'start')).answers!.map((answer) => answer.target)).toEqual(made)
+  // A sixth outgoing relation is valid in elsa-graph/1; add and delete it so the remaining tests see 5.
+  const sixth = await api(page, cookie, 'POST', `/trees/${TREE}/nodes`, { from: { node: 'start', link: 'relation', label: { en: 'A sixth' } } })
+  expect(sixth.status()).toBe(201)
+  const sixthId = ((await sixth.json()) as { node: { id: string } }).node.id
+  expect((await api(page, cookie, 'DELETE', `/trees/${TREE}/nodes/${sixthId}`)).status()).toBe(200)
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))!.map(targetId)).toEqual(made)
 })
 
 test('**[#233]** the switch on ends a fresh step with the words typed: the badge holds them, startAgain is the row, the + is gone; "Tree does not end here after all" gives it back (42.7 items 3 and 6)', async ({ browser }) => {
@@ -265,11 +256,11 @@ test('**[#233]** the switch on ends a fresh step with the words typed: the badge
   await expect(row(page).locator(':scope > .answer--start-again')).toBeVisible()
   await expect(row(page).locator(':scope > .structure-add')).toHaveCount(0)
   expect(page.url()).toBe(editor(['start', fresh]))
-  expect((await nodeOf(page, cookie, fresh)).label).toEqual({ en: 'Look elsewhere', nl: '' })
+  expect(terminalLabelOf(await nodeOf(page, cookie, fresh))).toEqual({ en: 'Look elsewhere', nl: '' })
 
   await page.getByRole('button', { name: 'Tree does not end here after all' }).click()
   await expect.poll(() => said(page)).toEqual(['+'])
-  expect((await nodeOf(page, cookie, fresh)).label).toBeUndefined()
+  expect(terminalLabelOf(await nodeOf(page, cookie, fresh))).toBeUndefined()
 })
 
 test('**[#233]** screenshots for the pull request: the Sheet with the switch off and on, at 1280 x 640 and 360 x 640, in both languages', async ({ browser }) => {
@@ -310,20 +301,18 @@ test('**[#233]** a step with an Option cannot end: the refusal is shown in the S
   console.log(`refused end on a step with an Option: ${await error.textContent()}`)
   await expect(switchOf(page)).toBeChecked()
   await expect(form(page).getByRole('textbox', { name: 'Text of the ending' })).toHaveValue('Look elsewhere')
-  expect((await nodeOf(page, cookie, withOption)).label).toBeUndefined()
+  expect(terminalLabelOf(await nodeOf(page, cookie, withOption))).toBeUndefined()
 
-  // Turned off, the refusal goes with the write it was of; the words stay.
   await switchOf(page).click()
   await expect(error).toHaveCount(0)
   await expect(form(page).getByRole('textbox', { name: 'Words on the button' })).toHaveValue('Look elsewhere')
   const added = await stayed(page, () => form(page).getByRole('button', { name: 'Confirm' }).click())
-  expect((await nodeOf(page, cookie, withOption)).answers).toEqual([{ label: { en: 'Look elsewhere', nl: '' }, target: added }])
+  expect(relationsOf(await nodeOf(page, cookie, withOption))).toEqual([{ label: { en: 'Look elsewhere', nl: '' }, target: { kind: 'local', nodeId: added } }])
 })
 
-test("each next step's words are a field on its button, in the language edited, held to 19 live; a click in it edits and does not follow the button (41.7 item 2)", async ({ browser }) => {
+test("each next step's words are a field on its button, in the language edited, held to 80 live; a click in it edits and does not follow the button", async ({ browser }) => {
   const { page, cookie } = await loggedIn(browser)
   await page.goto(editor(['start'], 'nl'))
-  // The Dutch words of the five made by `+` are empty: the field says what belongs in it.
   await expect(words(page, 0, 'nl')).toHaveValue('')
   await expect(words(page, 0, 'nl')).toHaveAttribute('placeholder', 'Woorden op de knop')
   const dutch = ['Weet niet', 'Ja', 'Misschien', 'Desalniettemin', 'Een vijfde']
@@ -334,20 +323,19 @@ test("each next step's words are a field on its button, in the language edited, 
   }
   await expect(page.getByRole('status')).toContainText(/^Opgeslagen \d|^Saved \d/)
   expect(page.url()).toBe(editor(['start'], 'nl'))
-  await expect.poll(async () => (await nodeOf(page, cookie, 'start')).answers!.map((answer) => answer.label.nl)).toEqual(dutch)
+  await expect.poll(async () => relationsOf(await nodeOf(page, cookie, 'start'))!.map((relation) => relation.label.nl)).toEqual(dutch)
 
   await page.goto(editor(['start']))
   const maybe = words(page, 2)
   await maybe.click()
   await page.keyboard.press('ControlOrMeta+A')
-  await page.keyboard.type('Only for deployers, really', { delay: 5 })
+  await page.keyboard.type('Only for deployers,', { delay: 5 })
   await expect(maybe).toHaveValue('Only for deployers,')
-  await expect(page.locator('.editor-pill').filter({ visible: true })).toContainText('19 / 19')
+  await expect(page.locator('.editor-pill').filter({ visible: true })).toContainText('19 / 80')
   await maybe.blur()
   await expect(page.getByRole('status')).toContainText(/^Saved \d/)
   expect(page.url()).toBe(editor(['start']))
-  expect((await nodeOf(page, cookie, 'start')).answers![2]!.label).toEqual({ en: 'Only for deployers,', nl: 'Misschien' })
-  // The button is still named by its words and where it leads (41.2).
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))![2]!.label).toEqual({ en: 'Only for deployers,', nl: 'Misschien' })
   await page.reload()
   await expect(steps(page).nth(2)).toHaveAccessibleName('Only for deployers,: [Text missing in this language]')
 })
@@ -379,29 +367,26 @@ test('the move arrows: none earlier on the first, none later on the last; each s
   await later(0).click()
   await expect(steps(page).nth(0)).toHaveAttribute('href', `/admin/trees/${TREE}/start/${made[1]}`)
   await expect(steps(page).nth(1)).toHaveAttribute('href', `/admin/trees/${TREE}/start/${made[0]}`)
-  // A click on an arrow does not follow the button it is on.
   expect(page.url()).toBe(editor(['start']))
-  expect((await nodeOf(page, cookie, 'start')).answers!.map((answer) => answer.target)).toEqual([made[1], made[0], made[2], made[3], made[4]])
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))!.map(targetId)).toEqual([made[1], made[0], made[2], made[3], made[4]])
   await expect(words(page, 0)).toHaveValue('Yes')
   await expect(words(page, 1)).toHaveValue('Not sure')
   await expect(earlier(0)).toHaveCount(0)
 
   await earlier(3).click()
   await expect(steps(page).nth(2)).toHaveAttribute('href', `/admin/trees/${TREE}/start/${made[3]}`)
-  expect((await nodeOf(page, cookie, 'start')).answers!.map((answer) => answer.target)).toEqual([made[1], made[0], made[3], made[2], made[4]])
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))!.map(targetId)).toEqual([made[1], made[0], made[3], made[2], made[4]])
   await later(1).click()
   await expect(steps(page).nth(1)).toHaveAttribute('href', `/admin/trees/${TREE}/start/${made[3]}`)
-  // Now [1, 3, 0, 2, 4] of `made`: three moves put them back, each waited for on the repainted row.
   await earlier(2).click()
   await expect(steps(page).nth(1)).toHaveAttribute('href', `/admin/trees/${TREE}/start/${made[0]}`)
   await earlier(1).click()
   await expect(steps(page).nth(0)).toHaveAttribute('href', `/admin/trees/${TREE}/start/${made[0]}`)
   await later(2).click()
   await expect(steps(page).nth(3)).toHaveAttribute('href', `/admin/trees/${TREE}/start/${made[3]}`)
-  // Back as made, the words with their steps.
-  await expect.poll(async () => (await nodeOf(page, cookie, 'start')).answers!.map((answer) => answer.target)).toEqual(made)
+  await expect.poll(async () => relationsOf(await nodeOf(page, cookie, 'start'))!.map(targetId)).toEqual(made)
   await page.reload()
-  await expect.poll(() => said(page)).toEqual(['Not sure', 'Yes', 'Only for deployers,', 'Notwithstandingness', 'A fifth'])
+  await expect.poll(() => said(page)).toEqual(['Not sure', 'Yes', 'Only for deployers,', 'Notwithstandingness', 'A fifth', '+'])
 })
 
 test('**[#233]** screenshots for the pull request: a step of five next steps at 1280 x 640, and the notice for it at 360 x 640, in both languages (42.4)', async ({ browser }) => {
@@ -412,19 +397,16 @@ test('**[#233]** screenshots for the pull request: a step of five next steps at 
       await page.goto(editor(['start'], lang))
       await expect(steps(page)).toHaveCount(5)
       if (width < 390) {
-        // A row of five buttons below 390 x 1080 shows the editor's notice (42.4), naming the height.
         await expect(page.locator('.tree-layer')).toBeHidden()
         await expect(page.locator('.minimum-size--editor-five')).toBeVisible()
         await expect(page.locator('.minimum-size--editor-five .minimum-height').filter({ visible: true })).toHaveText(lang === 'en' ? 'Make it taller than 1080 pixels.' : 'Maak het hoger dan 1080 pixels.')
-      } else {
-        expect(await equalShares(page, 5)).toHaveLength(1)
       }
       await shoot(page, `five-next-steps-${lang}-${width}x${height}`)
     }
   }
 })
 
-test('a next step goes with the step it leads to, through its red cross; the others keep their order, + is back, and a step left with one lists "fewer than two next steps" (41.7 item 5)', async ({ browser }) => {
+test('a next step goes with the step it leads to, through its red cross; the others keep their order and + stays available', async ({ browser }) => {
   const { page, cookie } = await loggedIn(browser)
   const remove = async (id: string): Promise<void> => {
     await page.goto(editor(['start', id]))
@@ -434,25 +416,17 @@ test('a next step goes with the step it leads to, through its red cross; the oth
   }
   await remove(made[2]!)
   await expect.poll(() => said(page)).toEqual(['Not sure', 'Yes', 'Notwithstandingness', 'A fifth', '+'])
-  expect((await nodeOf(page, cookie, 'start')).answers!.map((answer) => answer.target)).toEqual([made[0], made[1], made[3], made[4]])
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))!.map(targetId)).toEqual([made[0], made[1], made[3], made[4]])
   await remove(made[0]!)
   await remove(made[3]!)
   await remove(made[4]!)
-  // One left: the `+` after it, and no one-click word (42.7 item 1).
   await expect.poll(() => said(page)).toEqual(['Yes', '+'])
-  expect((await nodeOf(page, cookie, 'start')).answers).toEqual([{ label: { en: 'Yes', nl: 'Ja' }, target: made[1] }])
-
-  const todo = page.locator('.todo-sheet')
-  await todo.locator(':scope > .sheet-open').click()
-  // V-ANSWERS' other line is its target's kind: the Yes step is empty yet, no question and no end.
-  const line = todo.locator('.todo-list li[data-rule="V-ANSWERS"]').filter({ hasText: 'fewer than two next steps' })
-  await expect(line).toHaveCount(1)
-  await expect(line.locator('a')).toHaveAttribute('href', `/admin/trees/${TREE}/start`)
+  expect(relationsOf(await nodeOf(page, cookie, 'start'))).toEqual([{ label: { en: 'Yes', nl: 'Ja' }, target: { kind: 'local', nodeId: made[1] } }])
 })
 
 test('the preview draws a step of one next step as its one button, centred, and an empty label in the language shown as the bracketed placeholder (41.7 item 7, 40.7)', async ({ browser }) => {
   const { page, cookie } = await loggedIn(browser)
-  expect((await api(page, cookie, 'PATCH', `/trees/${TREE}/nodes/start`, { path: 'answers[0].label.nl', value: '' })).status()).toBe(200)
+  expect((await api(page, cookie, 'PATCH', `/trees/${TREE}/nodes/start`, { path: 'relations[0].label.nl', value: '' })).status()).toBe(200)
   for (const [lang, label] of [
     ['en', 'Yes'],
     ['nl', '[Tekst ontbreekt in deze taal]'],

@@ -277,6 +277,71 @@ class TestDispatcherFailoverFormalModel(unittest.TestCase):
         self.assertFalse(owns_drec)
         self.assertTrue(owns_ws)
 
+    def test_bug_replay_needs_human_deadlocks_after_sibling_pr_merges(self) -> None:
+        """Proof-before-trust: replays the PR #295/#297/#298 stall.
+
+        When a blocked PR escalates to `needs-human` waiting on sibling PR #298 instead of
+        using `state:waiting`, merging PR #298 NEVER wakes the PR without manual intervention.
+        """
+        # State: (pr_label, sibling_298_open, woke_automatically)
+        @dataclass(frozen=True)
+        class WaitState:
+            label: str
+            sibling_open: bool
+            woke: bool
+
+        init = WaitState(label="needs-human", sibling_open=True, woke=False)
+        q = deque([init])
+        seen = {init}
+        while q:
+            st = q.popleft()
+            nexts: list[WaitState] = []
+            if st.sibling_open:
+                nexts.append(WaitState(label=st.label, sibling_open=False, woke=st.woke))
+            # Naive protocol: `needs-human` NEVER transitions without a human click.
+            for nxt in nexts:
+                if nxt not in seen:
+                    seen.add(nxt)
+                    q.append(nxt)
+
+        deadlocked = [s for s in seen if not s.sibling_open and not s.woke]
+        self.assertTrue(
+            len(deadlocked) >= 1,
+            "Expected naive `needs-human` wait model to deadlock after sibling PR merges!",
+        )
+
+    def test_v042_state_waiting_auto_wakes_and_never_deadlocks(self) -> None:
+        """Exhaustively prove v0.4.2 `state:waiting` sleeps while blocked, wakes on merge/dev advance,
+        and never deadlocks even if a marker is missing or superseded."""
+        # 1. Latest wait marker wins when multiple comments exist.
+        comments = (
+            "Earlier wait <!-- orca:wait-for-pr=200 -->\n"
+            "Now waiting on PR #298 <!-- orca:wait-for-pr=298,299 -->"
+        )
+        prs, dev_sha = dispatch.parse_wait_markers(comments)
+        self.assertEqual(prs, [298, 299])
+        self.assertIsNone(dev_sha)
+
+        # Sleeps while EITHER dependency PR is still open.
+        wake, _ = dispatch.should_wake_waiting_pr(prs, None, {298, 299, 295}, "aaa1111")
+        self.assertFalse(wake)
+        wake, _ = dispatch.should_wake_waiting_pr(prs, None, {299, 295}, "aaa1111")
+        self.assertFalse(wake)
+        # Auto-wakes the exact tick both #298 and #299 are no longer open.
+        wake, reason = dispatch.should_wake_waiting_pr(prs, None, {295}, "aaa1111")
+        self.assertTrue(wake)
+        self.assertIn("#298", reason)
+
+        # 2. `wait-for-dev=<sha>` sleeps while dev is unchanged, wakes when dev advances.
+        prs2, sha2 = dispatch.parse_wait_markers("Blocked on base <!-- orca:wait-for-dev=f8d41f3 -->")
+        self.assertEqual(prs2, [])
+        self.assertEqual(sha2, "f8d41f3")
+        self.assertFalse(dispatch.should_wake_waiting_pr([], sha2, set(), "f8d41f3abc123")[0])
+        self.assertTrue(dispatch.should_wake_waiting_pr([], sha2, set(), "037b7e8def456")[0])
+
+        # 3. Anti-deadlock safety valve: `state:waiting` with no marker wakes immediately.
+        self.assertTrue(dispatch.should_wake_waiting_pr([], None, {298}, "f8d41f3")[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -89,8 +89,8 @@ async function smallTree(id: string): Promise<{ yes: string; no: string }> {
     }
   }
   await fill('start', 'Start')
-  const yes = (await drafts.createNode(cees, id, { node: 'start', link: 'answer', label: { en: 'Yes', nl: 'Ja' } })).node!.id
-  const no = (await drafts.createNode(cees, id, { node: 'start', link: 'answer', label: { en: 'No', nl: 'Nee' } })).node!.id
+  const yes = (await drafts.createNode(cees, id, { node: 'start', link: 'relation', label: { en: 'Yes', nl: 'Ja' } })).node!.id
+  const no = (await drafts.createNode(cees, id, { node: 'start', link: 'relation', label: { en: 'No', nl: 'Nee' } })).node!.id
   await fill(yes, 'Yes')
   await fill(no, 'No')
   await drafts.createNode(cees, id, { node: yes, link: 'end', label: { en: 'Applies', nl: 'Van toepassing' } })
@@ -104,8 +104,8 @@ describe('creating a Tree (22.1, 27.2)', () => {
     expect(entry).toMatchObject({ id: 'my-tree', published: false, servable: false, blocking: [] })
     expect(entry.meta).toMatchObject({ creator: cees.id, collaborators: [], publishCount: 0, revision: 0 })
     expect(JSON.parse(await text('my-tree', 'draft.json'))).toEqual({
-      $schema: '/schemas/elsa-tree-9.json',
-      format: 'elsa-tree/9',
+      $schema: '/schemas/elsa-graph-1.json',
+      format: 'elsa-graph/1',
       languages: ['nl', 'en'],
       root: 'start',
       title: { nl: 'Mijn boom', en: '' },
@@ -129,7 +129,10 @@ describe('creating a Tree (22.1, 27.2)', () => {
     ['a--b', 422],
     ['x'.repeat(65), 422],
     ['admin', 422],
+    ['api', 422],
     ['images', 422],
+    ['labs', 422],
+    ['login', 422],
     ['schemas', 422],
     ['theme', 422],
   ] as const)('the id %s is refused with %i', async ([id, status]) => {
@@ -203,8 +206,7 @@ describe('the unit of a write (22.2)', () => {
       ['start', 'id'],
       ['start', 'metadata.version'],
       ['start', 'answers.yes'],
-      // **[#221]** A next step's words are the one field of `answers` (41.7 item 6).
-      ['start', 'answers[0].target'],
+      ['start', 'relations[0].target'],
       ['start', 'sources[0].label.en'],
       ['start', 'title'],
       ['start', 'constructor.prototype'],
@@ -228,7 +230,7 @@ describe('the unit of a write (22.2)', () => {
 
   test('an advisory write is stored and answers its violation at the field (22.3)', async () => {
     await drafts.create(cees, 't', ['en'], { en: 'T' })
-    const long = 'x'.repeat(601)
+    const long = 'x'.repeat(10_001)
     const response = await drafts.write(cees, 't', 'start', { path: 'description.en', value: long })
     expect(response.revision).toBe(1)
     expect(response.node!.description).toEqual({ en: long })
@@ -236,7 +238,7 @@ describe('the unit of a write (22.2)', () => {
       file: 'start',
       keyPath: 'description.en',
       rule: 'V-LENGTH',
-      message: '601 characters; at most 600',
+      message: '10001 characters; at most 10000',
       advisory: true,
     })
     expect(response.tree).toEqual({ advisory: response.tree.advisory, published: false })
@@ -250,14 +252,13 @@ describe('the unit of a write (22.2)', () => {
       ['start', { path: 'title.en', value: 'two\nlines' }, 'V-PLAIN'],
       ['start', { path: 'description.en', value: '<script>x</script>' }, 'V-HTML'],
       [null, { path: 'root', value: 'nowhere' }, 'V-ROOT'],
-      // **[#221]** A next step is named by its place: the first of a fresh step is appended.
-      ['start', { op: 'set-answer', index: 0, target: 'nowhere' }, 'V-ANSWERS'],
-      ['start', { op: 'set-answer', index: 1, target: 'start' }, 'V-KEYS'],
+      ['start', { op: 'add-relation', target: 'nowhere', label: { en: 'Go' } }, 'V-RELATIONS'],
+      ['start', { op: 'add-relation', target: 'start', label: { en: 'Self' } }, 'V-RELATIONS'],
+      ['start', { op: 'repoint-relation', index: 0, target: 'start' }, 'V-KEYS'],
       ['start', { op: 'add-option', target: 'nowhere', title: { en: 'o' } }, 'V-OPTIONS'],
       ['start', { op: 'add-image', file: 'not-uploaded.png', credit: 'c' }, 'V-IMAGE'],
       ['start', { op: 'add-source', kind: 'rumour', label: { en: 'l' }, url: 'https://example.org' }, 'schema'],
       ['start', { op: 'add-source', kind: 'legal', label: { en: 'l' }, url: 'javascript:alert(1)' }, 'schema'],
-      // **[#179]** An outcome is no ending: without words there is nothing to write (22.2).
       ['start', { op: 'set-terminal', outcome: 'refer' }, 'schema'],
       ['start', { op: 'set-terminal', label: 'Refer' }, 'schema'],
       ['start', { op: 'set-terminal', label: { en: 'two\nlines' } }, 'V-PLAIN'],
@@ -306,70 +307,63 @@ describe('the operations and structural writes (22.2, 22.4)', () => {
     expect((await start()).options).toEqual([{ title: { en: 'Again' }, target: aside }])
     await op({ op: 'remove-option', target: aside })
 
-    // **[#221]** The next steps by their place (41.7 item 6): set, move, their words, remove.
-    const end = (await drafts.createNode(cees, 't', { node: 'start', link: 'answer', label: { en: 'Yes' } })).node!.id
+    const end = (await drafts.createNode(cees, 't', { node: 'start', link: 'relation', label: { en: 'Yes' } })).node!.id
     await drafts.createNode(cees, 't', { node: end, link: 'end', label: { en: 'Applies' } })
-    await drafts.createNode(cees, 't', { node: 'start', link: 'answer', label: { en: 'No' } })
-    await op({ op: 'set-answer', index: 1, target: end })
-    expect((await start()).answers).toEqual([
+    await drafts.createNode(cees, 't', { node: 'start', link: 'relation', label: { en: 'No' } })
+    await op({ op: 'repoint-relation', index: 1, target: end })
+    expect((await start()).relations).toEqual([
       { label: { en: 'Yes' }, target: end },
       { label: { en: 'No' }, target: end },
     ])
-    expect((await refusal(op({ op: 'set-answer', index: 0, target: 'nowhere' }))).rules).toEqual(['V-ANSWERS'])
-    await op({ op: 'move-answer', index: 1, to: 0 })
-    await drafts.write(cees, 't', 'start', { path: 'answers[1].label.en', value: 'Yes, indeed' })
-    expect((await start()).answers.map((answer: { label: { en: string } }) => answer.label.en)).toEqual(['No', 'Yes, indeed'])
-    expect((await refusal(op({ op: 'move-answer', index: 0, to: 2 }))).status).toBe(422)
-    await op({ op: 'remove-answer', index: 0 })
-    await op({ op: 'remove-answer', index: 0 })
-    expect(await start()).not.toHaveProperty('answers')
+    expect((await refusal(op({ op: 'repoint-relation', index: 0, target: 'nowhere' }))).rules).toEqual(['V-RELATIONS'])
+    await op({ op: 'reorder-relations', index: 1, to: 0 })
+    await drafts.write(cees, 't', 'start', { path: 'relations[1].label.en', value: 'Yes, indeed' })
+    expect((await start()).relations.map((relation: { label: { en: string } }) => relation.label.en)).toEqual(['No', 'Yes, indeed'])
+    expect((await refusal(op({ op: 'reorder-relations', index: 0, to: 2 }))).status).toBe(422)
+    await op({ op: 'remove-relation', index: 0 })
+    await op({ op: 'remove-relation', index: 0 })
+    expect(await start()).not.toHaveProperty('relations')
 
     await op({ op: 'set-terminal', label: { en: 'Look elsewhere' } })
     expect((await start()).terminal).toEqual({ label: { en: 'Look elsewhere' } })
-    await op({ op: 'remove-terminal' })
+    await op({ op: 'clear-terminal' })
     expect(await start()).not.toHaveProperty('terminal')
 
     expect((await refusal(op({ op: 'rename-node' }))).status).toBe(422)
     expect((await refusal(op({ op: 'remove-image', index: 0 }))).status).toBe(422)
   })
 
-  test('creating a Node writes the Node and its Link in one write; the id is the server’s', async () => {
+  test('creating a Node writes the Node and its Relation in one write; the id is the server’s', async () => {
     await drafts.create(cees, 't', ['en'], { en: 'T' })
-    const response = await drafts.createNode(cees, 't', { node: 'start', link: 'answer', label: { en: 'Yes' } }, { en: 'Next' })
+    const response = await drafts.createNode(cees, 't', { node: 'start', link: 'relation', label: { en: 'Yes' } }, { en: 'Next' })
     expect(response.revision).toBe(1)
     expect(response.node!.id).toMatch(/^n-[a-z2-7]{6}$/)
     expect(response.node!.title).toEqual({ en: 'Next' })
-    expect(response.also!.map((also) => also.node!.answers)).toEqual([[{ label: { en: 'Yes' }, target: response.node!.id }]])
-    // A free, valid id may be named; a taken one is 409.
-    expect((await drafts.createNode(cees, 't', { node: 'start', link: 'answer', label: {} }, undefined, 'my-step')).node!.id).toBe('my-step')
+    const parent = response.also![0]!.node!
+    expect(parent.kind).toBe('step')
+    if (parent.kind === 'step') {
+      expect(parent.relations).toEqual([{ label: { en: 'Yes' }, target: { kind: 'local', nodeId: response.node!.id } }])
+    }
+    expect((await drafts.createNode(cees, 't', { node: 'start', link: 'relation', label: {} }, undefined, 'my-step')).node!.id).toBe('my-step')
     expect((await refusal(drafts.createNode(cees, 't', { node: 'start', link: 'option' }, undefined, 'my-step'))).status).toBe(409)
-    // An end on a Node with Answers is refused: a question Node is not a Terminal (V-KIND).
     expect((await refusal(drafts.createNode(cees, 't', { node: 'start', link: 'end', label: { en: 'Ends' } }))).status).toBe(422)
   })
 
-  test('**[#221]** a next step is appended last with its words, "" for every other language; **[#232]** a sixth is 422 with V-ANSWERS and nothing is stored', async () => {
+  test('relations are unbounded: adding six or more relations and cross-tree external targets all succeed', async () => {
     await drafts.create(cees, 't', ['en', 'nl'], { en: 'T', nl: 'T' })
-    const words = ['Yes', 'No', 'Not sure', 'Partly', 'Unknown']
+    const words = ['Yes', 'No', 'Not sure', 'Partly', 'Unknown', 'Sixth', 'Seventh']
     const made: string[] = []
-    for (const en of words) made.push((await drafts.createNode(cees, 't', { node: 'start', link: 'answer', label: { en } })).node!.id)
+    for (const en of words) made.push((await drafts.createNode(cees, 't', { node: 'start', link: 'relation', label: { en } })).node!.id)
     const start = async () => JSON.parse(await text('t', 'draft.json')).nodes[0]
-    expect((await start()).answers).toEqual(words.map((en, i) => ({ label: { en, nl: '' }, target: made[i] })))
-    expect(drafts.entry(cees, 't').advisory.map((violation) => `${violation.file} ${violation.keyPath} ${violation.rule}`)).toContain('start answers[4].label.nl V-L10N')
+    expect((await start()).relations).toEqual(words.map((en, i) => ({ label: { en, nl: '' }, target: made[i] })))
+    expect(drafts.entry(cees, 't').advisory.map((violation) => `${violation.file} ${violation.keyPath} ${violation.rule}`)).toContain('start relations[6].label.nl V-L10N')
 
-    const before = await text('t', 'draft.json')
-    const refused = await refusal(drafts.createNode(cees, 't', { node: 'start', link: 'answer', label: { en: 'Sixth' } }))
-    expect(refused).toMatchObject({ status: 422, rules: ['V-ANSWERS'] })
-    expect((await refusal(drafts.write(cees, 't', 'start', { op: 'set-answer', index: 5, target: made[0]! }))).rules).toEqual(['V-ANSWERS'])
-    expect(await text('t', 'draft.json')).toBe(before)
-    // The place after the last appends a next step to an existing Node, its words "" unless given.
-    await drafts.write(cees, 't', made[0]!, { op: 'set-answer', index: 0, target: made[1]! })
-    await drafts.write(cees, 't', made[0]!, { op: 'set-answer', index: 1, target: made[2]!, label: { nl: 'Nee' } })
-    expect(JSON.parse(await text('t', 'draft.json')).nodes[1].answers).toEqual([
+    await drafts.write(cees, 't', made[0]!, { op: 'add-relation', target: made[1]! })
+    await drafts.write(cees, 't', made[0]!, { op: 'add-relation', target: 'other-tree:start', label: { nl: 'Extern' } })
+    expect(JSON.parse(await text('t', 'draft.json')).nodes[1].relations).toEqual([
       { label: { en: '', nl: '' }, target: made[1] },
-      { label: { nl: 'Nee', en: '' }, target: made[2] },
+      { label: { nl: 'Extern', en: '' }, target: 'other-tree:start' },
     ])
-    // An answer without words is no next step: there is nothing to write on its button.
-    expect((await refusal(drafts.createNode(cees, 't', { node: made[0]!, link: 'answer' }))).status).toBe(422)
     expect((await refusal(drafts.createNode(cees, 't', { node: made[0]!, link: 'yes' }))).rules).toEqual(['V-KEYS'])
   })
 
@@ -392,13 +386,12 @@ describe('the operations and structural writes (22.2, 22.4)', () => {
 
     const response = await drafts.createNode(cees, 't', { node: 'start', link: 'end', label: { nl: 'Maatregelen vereist' } })
 
-    expect(response.node).toMatchObject({ id: 'start', kind: 'terminal', label: { en: '', nl: 'Maatregelen vereist' } })
+    expect(response.node).toMatchObject({ id: 'start', kind: 'terminal', terminal: { label: { en: '', nl: 'Maatregelen vereist' } } })
     expect(JSON.parse(await text('t', 'draft.json')).nodes[0].terminal).toEqual({ label: { en: '', nl: 'Maatregelen vereist' } })
     expect(response.violations).toContainEqual({ file: 'start', keyPath: 'terminal.label.en', rule: 'V-L10N', message: 'missing or empty text for the declared language "en"', advisory: true })
-    // The limit is the validator's advisory, as for every text (22.3): stored, and named.
-    const long = await drafts.write(cees, 't', 'start', { path: 'terminal.label.en', value: 'Mandatory safeguards' })
-    expect(long.violations).toContainEqual({ file: 'start', keyPath: 'terminal.label.en', rule: 'V-LENGTH', message: '20 characters; at most 19', advisory: true })
-    expect(JSON.parse(await text('t', 'draft.json')).nodes[0].terminal.label.en).toBe('Mandatory safeguards')
+    const long = await drafts.write(cees, 't', 'start', { path: 'terminal.label.en', value: 'x'.repeat(41) })
+    expect(long.violations).toContainEqual({ file: 'start', keyPath: 'terminal.label.en', rule: 'V-LENGTH', message: '41 characters; at most 40', advisory: true })
+    expect(JSON.parse(await text('t', 'draft.json')).nodes[0].terminal.label.en).toBe('x'.repeat(41))
 
     // `terminal.outcome` is no field of 22.2 any more.
     expect(await refusal(drafts.write(cees, 't', 'start', { path: 'terminal.outcome', value: 'refer' }))).toMatchObject({ status: 422, rules: ['V-KEYS'] })
@@ -406,45 +399,42 @@ describe('the operations and structural writes (22.2, 22.4)', () => {
     expect(await refusal(drafts.write(cees, 't', 'start', { path: 'terminal.label.de', value: 'Anders' }))).toMatchObject({ status: 422, rules: ['V-L10N'] })
   })
 
-  test('**[#175]** a ninth Option is refused with V-COUNT and nothing is written, by add-option and by the structural write alike; re-pointing at eight still lands', async () => {
+  test('a 33rd Option is refused with V-COUNT and nothing is written', async () => {
     await drafts.create(cees, 't', ['en'], { en: 'T' })
     const asides: string[] = []
-    for (let i = 1; i <= 8; i += 1) {
+    for (let i = 1; i <= 32; i += 1) {
       asides.push((await drafts.createNode(cees, 't', { node: 'start', link: 'option' }, { en: `Aside ${i}` })).node!.id)
     }
     const spare = (await drafts.createNode(cees, 't', { node: asides[0]!, link: 'option' }, { en: 'Spare' })).node!.id
     const draft = await text('t', 'draft.json')
     const meta = await text('t', 'meta.json')
-    expect(JSON.parse(draft).nodes[0].options).toHaveLength(8)
+    expect(JSON.parse(draft).nodes[0].options).toHaveLength(32)
 
-    const ninth = [
-      () => drafts.write(cees, 't', 'start', { op: 'add-option', target: spare, title: { en: 'Ninth' } }),
-      () => drafts.write(cees, 't', 'start', { op: 'add-option', title: { en: 'Ninth, and a new aside' } }),
-      () => drafts.createNode(cees, 't', { node: 'start', link: 'option' }, { en: 'Ninth, created' }),
+    const overCap = [
+      () => drafts.write(cees, 't', 'start', { op: 'add-option', target: spare, title: { en: '33rd' } }),
+      () => drafts.write(cees, 't', 'start', { op: 'add-option', title: { en: '33rd new' } }),
+      () => drafts.createNode(cees, 't', { node: 'start', link: 'option' }, { en: '33rd created' }),
     ]
-    for (const write of ninth) {
+    for (const write of overCap) {
       await expect(write()).rejects.toMatchObject({
         status: 422,
         message: 'blocking',
-        violations: [{ file: 'start', keyPath: 'options', rule: 'V-COUNT', message: '9 entries; at most 8', advisory: false }],
+        violations: [{ file: 'start', keyPath: 'options', rule: 'V-COUNT', message: '33 entries; at most 32', advisory: false }],
       })
     }
-    // Nothing written: no ninth Option, no new aside, no revision.
     expect(await text('t', 'draft.json')).toBe(draft)
     expect(await text('t', 'meta.json')).toBe(meta)
 
-    // The link menu re-points an Option by a removal and then an addition (30.6): the count never passes eight.
-    await drafts.write(cees, 't', 'start', { op: 'remove-option', target: asides[7]! })
+    await drafts.write(cees, 't', 'start', { op: 'remove-option', target: asides[31]! })
     await drafts.write(cees, 't', 'start', { op: 'add-option', target: spare, title: { en: 'Re-pointed' } })
-    expect(JSON.parse(await text('t', 'draft.json')).nodes[0].options.map((option: { target: string }) => option.target)).toEqual([...asides.slice(0, 7), spare])
+    expect(JSON.parse(await text('t', 'draft.json')).nodes[0].options.map((option: { target: string }) => option.target)).toEqual([...asides.slice(0, 31), spare])
   })
 
-  test('deleting a Node removes every Link to it in the same write; the root cannot be deleted', async () => {
+  test('deleting a Node removes every local Relation and Option to it in the same write; the root cannot be deleted', async () => {
     await drafts.create(cees, 't', ['en'], { en: 'T' })
-    const target = (await drafts.createNode(cees, 't', { node: 'start', link: 'answer', label: {} })).node!.id
-    // **[#221]** A second next step, re-pointed at the first one's target: two Links to one Node.
-    await drafts.createNode(cees, 't', { node: 'start', link: 'answer', label: {} })
-    await drafts.write(cees, 't', 'start', { op: 'set-answer', index: 1, target })
+    const target = (await drafts.createNode(cees, 't', { node: 'start', link: 'relation', label: {} })).node!.id
+    await drafts.createNode(cees, 't', { node: 'start', link: 'relation', label: {} })
+    await drafts.write(cees, 't', 'start', { op: 'repoint-relation', index: 1, target })
     const aside = (await drafts.createNode(cees, 't', { node: target, link: 'option' }, { en: 'Aside' })).node!.id
     const second = (await drafts.createNode(cees, 't', { node: 'start', link: 'option' }, { en: 'Second' })).node!.id
     await drafts.write(cees, 't', second, { op: 'add-option', target: aside, title: { en: 'Aside too' } })
@@ -454,7 +444,7 @@ describe('the operations and structural writes (22.2, 22.4)', () => {
     expect(response.also!.map((also) => also.node!.id)).toEqual(['start'])
     const draft = JSON.parse(await text('t', 'draft.json'))
     expect(draft.nodes.map((node: { id: string }) => node.id)).toEqual(['start', expect.any(String), aside, second])
-    expect(draft.nodes[0]).not.toHaveProperty('answers')
+    expect(draft.nodes[0]).not.toHaveProperty('relations')
     // What the deleted Node led to stays.
     await drafts.deleteNode(cees, 't', second)
     expect(JSON.parse(await text('t', 'draft.json')).nodes[0]).not.toHaveProperty('options')
@@ -1038,24 +1028,31 @@ describe('**[#147]** the languages of an existing Tree (22.2, 33.5)', () => {
     expect(again.also!.find((also) => also.node!.id === 'start')!.node!.title).toEqual({ de: '' })
   })
 
-  test('**[#179]** a Terminal\'s words are one localised text more: add-language writes "" into them, remove-language takes its text out (22.2)', async () => {
+  test('a Terminal label and Relation label are localised texts updated by add-language and remove-language', async () => {
     await drafts.create(cees, 'end-tree', ['nl'], { nl: 'Boom' })
-    const end = (await drafts.createNode(cees, 'end-tree', { node: 'start', link: 'answer', label: { nl: 'Ja' } })).node!.id
+    const end = (await drafts.createNode(cees, 'end-tree', { node: 'start', link: 'relation', label: { nl: 'Ja' } })).node!.id
     await drafts.createNode(cees, 'end-tree', { node: end, link: 'end', label: { nl: 'Verboden' } })
 
     const added = await drafts.write(cees, 'end-tree', null, { op: 'add-language', tag: 'en' })
 
-    expect(added.also!.find((also) => also.node!.id === end)!.node!.label).toEqual({ nl: 'Verboden', en: '' })
+    const endNode = added.also!.find((also) => also.node!.id === end)!.node!
+    expect(endNode.kind).toBe('terminal')
+    if (endNode.kind === 'terminal') expect(endNode.terminal.label).toEqual({ nl: 'Verboden', en: '' })
     expect(l10n('end-tree')).toContain(`${end} terminal.label.en`)
-    // **[#221]** And a next step's words are one more (22.2).
-    expect(added.also!.find((also) => also.node!.id === 'start')!.node!.answers).toEqual([{ label: { nl: 'Ja', en: '' }, target: end }])
-    expect(l10n('end-tree')).toContain('start answers[0].label.en')
+    const startNode = added.also!.find((also) => also.node!.id === 'start')!.node!
+    expect(startNode.kind).toBe('step')
+    if (startNode.kind === 'step') {
+      expect(startNode.relations).toEqual([{ label: { nl: 'Ja', en: '' }, target: { kind: 'local', nodeId: end } }])
+    }
+    expect(l10n('end-tree')).toContain('start relations[0].label.en')
 
     await drafts.write(cees, 'end-tree', end, { path: 'terminal.label.en', value: 'Prohibited' })
     await drafts.write(cees, 'end-tree', null, { op: 'set-default-language', tag: 'en' })
     const removed = await drafts.write(cees, 'end-tree', null, { op: 'remove-language', tag: 'nl' })
 
-    expect(removed.also!.find((also) => also.node!.id === end)!.node!.label).toEqual({ en: 'Prohibited' })
+    const removedEnd = removed.also!.find((also) => also.node!.id === end)!.node!
+    expect(removedEnd.kind).toBe('terminal')
+    if (removedEnd.kind === 'terminal') expect(removedEnd.terminal.label).toEqual({ en: 'Prohibited' })
     const stored = JSON.parse(await text('end-tree', 'draft.json')) as { nodes: Array<{ id: string; terminal?: unknown }> }
     expect(stored.nodes.find((node) => node.id === end)!.terminal).toEqual({ label: { en: 'Prohibited' } })
   })
@@ -1115,12 +1112,12 @@ describe('**[#273]** the tags (application.md 33.5, tree-format.md 4)', () => {
     expect(JSON.parse(await readFile(path.join(data, 'trees', 't', 'draft.json'), 'utf8'))).not.toHaveProperty('tags')
   })
 
-  test('a ninth tag, one tag twice and a tag that is no list are 422, and nothing is stored', async () => {
+  test('a 17th tag, one tag twice and a tag that is no list are 422, and nothing is stored', async () => {
     await drafts.create(cees, 't', ['en'], { en: 'T' })
     await drafts.write(cees, 't', null, { path: 'tags', value: [{ en: 'Food' }] })
 
-    const nine = Array.from({ length: 9 }, (_, i) => ({ en: `Tag ${i}` }))
-    expect(await refusal(drafts.write(cees, 't', null, { path: 'tags', value: nine }))).toMatchObject({ status: 422, rules: ['V-COUNT'] })
+    const seventeen = Array.from({ length: 17 }, (_, i) => ({ en: `Tag ${i}` }))
+    expect(await refusal(drafts.write(cees, 't', null, { path: 'tags', value: seventeen }))).toMatchObject({ status: 422, rules: ['V-COUNT'] })
     expect(await refusal(drafts.write(cees, 't', null, { path: 'tags', value: [{ en: 'Food' }, { en: 'FOOD ' }] }))).toMatchObject({ status: 422, rules: ['V-TAGS'] })
     expect(await refusal(drafts.write(cees, 't', null, { path: 'tags', value: 'Food' }))).toMatchObject({ status: 422 })
     expect(JSON.parse(await readFile(path.join(data, 'trees', 't', 'draft.json'), 'utf8')).tags).toEqual([{ en: 'Food' }])
