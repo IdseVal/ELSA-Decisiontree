@@ -4,7 +4,18 @@
  * the editor uses. A JSON body as `application/json` from this origin, which is what the
  * CSRF layer of 20.6 wants and no HTML form can send.
  */
-import type { DraftNode, LocalisedText, Manifest, StartPageImage, Theme, Violation } from '../tree/types.ts'
+import type { PanelLogoState } from '../store/panel-logo.ts'
+import type {
+  DraftNode,
+  ExternalTargetNodesResponse,
+  ExternalTargetTree,
+  GraphTopology,
+  LocalisedText,
+  Manifest,
+  StartPageImage,
+  Theme,
+  Violation,
+} from '../tree/types.ts'
 
 /**
  * **[#139]** `POST .../nodes` (22.1, 30.2 to 30.4): a Node and the Link to it from `from.node`
@@ -183,6 +194,36 @@ export const themeCalls = {
     form.append('file', file)
     return (await send('POST', `${treeUrl(treeId)}/theme`, form)) as Typed<{ file: string; family?: string }>
   },
+}
+
+export const panelLogoCalls = {
+  get: (treeId: string) => request('GET', `${treeUrl(treeId)}/panel-logo`) as Promise<Typed<PanelLogoState>>,
+  set: (
+    treeId: string,
+    body: { kind: 'auto' } | { kind: 'lab'; labId: string } | { kind: 'custom'; alt?: string },
+  ) => request('PUT', `${treeUrl(treeId)}/panel-logo`, body) as Promise<Typed<PanelLogoState>>,
+  upload: async (treeId: string, file: File, alt?: string): Promise<Typed<PanelLogoState>> => {
+    const form = new FormData()
+    form.append('file', file)
+    if (alt !== undefined && alt.trim() !== '') form.append('alt', alt.trim())
+    return (await send('POST', `${treeUrl(treeId)}/panel-logo/image`, form)) as Typed<PanelLogoState>
+  },
+}
+
+export const externalTargetCalls = {
+  trees: (excludeTreeId?: string) => {
+    const query = excludeTreeId ? `?exclude=${encodeURIComponent(excludeTreeId)}` : ''
+    return request('GET', `/admin/api/external-targets${query}`) as Promise<Typed<{ trees: ExternalTargetTree[] }>>
+  },
+  nodes: (treeId: string) =>
+    request('GET', `/admin/api/external-targets/${encodeURIComponent(treeId)}/nodes`) as Promise<
+      Typed<ExternalTargetNodesResponse>
+    >,
+}
+
+export const graphCalls = {
+  draftTopology: (treeId: string) =>
+    request('GET', `${treeUrl(treeId)}/graph`) as Promise<Typed<GraphTopology>>,
 }
 
 function imagesUrl(treeId: string): string {

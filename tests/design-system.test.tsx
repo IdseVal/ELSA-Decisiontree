@@ -46,6 +46,10 @@ import {
   StaggerList,
   SurfaceBezel,
   Switch,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   TactileButton,
   Textarea,
   Tooltip,
@@ -331,6 +335,14 @@ describe('DOM render verification under default and custom --elsa-* themes', () 
                 <ScrollArea className="h-24">
                   <p>Scrollable bubble body</p>
                 </ScrollArea>
+                <Tabs defaultValue="new">
+                  <TabsList>
+                    <TabsTrigger value="new">New node</TabsTrigger>
+                    <TabsTrigger value="existing">Existing node</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="new">Create new</TabsContent>
+                  <TabsContent value="existing">Pick existing</TabsContent>
+                </Tabs>
                 <Select defaultValue="en">
                   <SelectTrigger aria-label="Language">
                     <SelectValue />

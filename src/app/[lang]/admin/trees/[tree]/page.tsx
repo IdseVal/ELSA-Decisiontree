@@ -56,6 +56,7 @@ export default async function EditorRoot({ params }: { params: Promise<{ lang: s
   }
 
   const entry = drafts.entry(session.account, treeId)
+  const panelLogo = drafts.panelLogoState(session.account, treeId)
   const ui = chrome(lang)
   const uiLang = chromeLanguage(lang)
   const uiLangAttr = chromeLang(lang)
@@ -116,7 +117,7 @@ export default async function EditorRoot({ params }: { params: Promise<{ lang: s
       <PreviewButton href={previewStartPageHref(draft, lang)} word={ui.preview} uiLang={uiLangAttr} />
       <div className="editor-float" data-editor-ui="">
         <TodoSheet entry={entry} draft={draft} lang={lang} role={role} ui={ui} />
-        <TopPanel entry={entry} draft={draft} lang={lang} role={role} accounts={accounts} labs={labs} ui={ui} onStartPagePage />
+        <TopPanel entry={entry} draft={draft} lang={lang} role={role} accounts={accounts} labs={labs} ui={ui} panelLogo={panelLogo} onStartPagePage />
       </div>
       <main className="start-page-main flex-1" data-start-page="">
         <noscript>

@@ -27,9 +27,16 @@ import { ImageControls } from '../editor/ImageControls.tsx'
 import { ImageSlot, type PickerWords } from '../editor/ImageSlot.tsx'
 import type { EditMode, EditorSlots, EditorWords } from '../editor/mode.ts'
 import { placeholderOf } from '../editor/placeholders.ts'
+import {
+  RelationChooserSheet,
+  RelationUnlinkButton,
+  type ExistingRelationSummary,
+  type LocalNodeSummary,
+  type RelationChooserWords,
+} from '../editor/RelationChooserSheet.tsx'
 import { DeleteStep, RemoveEnd } from '../editor/StepButtons.tsx'
-import { AnswerMoves, SideAdd, SideDelete, WordsForm } from '../editor/Structure.tsx'
-import { linksOf, type Explainer, type NodeContent, type Source } from '../tree/types.ts'
+import { AnswerMoves, SideAdd, SideDelete } from '../editor/Structure.tsx'
+import { linksOf, type CrossTreeResolution, type Explainer, type NodeContent, type Source } from '../tree/types.ts'
 import type { PageAddress } from '../url.ts'
 
 /**
@@ -52,6 +59,8 @@ export interface Structure {
   shared: string[]
   /** **[#178]** Their titles in the page's language, by id: what their delete names (30.7). */
   titles: Record<string, string>
+  localNodes?: readonly LocalNodeSummary[]
+  externalTargets?: Readonly<Record<string, CrossTreeResolution>>
 }
 
 /** The chrome strings the editor's client components read through `words`, as strings. */
@@ -113,7 +122,6 @@ export function editMode(address: PageAddress, languages: readonly string[], str
   const uiLang = chromeLang(lang)
   const words = editorWords(ui)
   const links = editorLinks()
-  const sheet = sheetWords(ui)
   /** The page's own address of a Node it carries, or null for one it does not (a slot draws nothing then). */
   const hereOf = (nodeId: string): string | null => {
     const at = structure.addresses[nodeId]
@@ -211,15 +219,11 @@ export function editMode(address: PageAddress, languages: readonly string[], str
     },
     onTermClick: TERM_EVENT,
 
-    // The situations of 30.1, **[#233]** as 42.7 item 1 has them: a Terminal takes the public row;
-    // a step without Links, and a step of one to four next steps, the one `+`, whose Sheet holds
-    // the switch `treeEndsHere` on a step without Links only; five, nothing more. **[#234]** The
-    // editor's frames count the row as this draws it (`editorRow`, 42.8).
     structure(node) {
       const has = linksOf(node)
       const here = hereOf(node.id)
       if (here === null || has.terminal !== undefined) return []
-      const formWords = {
+      const chooserWords: RelationChooserWords = {
         addNextStep: ui.addNextStep,
         treeEndsHere: ui.treeEndsHere,
         nextStepWords: ui.nextStepWords,
@@ -227,31 +231,68 @@ export function editMode(address: PageAddress, languages: readonly string[], str
         characters: ui.characters,
         confirm: ui.confirm,
         cancel: ui.cancel,
+        close: ui.close,
+        retry: ui.retry,
+        requestFailed: ui.requestFailed,
+        relationTargetNew: ui.relationTargetNew,
+        relationTargetExisting: ui.relationTargetExisting,
+        relationTargetExternal: ui.relationTargetExternal,
+        chooseExternalTree: ui.chooseExternalTree,
+        chooseExternalNode: ui.chooseExternalNode,
+        noExternalTrees: ui.noExternalTrees,
+        chooseExistingNode: ui.chooseExistingNode,
+        noExistingNodes: ui.noExistingNodes,
+        searchNodes: ui.searchNodes,
+        changeExternalTree: ui.changeExternalTree,
+        removeRelation: ui.removeRelation,
+        manageRelations: ui.manageRelations,
+        loadingTargets: ui.loadingTargets,
+        graphNoResults: ui.graphNoResults,
       }
-      return [
-        <Sheet
-          key="add"
-          className="structure-add"
-          editorUi
-          summary={
-            <span lang={uiLang} role="img" aria-label={ui.addNextStep} title={ui.addNextStep}>
-              +
-            </span>
+      const localById = new Map((structure.localNodes ?? []).map((n) => [n.id, n]))
+      const existingRelations: ExistingRelationSummary[] = has.relations.map((relation, index) => {
+        const label = relation.label[lang]?.trim() || Object.values(relation.label).find((v) => v.trim()) || ''
+        if (relation.target.kind === 'local') {
+          const targetNode = localById.get(relation.target.nodeId)
+          const targetTitle =
+            targetNode?.title[lang]?.trim() ||
+            Object.values(targetNode?.title ?? {}).find((v) => v.trim()) ||
+            structure.titles[relation.target.nodeId] ||
+            ''
+          return {
+            index,
+            label,
+            targetRef: relation.target.nodeId,
+            targetTitle,
+            external: false,
           }
-          pages={[
-            <WordsForm
-              key="add"
-              nodeId={node.id}
-              lang={lang}
-              count={has.relations.length}
-              fills={false}
-              canEnd={has.relations.length === 0}
-              words={formWords}
-            />,
-          ]}
-          words={sheet}
+        }
+        const ref = `${relation.target.treeId}:${relation.target.nodeId}`
+        const resolved = structure.externalTargets?.[ref]
+        const targetTitle =
+          resolved?.status === 'available'
+            ? resolved.treeTitle[lang]?.trim() ||
+              Object.values(resolved.treeTitle).find((v) => v.trim()) ||
+              relation.target.treeId
+            : ui.crossTreeUnavailable
+        return {
+          index,
+          label,
+          targetRef: ref,
+          targetTitle,
+          external: true,
+        }
+      })
+      return [
+        <RelationChooserSheet
+          key="add"
+          nodeId={node.id}
+          lang={lang}
           uiLang={uiLang}
-          idPrefix={`${node.id}-add-`}
+          canEnd={has.relations.length === 0}
+          localNodes={structure.localNodes ?? []}
+          existingRelations={existingRelations}
+          words={chooserWords}
         />,
       ]
     },
@@ -260,6 +301,11 @@ export function editMode(address: PageAddress, languages: readonly string[], str
       const count = linksOf(node).relations.length
       if (hereOf(node.id) === null || count < 2) return null
       return <AnswerMoves nodeId={node.id} index={index} count={count} words={{ moveEarlier: ui.moveEarlier, moveLater: ui.moveLater }} />
+    },
+
+    relationUnlink(node, index) {
+      if (hereOf(node.id) === null) return null
+      return <RelationUnlinkButton nodeId={node.id} index={index} label={ui.removeRelation} />
     },
 
     // The side-bubble `+` (30.4): the fan's next free slot, on the centre; absent at eight

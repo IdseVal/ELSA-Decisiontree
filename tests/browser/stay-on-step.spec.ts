@@ -140,7 +140,7 @@ for (const [width, height] of WINDOWS) {
       expect(page.url(), 'the address is the step that was being edited').toBe(address)
       const made = ((await response.json()) as { node: DraftNode }).node
       expect(made.id).toMatch(/^n-[a-z2-7]{6}$/)
-      await expect(sheet(page).locator(':scope[open]')).toHaveCount(0)
+      await expect(sheet(page).locator(':scope[data-open="true"]')).toHaveCount(0)
       await expect(words(page, step, before)).toHaveValue(text)
       await expect(row(page).locator(':scope > .answer--next')).toHaveCount(after)
       await expect(row(page).locator(':scope > :is(.answer--next, .structure-add)').last()).toHaveClass(/\bstructure-add\b/)
@@ -187,7 +187,7 @@ test('a refused next step is shown in the Sheet, which stays open, on the same p
   await page.keyboard.type('One too many', { delay: 5 })
   await page.keyboard.press('Enter')
   await expect(form.getByRole('alert')).toContainText('V-RELATIONS')
-  await expect(sheet(page).locator(':scope[open]')).toHaveCount(1)
+  await expect(sheet(page).locator(':scope[data-open="true"]')).toHaveCount(1)
   await expect(form.getByRole('textbox')).toHaveValue('One too many')
   expect(page.url()).toBe(address)
   expect(relationsOf(await stored(page, tree, 'start'))).toBeUndefined()

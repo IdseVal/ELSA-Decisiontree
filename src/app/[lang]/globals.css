@@ -4460,6 +4460,7 @@ fieldset:disabled .admin-submit {
   line-height: 24px;
   font-weight: 700;
   white-space: normal;
+  cursor: pointer;
   transition: box-shadow 160ms var(--ease);
 }
 
@@ -4908,7 +4909,7 @@ fieldset:disabled .admin-submit {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  width: 360px;
+  width: 100%;
   max-width: 100%;
   font-size: var(--small);
   line-height: var(--small-line);
@@ -6112,14 +6113,79 @@ body:has(.answers--unbounded) .tree-frame {
   gap: 10px 12px;
 }
 
-.answers--unbounded > .answer {
+.answers--unbounded > .answer,
+.answers--unbounded > .structure-add,
+.answers--unbounded.answers:has(> .structure-add) > * {
   width: auto;
   flex: 1 1 200px;
   max-width: 280px;
   min-height: 52px;
+}
+
+.answers--unbounded > .answer {
   padding: 10px 16px;
   font-size: 15px;
   line-height: 20px;
+}
+
+.answers--unbounded > .answer:has(> .answer-move) {
+  padding-inline: 32px;
+}
+
+.answers--unbounded > .structure-add > .sheet-open {
+  min-height: 52px;
+}
+
+.answer--external-editor {
+  position: relative;
+  cursor: default;
+  gap: 6px;
+}
+
+.answer--external-editor .branch-label {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.answer--external-editor[data-external-unavailable] {
+  border-style: dashed;
+  background: var(--bezel-shell);
+  color: var(--elsa-text-muted);
+}
+
+.external-editor-target {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 2px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--elsa-on-accent-secondary) 16%, transparent);
+  color: inherit;
+  font-family: var(--elsa-font-body);
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 500;
+}
+
+.external-editor-target span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.external-editor-target svg {
+  flex: none;
+}
+
+.answer--external-editor > .relation-unlink {
+  position: relative;
+  z-index: 2;
+  margin-inline-end: 2px;
 }
 
 @media (max-width: 639px) {
@@ -6128,14 +6194,23 @@ body:has(.answers--unbounded) .tree-frame {
     gap: 8px;
   }
 
-  .answers--unbounded > .answer {
+  .answers--unbounded > .answer,
+  .answers--unbounded > .structure-add,
+  .answers--unbounded.answers:has(> .structure-add) > * {
     flex: 1 1 calc(50% - 6px);
     min-width: 140px;
     max-width: 100%;
     min-height: 48px;
+  }
+
+  .answers--unbounded > .answer {
     padding: 8px 12px;
     font-size: 14px;
     line-height: 19px;
+  }
+
+  .answers--unbounded > .answer:has(> .answer-move) {
+    padding-inline: 30px;
   }
 }
 
@@ -6251,6 +6326,95 @@ body:has(.answers--unbounded) .tree-frame {
 body:has(.preview-back) [data-graph-search] {
   left: auto;
   right: 12px;
+}
+
+[data-editor-graph-stage] [data-graph-search] {
+  top: 56px;
+  left: 12px;
+}
+
+body:has([data-editor-graph-stage]) main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 1279px) {
+  .editor-chrome .view-toggle-label {
+    display: none;
+  }
+
+  .editor-chrome .view-toggle-option {
+    padding: 3px 6px;
+    line-height: 14px;
+  }
+}
+
+@media (max-width: 767px) {
+  .editor-chrome:has(.editor-view-toggle) .logo {
+    max-width: min(14rem, 30vw, 100%);
+  }
+}
+
+@media (max-width: 599px) {
+  .editor-chrome:has(.editor-view-toggle) {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .page-controls {
+    gap: 6px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .logo {
+    max-width: min(10rem, 22vw, 100%);
+  }
+}
+
+@media (max-width: 479px) {
+  .editor-chrome:has(.editor-view-toggle) {
+    padding: 0 5px;
+    gap: 4px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .page-brand {
+    gap: 3px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .logo {
+    max-width: min(18vw - 10px, 100%);
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .page-controls {
+    gap: 3px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .admin-nav {
+    gap: 3px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .language-switch ul {
+    gap: 2px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .editor-view-toggle {
+    padding: 1px;
+    gap: 1px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .view-toggle-option {
+    padding: 2px 3px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .language {
+    padding: 2px;
+    font-size: 10px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .admin-link {
+    padding: 2px 3px;
+    font-size: 10px;
+  }
 }
 
 .view-toggle {

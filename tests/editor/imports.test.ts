@@ -46,6 +46,9 @@ describe('the editor’s client components (34.4)', () => {
       'components/slide-gate.ts',
       'components/bubble-shape-context.ts',
       'components/BubbleShape.tsx',
+      'components/GraphCanvas.tsx',
+      'components/CrossTreeConfirmDialog.tsx',
+      'components/MotionViewTogglePill.tsx',
     ])
     for (const file of await files(path.join(src, 'editor'))) {
       const text = await readFile(file, 'utf8')

@@ -148,7 +148,7 @@ export async function confirmNextStep(page: Page, confirm: () => Promise<void>):
   expect(response.status(), 'the next step is created').toBe(201)
   const id = ((await response.json()) as { node: { id: string } }).node.id
   await expect(nextStepTo(page, id)).toHaveCount(1)
-  await expect(page.locator('.tree-frame:not([aria-hidden]) .answers > .structure-add[open]')).toHaveCount(0)
+  await expect(page.locator('.tree-frame:not([aria-hidden]) .answers > .structure-add[data-open="true"]')).toHaveCount(0)
   expect(page.url()).toBe(from)
   return id
 }

@@ -119,6 +119,17 @@ export class WriteQueue {
     this.enqueue(waiting.write)
   }
 
+  /** An immediate keyed field write (e.g. node canvas `position` on drag stop): coalesces queued updates for the same key. */
+  fieldNow(nodeId: string, keyPath: string, value: unknown, then?: (answer: Answer) => void): void {
+    const key = keyOf(nodeId, keyPath)
+    const waiting = this.pending.get(key)
+    if (waiting) {
+      clearTimeout(waiting.timer)
+      this.pending.delete(key)
+    }
+    this.enqueue({ nodeId, change: { path: keyPath, value }, key, then })
+  }
+
   /** An operation is written at once (29.1); `then` hears its answer (`Write`). */
   operation(nodeId: string, change: Change, then?: (answer: Answer) => void): void {
     this.enqueue({ nodeId, change, key: null, then })

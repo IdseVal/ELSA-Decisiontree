@@ -3,6 +3,7 @@ import { sheetWords } from '../components/Bubble.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { editorLinks, editorStartPageHref } from '../editor/links.ts'
 import { Panel, PanelButton, type PanelRole, type PanelWords } from '../editor/Panel.tsx'
+import type { PanelLogoWords } from '../editor/PanelLogoSection.tsx'
 import { TagsField } from '../editor/TagsField.tsx'
 import { ThemePanel, type ThemeWords } from '../editor/ThemePanel.tsx'
 import { Todo, TodoButton, type TodoWords } from '../editor/Todo.tsx'
@@ -10,6 +11,7 @@ import { FONT_LIBRARY, FONT_LICENCES, libraryEntry } from '../fonts.ts'
 import type { Account, ActiveAccountSummary } from '../store/accounts.ts'
 import type { TreeEntry } from '../store/drafts.ts'
 import type { Labs } from '../store/labs.ts'
+import type { PanelLogoState } from '../store/panel-logo.ts'
 import { DEFAULT_COLOURS } from '../theme.ts'
 import type { Draft } from '../tree/loader.ts'
 import { adminHref, adminThemeHref, rootHref, startPageHref } from '../url.ts'
@@ -22,6 +24,7 @@ export function TopPanel({
   accounts,
   labs,
   ui,
+  panelLogo,
   onStartPagePage = false,
 }: {
   entry: TreeEntry
@@ -31,6 +34,7 @@ export function TopPanel({
   accounts: { get(id: string): Account | null; all(): Account[]; listActive(): ActiveAccountSummary[] }
   labs: Pick<Labs, 'get'>
   ui: Chrome
+  panelLogo?: PanelLogoState
   onStartPagePage?: boolean
 }) {
   const people = [entry.meta.creator, ...entry.meta.collaborators]
@@ -76,6 +80,7 @@ export function TopPanel({
             lang={lang}
             written={entry.written}
             overviewHref={adminHref('/admin', chromeLanguage(lang))}
+            panelLogo={panelLogo ? { initial: panelLogo, words: panelLogoWords(ui) } : undefined}
             startPage={{
               enabled: draft.manifest.startPage !== undefined,
               editHref: editorStartPageHref(draft, lang),
@@ -235,6 +240,28 @@ export function panelWords(ui: Chrome): PanelWords {
     treeId: ui.treeId,
     administrator: ui.administrator,
     requestFailed: ui.requestFailed,
+  }
+}
+
+export function panelLogoWords(ui: Chrome): PanelLogoWords {
+  return {
+    panelLogo: ui.panelLogo,
+    participatingLabs: ui.participatingLabs,
+    collaborationLogo: ui.collaborationLogo,
+    chooseLabLogo: ui.chooseLabLogo,
+    uploadCollaborationLogo: ui.uploadCollaborationLogo,
+    replaceCollaborationLogo: ui.replaceCollaborationLogo,
+    resetPanelLogo: ui.resetPanelLogo,
+    collaborationLogoAlt: ui.collaborationLogoAlt,
+    labHasNoLogo: ui.labHasNoLogo,
+    singleLabAutoLogo: ui.singleLabAutoLogo,
+    multiLabLogoNudge: ui.multiLabLogoNudge,
+    noLab: ui.noLab,
+    fileTooLarge: ui.fileTooLarge,
+    labLogoTypeRefused: ui.labLogoTypeRefused,
+    labLogoDimensionsRefused: ui.labLogoDimensionsRefused,
+    requestFailed: ui.requestFailed,
+    save: ui.save,
   }
 }
 

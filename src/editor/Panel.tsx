@@ -32,9 +32,11 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Chrome } from '../chrome.ts'
+import type { PanelLogoState } from '../store/panel-logo.ts'
 import { useEditor, type TreeState } from './Editor.tsx'
 import { LanguageTags, type LanguageTagWords } from './LanguageTags.tsx'
-import { panelCalls, startPageCalls, type AccountAnswer, type EntryAnswer } from './writes.ts'
+import { PanelLogoSection, type PanelLogoWords } from './PanelLogoSection.tsx'
+import { panelCalls, panelLogoCalls, startPageCalls, type AccountAnswer, type EntryAnswer } from './writes.ts'
 
 /** The chrome strings the panel says, as strings. */
 export type PanelWords = Pick<
@@ -114,6 +116,11 @@ export interface StartPagePanelConfig {
   words: Pick<Chrome, 'startPage' | 'enableStartPage' | 'disableStartPage' | 'editStartPage' | 'startPageHint'>
 }
 
+export interface PanelLogoConfig {
+  initial: PanelLogoState
+  words: PanelLogoWords
+}
+
 export function Panel({
   treeId,
   words,
@@ -129,6 +136,7 @@ export function Panel({
   lang,
   written: initialWritten,
   overviewHref,
+  panelLogo,
   theme,
   tags,
   startPage,
@@ -151,6 +159,7 @@ export function Panel({
   written: Record<string, number>
   /** `/admin` in the chrome language: where a deleted Tree's editor goes. */
   overviewHref: string
+  panelLogo?: PanelLogoConfig
   /** **[#144]** The Theme panel, at the end of "This Tree" (33.5, 33.8). */
   theme?: ReactNode
   /** **[#273]** The tags field, after the languages in "This Tree" (33.5). */
@@ -163,6 +172,7 @@ export function Panel({
   const [meta, setMeta] = useState(initialMeta)
   const [publishedAt, setPublishedAt] = useState(initialPublishedAt)
   const [accounts, setAccounts] = useState(initialAccounts)
+  const [panelLogoState, setPanelLogoState] = useState<PanelLogoState | null>(panelLogo?.initial ?? null)
   const [asking, setAsking] = useState<'unpublish' | 'delete' | null>(null)
   const [languages, setLanguages] = useState(initialLanguages)
   const [written, setWritten] = useState(initialWritten)
@@ -183,7 +193,11 @@ export function Panel({
       setAsking(null)
       setRemoving(null)
       setError(null)
-      const [entry, listed] = await Promise.all([panelCalls.entry(treeId), panelCalls.accounts()])
+      const [entry, listed, logoAnswer] = await Promise.all([
+        panelCalls.entry(treeId),
+        panelCalls.accounts(),
+        panelLogo ? panelLogoCalls.get(treeId) : Promise.resolve(null),
+      ])
       if (entry.status === 200 && entry.body && 'meta' in entry.body) {
         const read = entry.body
         setMeta(read.meta)
@@ -193,6 +207,9 @@ export function Panel({
         setTree({ advisory: read.advisory.length, published: read.published, servable: read.servable })
       }
       if (listed.status === 200 && Array.isArray(listed.body)) setAccounts(listed.body)
+      if (logoAnswer && logoAnswer.status === 200 && logoAnswer.body && 'resolved' in logoAnswer.body) {
+        setPanelLogoState(logoAnswer.body)
+      }
     }
     sheet.addEventListener('toggle', reread)
     return () => sheet.removeEventListener('toggle', reread)
@@ -238,8 +255,13 @@ export function Panel({
       if (answer.status === 200 && answer.body && 'creator' in answer.body) {
         const next = answer.body
         setMeta(next)
-        // A creator who handed the Tree over is a collaborator of it now (21.4).
         if (role === 'creator' && next.creator !== meta.creator) setRole('collaborator')
+        if (panelLogo) {
+          const refreshed = await panelLogoCalls.get(treeId)
+          if (refreshed.status === 200 && refreshed.body && 'resolved' in refreshed.body) {
+            setPanelLogoState(refreshed.body)
+          }
+        }
       } else setError({ where, text: answer.status === 422 ? refused : words.requestFailed })
     })
 
@@ -514,8 +536,15 @@ export function Panel({
               </>
             )}
           </dl>
-          {/* **[#251]** Before the Theme panel, whose headings would take the button into its outline (33.5). */}
           {role === 'creator' && deleteControl}
+          {panelLogo && panelLogoState ? (
+            <PanelLogoSection
+              treeId={treeId}
+              state={panelLogoState}
+              onChange={setPanelLogoState}
+              words={panelLogo.words}
+            />
+          ) : null}
           {theme}
         </section>
 

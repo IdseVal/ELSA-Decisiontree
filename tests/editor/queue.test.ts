@@ -75,6 +75,29 @@ describe('when a write is sent (29.1)', () => {
     expect(sent[0]!.write.key).toBeNull()
   })
 
+  test('fieldNow sends immediately with a field key and coalesces queued updates for the same key (canvas node drag)', async () => {
+    const { sent, send } = fakeSend()
+    const { queue, answers } = queueWith(send)
+    const done = vi.fn()
+
+    queue.fieldNow('n-1', 'position', { x: 10, y: 20 })
+    queue.fieldNow('n-1', 'position', { x: 40, y: 50 })
+    queue.fieldNow('n-1', 'position', { x: 100, y: 200 }, done)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.write.key).toBe('n-1 position')
+    expect(sent[0]!.write.change).toEqual({ path: 'position', value: { x: 10, y: 20 } })
+
+    const flushing = queue.flushAll()
+    sent[0]!.answer(ok)
+    await settled()
+    expect(sent).toHaveLength(2)
+    expect(sent[1]!.write.change).toEqual({ path: 'position', value: { x: 100, y: 200 } })
+    sent[1]!.answer(ok)
+    await flushing
+    expect(answers[1]?.write.then).toBe(done)
+    expect(queue.busy()).toBe(false)
+  })
+
   test('a value that changes again while its write is in flight is queued behind it, not cancelled', async () => {
     const { sent, send } = fakeSend()
     const { queue, answers } = queueWith(send)

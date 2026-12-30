@@ -32,6 +32,8 @@
  * editor, whose Links are read through `linksOf` either way (34.6). Absent, not one
  * attribute differs.
  */
+import { ArrowSquareOut } from '@phosphor-icons/react/dist/ssr/ArrowSquareOut'
+import { LinkBreak } from '@phosphor-icons/react/dist/ssr/LinkBreak'
 import type { CSSProperties, ReactNode } from 'react'
 import { chrome, chromeLang, shown, type Chrome } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
@@ -164,7 +166,8 @@ export function TreeView<N extends AnyNode>({
   const view = viewAt(centre.address, '', true)
   const buttons = buttonsOf(centre.node, edit)
   const arrows = edit?.slots.answerMoves !== undefined
-  const unbounded = !edit?.slots.field && buttons > 5
+  const isEditor = edit?.slots.field !== undefined
+  const unbounded = isEditor ? buttons > 6 : buttons > 5
   const five = buttons > 4 && !unbounded
   const [floorClass, floorHeight, narrowHeight] = unbounded
     ? ['minimum-size minimum-size--unbounded', FLOOR_HEIGHT, null]
@@ -591,15 +594,62 @@ function Answers({ node, view }: { node: AnyNode; view: View }) {
 
   const startAgainHref = startAgainTarget?.href ?? links.node({ ...address, trail: [], crossTrail: undefined, nodeId: root })
   const startAgainTitle = startAgainTarget?.title ?? titleOf(root)
+  const editorUnbounded = edit?.slots.field !== undefined && steps.length + offered.length > 6
+  const trayClass = counted
+    ? editorUnbounded
+      ? `answers answers--unbounded answers--${steps.length + offered.length}`
+      : `answers answers--${steps.length + offered.length}`
+    : 'answers'
 
   return (
-    <div className={counted ? `answers answers--${steps.length + offered.length}` : 'answers'} role="group" aria-labelledby={labelledBy}>
+    <div
+      className={trayClass}
+      role="group"
+      aria-labelledby={labelledBy}
+      data-unbounded-relations={editorUnbounded ? 'true' : undefined}
+    >
       {isStep ? (
         steps.map(({ relation, index, label }) => {
+          const words = edit?.slots.field?.(node, `relations[${index}].label`, relation.label[lang] ?? '', RELATION_LABEL) ?? marked(label)
+          if (relation.target.kind === 'external' && edit?.slots.field) {
+            const targetKey = `${relation.target.treeId}:${relation.target.nodeId}`
+            const resolution = externalTargets?.[targetKey]
+            const available = resolution?.status === 'available'
+            const targetTreeTitle = available
+              ? shown(resolution.treeTitle, lang, `${relation.target.treeId}.title`, false).value || relation.target.treeId
+              : relation.target.treeId
+            const targetNodeTitle = available
+              ? shown(resolution.nodeTitle, lang, `${targetKey}.title`, false).value || relation.target.nodeId
+              : relation.target.nodeId
+            const badgeText = available ? `${targetTreeTitle} › ${targetNodeTitle}` : `${ui.crossTreeUnavailable} (${targetKey})`
+            const hint = available ? ui.crossTreeRelationHint(`${targetTreeTitle}: ${targetNodeTitle}`) : ui.crossTreeUnavailable
+            return (
+              <div
+                key={index}
+                className="branch answer answer--next answer--external-editor"
+                data-external-target={targetKey}
+                data-external-unavailable={!available ? '' : undefined}
+                title={hint}
+              >
+                <span className="branch-label">
+                  <span className="branch-title">{words}</span>
+                  <span className="external-editor-target" lang={uiLang} data-clamp="">
+                    {available ? (
+                      <ArrowSquareOut size={12} weight="light" aria-hidden="true" />
+                    ) : (
+                      <LinkBreak size={12} weight="light" aria-hidden="true" />
+                    )}
+                    <span>{badgeText}</span>
+                  </span>
+                </span>
+                {edit.slots.answerMoves?.(node, index)}
+                {edit.slots.relationUnlink?.(node, index)}
+              </div>
+            )
+          }
           const isLocal = relation.target.kind === 'local'
           const href = isLocal ? links.follow(address, relation.target.nodeId) : `/${relation.target.treeId}/${relation.target.nodeId}`
           const targetTitle = isLocal ? titleOf(relation.target.nodeId) : ''
-          const words = edit?.slots.field?.(node, `relations[${index}].label`, relation.label[lang] ?? '', RELATION_LABEL) ?? marked(label)
           return (
             <Branch key={index} className="answer answer--next" href={href} slides={isLocal && placed(href)} title={words} name={named(label.value, targetTitle)}>
               {edit?.slots.answerMoves?.(node, index)}

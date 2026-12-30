@@ -6,8 +6,9 @@
 import type { ReactElement } from 'react'
 import { describe, expect, test } from 'vitest'
 import { editMode } from '../../src/admin/slots.tsx'
+import { RelationChooserSheet } from '../../src/editor/RelationChooserSheet.tsx'
 import { DeleteStep, RemoveEnd } from '../../src/editor/StepButtons.tsx'
-import { AnswerMoves, refusalText, under, WordsForm } from '../../src/editor/Structure.tsx'
+import { AnswerMoves, refusalText, under } from '../../src/editor/Structure.tsx'
 import type { DraftNode, NodeId, Relation } from '../../src/tree/types.ts'
 import type { PageAddress } from '../../src/url.ts'
 
@@ -66,30 +67,41 @@ describe('the relation row', () => {
     cancel: 'Cancel',
   }
 
-  test('a Node without Links gets the one +, alone', () => {
+  test('a Node without Links gets the one RelationChooserSheet +, alone', () => {
     const [add, ...rest] = row()
     expect(rest).toEqual([])
-    expect(props(add)).toMatchObject({ className: 'structure-add' })
+    expect(add!.type).toBe(RelationChooserSheet)
     expect(add!.key).toBe('add')
   })
 
   test('relations are unbounded: + remains available past five relations; a terminal gets none', () => {
     for (const count of [1, 2, 5, 10]) {
-      expect(row({ kind: 'step', relations: rels(count) }).map((button) => props(button).className), `${count}`).toEqual(['structure-add'])
+      expect(row({ kind: 'step', relations: rels(count) }).map((button) => button.type), `${count}`).toEqual([RelationChooserSheet])
     }
     expect(row({ kind: 'terminal', options: [], terminal: { label: { en: 'Look elsewhere' } } })).toEqual([])
   })
 
-  test('the + opens a WordsForm Sheet in the page language and offers treeEndsHere when there are no relations yet', () => {
+  test('the + renders RelationChooserSheet in the page language with New/Existing/External chooser copy and offers treeEndsHere when there are no relations yet', () => {
     const add = row().at(-1)
-    const summary = props(add).summary as ReactElement
-    expect(props(summary)).toMatchObject({ role: 'img', 'aria-label': 'Add a next step', children: '+' })
-    const [page] = props(add).pages as ReactElement[]
-    expect(page!.type).toBe(WordsForm)
-    expect(props(page)).toEqual({ nodeId: 'start', lang: 'en', count: 0, fills: false, canEnd: true, words: english })
+    expect(add!.type).toBe(RelationChooserSheet)
+    expect(props(add)).toMatchObject({
+      nodeId: 'start',
+      lang: 'en',
+      canEnd: true,
+      words: {
+        ...english,
+        relationTargetNew: 'New node',
+        relationTargetExisting: 'Existing node',
+        relationTargetExternal: 'External tree',
+        chooseExternalTree: 'Choose a published tree',
+        chooseExternalNode: 'Choose a step in that tree',
+        noExternalTrees: 'No other published trees available.',
+      },
+    })
     const nl = editMode({ ...start, lang: 'nl' }, ['en', 'nl'], structureOf([])).slots.structure!
-    const [nlPage] = props(row({}, nl).at(-1)).pages as ReactElement[]
-    expect(props(nlPage)).toMatchObject({
+    const nlAdd = row({}, nl).at(-1)
+    expect(nlAdd!.type).toBe(RelationChooserSheet)
+    expect(props(nlAdd)).toMatchObject({
       lang: 'nl',
       canEnd: true,
       words: {
@@ -98,12 +110,15 @@ describe('the relation row', () => {
         nextStepWords: 'Woorden op de knop',
         endingText: 'Tekst van het einde',
         confirm: 'Bevestigen',
+        relationTargetNew: 'Nieuwe stap',
+        relationTargetExisting: 'Bestaande stap',
+        relationTargetExternal: 'Externe boom',
       },
     })
   })
 
   test('the switch is offered on a step without relations only and not beside existing relations', () => {
-    const canEnd = (extra: Record<string, unknown>) => props((props(row(extra)[0]).pages as ReactElement[])[0]).canEnd
+    const canEnd = (extra: Record<string, unknown>) => props(row(extra)[0]).canEnd
     expect(canEnd({ options: [{ title: { en: 'An aside' }, target: 'a-1' as NodeId }] })).toBe(true)
     for (const count of [1, 2, 5]) expect(canEnd({ kind: 'step', relations: rels(count) }), `${count}`).toBe(false)
   })
