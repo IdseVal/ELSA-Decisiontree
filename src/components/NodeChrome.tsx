@@ -1,14 +1,3 @@
-/**
- * **[#205]** The chrome bar of a Node page (docs/specs/application.md 10.1, 24.3, 40.4;
- * ADR-205-preview-bar), one component for the two pages that draw it: the public Node page and
- * the preview of a hidden Tree. At its left #163's arrow to an overview and the Tree's mark,
- * between them and the controls the mention of its Authors (39.4), and at its right the language
- * switch -- then, on the public page alone, the share button and #204's "Editor".
- *
- * The bar sits in the page rather than in the root layout, for the reason the Disclaimer does:
- * the layout is given its own `[lang]` segment and nothing else, and a link to this page in
- * another language is built from the whole address -- this Trail, this Node.
- */
 import type { ReactNode } from 'react'
 import { chrome, chromeLang } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
@@ -78,7 +67,6 @@ export function NodeChrome({
   )
 }
 
-/** What the share button says, in the chrome language of the page. */
 function shareWords(lang: string): ShareWords {
   const { share, copied, copyFailed } = chrome(lang)
   return { share, copied, copyFailed }
