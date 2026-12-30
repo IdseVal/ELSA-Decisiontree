@@ -1,69 +1,77 @@
-/**
- * The overview's grid (docs/specs/application.md 23.2, 26.2, 26.3; ADR-133-overview-tiles
- * decisions 2, 5 and 6): one tile per Tree, in the order given, in a box between the chrome
- * bar and the disclaimer that scrolls inside its own bounds while the document never does
- * (`TileBox`).
- *
- * **[#137]** The creators' overview (26.4) is this grid with the + tile first, and its tiles
- * carrying a state mark and, where the caller has a role, the editor's address.
- *
- * **[#272]** The public overview's grid stands under a search bar that narrows it (26.5): given a
- * `query`, the tiles are drawn here and handed, each with its Tree's folded text, to
- * `OverviewSearch`. With no Tree to search there is no bar, only `noTrees`.
- *
- * **[#273]** On the public overview each tile also carries its Tree's tag keys, which the bar's tag
- * filter narrows by with the search (26.6).
- */
 import type { ComponentProps } from 'react'
 import { chrome } from '../chrome.ts'
-import { searchText } from '../search.ts'
-import type { TagOption } from '../tags.ts'
-import { OverviewSearch } from './OverviewSearch.tsx'
+import type { DiscoveryFacets, DiscoveryItem, DiscoveryQuery } from '../discovery.ts'
+import { cn } from '../lib/cn.ts'
+import { OverviewSearch, type SearchableTile } from './OverviewSearch.tsx'
 import { Tile } from './Tile.tsx'
 import { TileBox } from './TileBox.tsx'
+
+export type OverviewTile = Omit<ComponentProps<typeof Tile>, 'lang'> & {
+  discovery?: DiscoveryItem
+}
 
 export function Overview({
   tiles,
   lang,
   newTreeHref,
-  query,
-  tags,
+  discovery,
 }: {
-  /** The tiles; **[#273]** on the public overview each with the keys of its Tree's tags. */
-  tiles: (Omit<ComponentProps<typeof Tile>, 'lang'> & { tags?: string[] })[]
+  tiles: OverviewTile[]
   lang: string
-  /** The + tile's link, `/admin/new`; the creators' overview only. */
   newTreeHref?: string
-  /** **[#272]** The search field's text when the page opens; the public overview only: absent, no bar. */
-  query?: string
-  /** **[#273]** The tag filter's list and the request's choice; the public overview only. */
-  tags?: { options: TagOption[]; chosen: string[] }
+  discovery?: {
+    facets: DiscoveryFacets
+    initialQuery: DiscoveryQuery
+  }
 }) {
   const ui = chrome(lang)
-  const drawn = tiles.map(({ tags: _keys, ...tile }) => <Tile key={tile.tree.id} {...tile} lang={lang} />)
-  if (query !== undefined && tiles.length > 0) {
-    const searched = tiles.map(({ tree, tags: keys = [] }, index) => ({
-      text: tree.manifest ? searchText(tree.manifest) : '',
-      tags: keys,
+  const drawn = tiles.map(({ discovery: _item, ...tile }) => <Tile key={tile.tree.id} {...tile} lang={lang} />)
+
+  if (discovery !== undefined && tiles.length > 0) {
+    const searchable: SearchableTile[] = tiles.map(({ discovery: item }, index) => ({
+      ...(item ?? {
+        treeId: tiles[index]!.tree.id,
+        searchText: '',
+        creatorKeys: [],
+        labIds: [],
+        contentLangs: [],
+        tagKeys: [],
+      }),
       tile: drawn[index],
     }))
     return (
-      <OverviewSearch tiles={searched} lang={lang} query={query} tagOptions={tags?.options ?? []} chosenTags={tags?.chosen ?? []} />
+      <OverviewSearch
+        tiles={searchable}
+        lang={lang}
+        facets={discovery.facets}
+        initialQuery={discovery.initialQuery}
+      />
     )
   }
+
   return (
     <TileBox>
       {tiles.length === 0 && !newTreeHref ? (
-        <p className="overview-empty">{ui.noTrees}</p>
+        <p className="overview-empty mx-auto my-10 max-w-md text-center text-elsa-text-muted">{ui.noTrees}</p>
       ) : (
-        <ul className="tiles">
+        <ul className="tiles mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {newTreeHref && (
-            <li>
-              <a className="tile tile--new" href={newTreeHref}>
-                <span className="tile-plus" aria-hidden="true">
-                  +
+            <li className="min-w-0">
+              <a
+                className={cn(
+                  'tile tile--new group elsa-motion flex h-full min-h-[240px] flex-col rounded-bezel-outer bg-elsa-bezel-shell p-1.5 text-elsa-text no-underline ring-1 ring-elsa-bezel-ring shadow-elsa-soft',
+                  'transition-[transform,box-shadow] duration-300 ease-elsa hover:-translate-y-0.5 hover:shadow-elsa-float',
+                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elsa-accent-secondary-read',
+                )}
+                href={newTreeHref}
+                data-surface-bezel="card"
+              >
+                <span className="flex h-full flex-1 flex-col items-center justify-center gap-2 rounded-bezel-inner border border-dashed border-elsa-rule bg-elsa-surface/85 p-6 font-elsa-heading text-base font-bold transition-colors duration-200 ease-elsa-tactile group-hover:border-elsa-accent-secondary-read group-hover:bg-elsa-wash-secondary/40">
+                  <span className="tile-plus text-5xl leading-none font-normal text-elsa-accent-secondary-read" aria-hidden="true">
+                    +
+                  </span>
+                  <span>{ui.newTree}</span>
                 </span>
-                {ui.newTree}
               </a>
             </li>
           )}

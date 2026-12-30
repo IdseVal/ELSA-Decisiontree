@@ -7,25 +7,11 @@ import { Overview } from '../../components/Overview.tsx'
 import { ThemeStyle } from '../../components/ThemeStyle.tsx'
 import { ToEditor } from '../../components/ToEditor.tsx'
 import { baseUrl, store } from '../../config.ts'
-import { chosenTags, TAG_PARAMETER, tagOptions, treeTagKeys } from '../../tags.ts'
+import { buildDiscoveryFacets, buildDiscoveryItem, parseDiscoveryQuery } from '../../discovery.ts'
 import { contentLanguage, overviewAddressSet, overviewHref } from '../../url.ts'
 
-/**
- * Rendered per request: which Trees are published is the store's, and changes without a
- * build (docs/specs/application.md 18.2).
- */
 export const dynamic = 'force-dynamic'
 
-/**
- * **[#134]** The overview, `/` (docs/specs/application.md 23.2, 26.1 to 26.3): one tile per
- * served Tree in id order, in the chrome language the page asks for, in the default Theme.
- * It no longer redirects to a Tree (18.1). **[#197]** Each tile names its Tree's Authors (39.5).
- * **[#204]** "Editor" at the right end of the bar leads to `/admin` (24.3).
- * **[#272]** A search bar above the tiles narrows them; `?q` is its text, sent by the field's form
- * when the page runs without its script (26.5).
- * **[#273]** The search bar's `tags` pill lists every tag of the served Trees -- a hidden Tree's are
- * in no list, since it serves nothing -- and a choice in the query's `tag` narrows the tiles too (26.6).
- */
 export default async function Home({
   params,
   searchParams,
@@ -34,11 +20,29 @@ export default async function Home({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const lang = chromeLanguage((await params).lang)
-  const { q, [TAG_PARAMETER]: requested = [] } = await searchParams
+  const rawSearch = await searchParams
   const served = await store()
-  const trees = served.publishedIds().map((id) => served.published(id)!)
-  const tagged = trees.map((tree) => ({ tree, tags: tree.manifest.tags, shown: contentLanguage(tree, lang) }))
-  const options = tagOptions(tagged, lang)
+  const entries = served.publishedIds().map((id) => {
+    const tree = served.published(id)!
+    const shown = contentLanguage(tree, lang)
+    const authors = served.authorsOfTree(tree.id)
+    const labs = served.labsOfTree(tree.id)
+    const panelLogo = served.panelLogoOfTree(tree.id)
+    return { tree, shown, authors, labs, panelLogo }
+  })
+
+  const facets = buildDiscoveryFacets(
+    entries.map(({ tree, shown, authors, labs }) => ({
+      authors,
+      labs,
+      languages: tree.manifest.languages,
+      tags: tree.manifest.tags,
+      shown,
+    })),
+    lang,
+  )
+  const initialQuery = parseDiscoveryQuery(rawSearch, facets)
+
   return (
     <>
       <ThemeStyle tree={null} />
@@ -53,10 +57,21 @@ export default async function Home({
       </header>
       <main className="overview-page">
         <Overview
-          tiles={tagged.map(({ tree, tags, shown }) => ({ tree, authors: served.authors(tree.id), tags: treeTagKeys(tags, shown) }))}
+          tiles={entries.map(({ tree, shown, authors, labs, panelLogo }) => ({
+            tree,
+            authors: authors.map((author) => author.name),
+            labs,
+            panelLogo,
+            discovery: buildDiscoveryItem({
+              treeId: tree.id,
+              manifest: tree.manifest,
+              shown,
+              authors,
+              labs,
+            }),
+          }))}
           lang={lang}
-          query={typeof q === 'string' ? q : ''}
-          tags={{ options, chosen: chosenTags(typeof requested === 'string' ? [requested] : requested, options) }}
+          discovery={{ facets, initialQuery }}
         />
       </main>
       <Disclaimer lang={lang} />
@@ -64,11 +79,6 @@ export default async function Home({
   )
 }
 
-/**
- * The overview's head (23.2): its title and description are chrome, its canonical link is
- * its own address in the page's chrome language, and its `hreflang` set relates the two
- * chrome languages. No Tree content but the titles on the tiles; no JSON-LD this round.
- */
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
   const lang = chromeLanguage((await params).lang)
   const ui = chrome(lang)
