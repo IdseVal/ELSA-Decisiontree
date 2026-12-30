@@ -18,7 +18,7 @@ import { Authors } from './Authors.tsx'
 import { BackToOverview } from './BackToOverview.tsx'
 import { LanguageSwitch } from './LanguageSwitch.tsx'
 import { Logo } from './Logo.tsx'
-import { ViewModeToggle } from './NodeViewShell.tsx'
+import { ViewModeToggle, type ViewToggleWords } from './NodeViewShell.tsx'
 import { ShareButton, type ShareWords } from './ShareButton.tsx'
 import { ToEditor } from './ToEditor.tsx'
 
@@ -61,7 +61,7 @@ export function NodeChrome({
       <Authors names={authors} lang={lang} />
       <div className="page-controls">
         <LanguageSwitch address={address} languages={tree.manifest.languages} edit={edit} />
-        {showViewToggle && <ViewModeToggle baseHref={links.node(address)} lang={lang} />}
+        {showViewToggle && <ViewModeToggle baseHref={links.node(address)} words={viewToggleWords(lang)} uiLang={chromeLang(lang)} />}
         {shareAndEditor && (
           <>
             <ShareButton ui={shareWords(lang)} uiLang={chromeLang(lang)} />
@@ -77,4 +77,9 @@ export function NodeChrome({
 function shareWords(lang: string): ShareWords {
   const { share, copied, copyFailed } = chrome(lang)
   return { share, copied, copyFailed }
+}
+
+function viewToggleWords(lang: string): ViewToggleWords {
+  const { bubbleView, graphView, graphViewSwitch } = chrome(lang)
+  return { bubbleView, graphView, graphViewSwitch }
 }

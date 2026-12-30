@@ -16,8 +16,6 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
-import { chrome, chromeLang } from '../chrome.ts'
-import { cn } from '../lib/cn.ts'
 import type {
   GraphTopology,
   NodeId,
@@ -42,6 +40,12 @@ function loadMotionPill(): Promise<ComponentType> {
 
 export type ReaderViewMode = 'bubble' | 'graph'
 
+export interface ViewToggleWords {
+  bubbleView: string
+  graphView: string
+  graphViewSwitch: string
+}
+
 interface NodeViewContextValue {
   view: ReaderViewMode
   setView: (next: ReaderViewMode) => void
@@ -49,6 +53,8 @@ interface NodeViewContextValue {
   nodeId: NodeId
   lang: string
   defaultLang: string
+  uiLang: string | undefined
+  loadingLabel: string
   graphUrl: string
   nodeHrefBase: string
   includeTrail: boolean
@@ -65,6 +71,8 @@ export interface NodeViewProviderProps {
   nodeId: NodeId
   lang: string
   defaultLang: string
+  uiLang: string | undefined
+  loadingLabel: string
   initialView: ReaderViewMode
   hasBubble?: boolean
   graphUrl: string
@@ -83,6 +91,8 @@ export function NodeViewProvider({
   nodeId,
   lang,
   defaultLang,
+  uiLang,
+  loadingLabel,
   initialView,
   hasBubble = true,
   graphUrl,
@@ -171,6 +181,8 @@ export function NodeViewProvider({
       nodeId,
       lang,
       defaultLang,
+      uiLang,
+      loadingLabel,
       graphUrl,
       nodeHrefBase,
       includeTrail,
@@ -186,6 +198,8 @@ export function NodeViewProvider({
       nodeId,
       lang,
       defaultLang,
+      uiLang,
+      loadingLabel,
       graphUrl,
       nodeHrefBase,
       includeTrail,
@@ -212,10 +226,16 @@ function withViewQuery(baseHref: string, view: ReaderViewMode): string {
   return query ? `${pathname}?${query}` : pathname!
 }
 
-export function ViewModeToggle({ baseHref, lang }: { baseHref: string; lang: string }) {
+export function ViewModeToggle({
+  baseHref,
+  words,
+  uiLang,
+}: {
+  baseHref: string
+  words: ViewToggleWords
+  uiLang: string | undefined
+}) {
   const ctx = useNodeView()
-  const ui = chrome(lang)
-  const uiLang = chromeLang(lang)
   const currentView: ReaderViewMode = ctx?.view ?? 'bubble'
   const [MotionPill, setMotionPill] = useState<ComponentType | null>(() => cachedMotionPill)
 
@@ -250,13 +270,13 @@ export function ViewModeToggle({ baseHref, lang }: { baseHref: string; lang: str
     {
       mode: 'bubble',
       href: bubbleHref,
-      label: ui.bubbleView,
+      label: words.bubbleView,
       icon: <Circle size={13} weight="light" aria-hidden="true" className="shrink-0" />,
     },
     {
       mode: 'graph',
       href: graphHref,
-      label: ui.graphView,
+      label: words.graphView,
       icon: <Graph size={13} weight="light" aria-hidden="true" className="shrink-0" />,
     },
   ]
@@ -265,7 +285,7 @@ export function ViewModeToggle({ baseHref, lang }: { baseHref: string; lang: str
     <div
       className="view-toggle"
       role="group"
-      aria-label={ui.graphViewSwitch}
+      aria-label={words.graphViewSwitch}
       lang={uiLang}
       data-view-toggle={currentView}
       onPointerEnter={ensureMotionPill}
@@ -281,10 +301,7 @@ export function ViewModeToggle({ baseHref, lang }: { baseHref: string; lang: str
             title={option.label}
             data-view-option={option.mode}
             onClick={handleSelect(option.mode)}
-            className={cn(
-              'view-toggle-option',
-              active && 'view-toggle-option--active',
-            )}
+            className={active ? 'view-toggle-option view-toggle-option--active' : 'view-toggle-option'}
           >
             {active ? (
               MotionPill ? (
@@ -314,18 +331,16 @@ export function NodeViewMain({ children }: { children: ReactNode }) {
     return <>{children}</>
   }
 
-  const ui = chrome(ctx.lang)
-  const uiLang = chromeLang(ctx.lang)
   const loadingFallback = (
     <div className="graph-stage" data-graph-stage="">
       <div
         className="flex h-full w-full items-center justify-center p-6"
         role="status"
         aria-live="polite"
-        lang={uiLang}
+        lang={ctx.uiLang}
       >
         <span className="rounded-full border border-elsa-rule bg-elsa-surface px-4 py-2 font-elsa-body text-xs text-elsa-text-muted shadow-elsa-soft">
-          {ui.graphLoading}
+          {ctx.loadingLabel}
         </span>
       </div>
     </div>

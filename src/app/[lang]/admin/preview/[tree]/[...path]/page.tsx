@@ -67,6 +67,8 @@ export default async function PreviewPage({ params, searchParams }: Props) {
         nodeId={address.nodeId as NodeId}
         lang={address.lang}
         defaultLang={address.defaultLang}
+        uiLang={chromeLang(address.lang)}
+        loadingLabel={ui.graphLoading}
         initialView={initialView}
         hasBubble={page !== null}
         graphUrl={`/admin/api/trees/${encodeURIComponent(shown.id)}/graph`}

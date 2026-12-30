@@ -94,10 +94,16 @@ describe('NodeViewShell', () => {
             nodeId={'start' as NodeId}
             lang="en"
             defaultLang="en"
+            uiLang={undefined}
+            loadingLabel="Loading graph…"
             initialView="bubble"
             graphUrl="/demo/graph.json"
           >
-            <ViewModeToggle baseHref="/demo/start" lang="en" />
+            <ViewModeToggle
+              baseHref="/demo/start"
+              words={{ bubbleView: 'Bubble view', graphView: 'Graph view', graphViewSwitch: 'Reading view' }}
+              uiLang={undefined}
+            />
             <NodeViewMain>
               <div data-testid="bubble-content">Bubble body</div>
             </NodeViewMain>
@@ -140,7 +146,7 @@ describe('NodeViewShell', () => {
     }
   })
 
-  test('keeps GraphCanvas, @xyflow/react, @dagrejs/dagre, CrossTreeConfirmDialog, and motion/react out of Bubble View static imports', async () => {
+  test('keeps GraphCanvas, @xyflow/react, @dagrejs/dagre, CrossTreeConfirmDialog, motion/react, chrome dictionary, and tailwind-merge out of Bubble View static imports', async () => {
     const shellPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components', 'NodeViewShell.tsx')
     const source = await readFile(shellPath, 'utf8')
     const staticImports = source
@@ -148,7 +154,7 @@ describe('NodeViewShell', () => {
       .filter((line) => /^\s*import\s+/.test(line) && !/^\s*import\s+type\s+/.test(line))
       .join('\n')
 
-    expect(staticImports).not.toMatch(/GraphCanvas|CrossTreeConfirmDialog|@xyflow\/react|@dagrejs\/dagre|MotionPrimitives|motion\/react/)
+    expect(staticImports).not.toMatch(/GraphCanvas|CrossTreeConfirmDialog|@xyflow\/react|@dagrejs\/dagre|MotionPrimitives|motion\/react|chrome\.ts|lib\/cn\.ts/)
     expect(source).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(['"]\.\/GraphViewStage\.tsx['"]\)/)
     expect(source).toMatch(/import\(['"]\.\/MotionViewTogglePill\.tsx['"]\)/)
   })

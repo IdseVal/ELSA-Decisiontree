@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
-import { chromeLanguage, shown } from '../../../../chrome.ts'
+import { chrome, chromeLang, chromeLanguage, shown } from '../../../../chrome.ts'
 import { Disclaimer } from '../../../../components/Disclaimer.tsx'
 import { NodeChrome } from '../../../../components/NodeChrome.tsx'
 import { NodeViewMain, NodeViewProvider, type ReaderViewMode } from '../../../../components/NodeViewShell.tsx'
@@ -92,6 +92,8 @@ export default async function NodePage(props: Props) {
         nodeId={found.address.nodeId as NodeId}
         lang={found.address.lang}
         defaultLang={found.address.defaultLang}
+        uiLang={chromeLang(found.address.lang)}
+        loadingLabel={chrome(found.address.lang).graphLoading}
         initialView={initialView}
         hasBubble={page !== null}
         graphUrl={graphHref(found.tree.id)}
