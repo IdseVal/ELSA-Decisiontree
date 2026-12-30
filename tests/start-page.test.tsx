@@ -6,9 +6,16 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+import { previewDraft } from '../src/admin/preview.ts'
+import { chrome } from '../src/chrome.ts'
 import { ShareButton } from '../src/components/ShareButton.tsx'
 import { StartPage } from '../src/components/StartPage.tsx'
 import { StartPageCover } from '../src/components/StartPageCover.tsx'
+import { Editor } from '../src/editor/Editor.tsx'
+import type { EditorWords } from '../src/editor/mode.ts'
+import { StartPageEditor } from '../src/editor/StartPageEditor.tsx'
 import { applyField } from '../src/store/edits.ts'
 import type { LanguageTag, Manifest, NodeId, StartPage as StartPageModel, TreeId } from '../src/tree/types.ts'
 import type { Mapping } from '../src/tree/validate.ts'
@@ -232,10 +239,123 @@ describe('StartPage rendering and contracts', () => {
     expect('buttonLabel' in (draft.startPage as Mapping)).toBe(false)
   })
 
+  test('previewDraft fills placeholders for missing startPage fields while keeping buttonLabel empty for default fallback', () => {
+    const tree = sampleTree({
+      title: { en: '', nl: '' },
+      description: { en: '', nl: '' },
+      image: { file: 'cover.jpg', description: { en: '', nl: '' }, credit: '' },
+      explainers: [],
+    })
+    const preview = previewDraft(
+      {
+        id: tree.id,
+        manifest: tree.manifest,
+        getNode: async () => null,
+        getTitle: () => ({ en: 'Root', nl: 'Begin' }),
+      },
+      'en',
+    )
+
+    expect(preview.manifest.startPage?.title.en).toBe(`[${chrome('en').missingText}]`)
+    expect(preview.manifest.startPage?.description.en).toBe(`[${chrome('en').missingText}]`)
+    expect(preview.manifest.startPage?.image?.credit).toBe(`[${chrome('en').placeholderCredit}]`)
+    expect(preview.manifest.startPage?.buttonLabel).toBeUndefined()
+  })
+
+  test('StartPageEditor edits title, description, and custom start button label with debounced PATCH autosave', async () => {
+    const requests: Array<{ url: string; method: string; body: unknown }> = []
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      requests.push({
+        url,
+        method: init?.method ?? 'GET',
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : null,
+      })
+      return new Response(
+        JSON.stringify({ revision: requests.length, node: null, violations: [], tree: { advisory: 0, published: false } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    })
+
+    const ui = chrome('en')
+    const words = ui as unknown as EditorWords
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    act(() => {
+      root.render(
+        <Editor
+          treeId="agrifood-demo"
+          lang="en"
+          languages={['en', 'nl']}
+          words={words}
+          loginWords={{
+            email: ui.email,
+            password: ui.password,
+            signIn: ui.signIn,
+            loginFailed: ui.loginFailed,
+            loginLocked: ui.loginLocked,
+            requestFailed: ui.requestFailed,
+            sessionNotKept: ui.sessionNotKept,
+          }}
+          adminHref="/admin"
+          nodes={{}}
+          violations={[]}
+          tree={{ advisory: 0, published: false, servable: false }}
+        >
+          <StartPageEditor
+            treeId="agrifood-demo"
+            lang="en"
+            startPage={{
+              title: { en: 'Initial title', nl: 'Begintitel' },
+              description: { en: 'Initial intro', nl: 'Beginintro' },
+              explainers: [],
+            }}
+            rootEditorHref="/admin/trees/agrifood-demo/start"
+            imagesPrefix="/admin/api/trees/agrifood-demo/images/"
+            words={ui}
+          />
+        </Editor>,
+      )
+    })
+
+    const buttonInput = container.querySelector('[data-start-page-field="buttonLabel"]') as HTMLInputElement
+    const previewCta = container.querySelector('[data-start-page-cta-preview]') as HTMLElement
+    expect(previewCta.textContent).toContain('Start tree')
+
+    const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      buttonInput.focus()
+      nativeSetter.call(buttonInput, 'Launch review')
+      buttonInput.dispatchEvent(new Event('input', { bubbles: true }))
+      buttonInput.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await act(async () => {
+      buttonInput.blur()
+      await Promise.resolve()
+    })
+
+    expect(previewCta.textContent).toContain('Launch review')
+    expect(requests).toEqual([
+      {
+        url: '/admin/api/trees/agrifood-demo',
+        method: 'PATCH',
+        body: { path: 'startPage.buttonLabel.en', value: 'Launch review' },
+      },
+    ])
+
+    act(() => root.unmount())
+  })
+
   test('StartPage components use zero raw Tailwind palette utilities', async () => {
     const forbidden =
       /\b(?:bg|text|border|ring|outline|fill|stroke)-(?:white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?(?:\/\d{1,3})?\b/g
-    for (const rel of ['src/components/StartPage.tsx', 'src/components/StartPageCover.tsx', 'src/components/ShareButton.tsx']) {
+    for (const rel of [
+      'src/components/StartPage.tsx',
+      'src/components/StartPageCover.tsx',
+      'src/components/ShareButton.tsx',
+      'src/editor/StartPageEditor.tsx',
+      'src/editor/StartPageLangSwitch.tsx',
+    ]) {
       const content = await readFile(path.join(here, '..', rel), 'utf8')
       expect(content.match(forbidden) ?? [], rel).toEqual([])
     }

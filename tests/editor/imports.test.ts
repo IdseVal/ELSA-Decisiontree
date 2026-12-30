@@ -34,8 +34,16 @@ async function files(dir: string): Promise<string[]> {
 }
 
 describe('the editor’s client components (34.4)', () => {
-  test('import of src/ only tree/measure.ts, tree/grammar.ts, markdown.ts, contrast.ts, components/Explainer.tsx and **[#234]** components/slide-gate.ts at run time, and of their own folder', async () => {
-    const allowed = new Set(['tree/measure.ts', 'tree/grammar.ts', 'markdown.ts', 'contrast.ts', 'components/Explainer.tsx', 'components/slide-gate.ts'])
+  test('import of src/ only allowed pure/UI seams at run time, and of their own folder', async () => {
+    const allowed = new Set([
+      'tree/measure.ts',
+      'tree/grammar.ts',
+      'markdown.ts',
+      'contrast.ts',
+      'lib/cn.ts',
+      'components/Explainer.tsx',
+      'components/slide-gate.ts',
+    ])
     for (const file of await files(path.join(src, 'editor'))) {
       const text = await readFile(file, 'utf8')
       if (!text.startsWith("'use client'")) continue
@@ -45,8 +53,16 @@ describe('the editor’s client components (34.4)', () => {
         if (!specifier.startsWith('.')) continue // a package
         const target = resolved(file, specifier)
         const inEditor = target.startsWith('editor/')
-        expect(inEditor || allowed.has(target), `${path.basename(file)} imports ${target}`).toBe(true)
+        const inUi = target.startsWith('components/ui/')
+        expect(inEditor || inUi || allowed.has(target), `${path.basename(file)} imports ${target}`).toBe(true)
       }
+    }
+  })
+
+  test('components/ui/ and lib/cn.ts are pure: no node: module, no ajv, no schema', async () => {
+    for (const file of [...(await files(path.join(src, 'components', 'ui'))), path.join(src, 'lib', 'cn.ts')]) {
+      const imports = runtimeImports(await readFile(file, 'utf8'))
+      expect(imports.filter((i) => i.startsWith('node:') || i.includes('ajv') || i.includes('schemas/')), path.basename(file)).toEqual([])
     }
   })
 

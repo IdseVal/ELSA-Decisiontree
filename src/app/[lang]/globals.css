@@ -5936,3 +5936,13 @@ body:has([data-start-page]) {
   border-color: var(--bezel-ring);
   box-shadow: var(--elevation-float);
 }
+
+body:has([data-start-page]) .editor-float,
+body:has([data-start-page]) .preview-button,
+body:has([data-start-page]) .preview-back {
+  z-index: 25;
+}
+
+body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
+  z-index: 45;
+}

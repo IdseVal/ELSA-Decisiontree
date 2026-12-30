@@ -91,7 +91,7 @@ export function StartPage({
 
   return (
     <>
-      <header className="page-chrome node-chrome start-page-chrome sticky top-0 z-30 bg-elsa-bg/92 backdrop-blur-md">
+      <header className="page-chrome node-chrome start-page-chrome sticky top-0 z-20 bg-elsa-bg/92 backdrop-blur-md">
         <div className="page-brand">
           <BackToOverview href={overviewHref} lang={lang} />
           <Logo
@@ -139,7 +139,7 @@ export function StartPage({
         </div>
       </header>
       {floatingAction}
-      <main className="start-page-main flex-1" data-start-page="">
+      <main className={floatingAction ? 'start-page-main flex-1 pt-6' : 'start-page-main flex-1'} data-start-page="">
         <StartPageCover
           title={titleValue}
           titleLang={titleLang}

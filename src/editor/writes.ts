@@ -86,10 +86,10 @@ export const startPageCalls = {
 /** **[#142]** What the top panel reads of a Tree's entry (22.1): its roles, its state, its to-do list. */
 export interface EntryAnswer {
   meta: { creator: string; collaborators: string[]; publishedAt?: string }
+  manifest?: Manifest | null
   published: boolean
   servable: boolean
   advisory: Violation[]
-  /** **[#147]** How many texts are written in each declared language (33.5). */
   written: Record<string, number>
 }
 
