@@ -5946,3 +5946,16 @@ body:has([data-start-page]) .preview-back {
 body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
   z-index: 45;
 }
+
+.share.share--pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  line-height: 18px;
+}
+
+.share.share--pill svg {
+  flex: none;
+  display: block;
+}

@@ -64,7 +64,7 @@ export function ShareButton({
       <div className="share-control relative flex items-center gap-2">
         <button
           className={cn(
-            'share elsa-motion inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-elsa-body text-xs font-medium whitespace-nowrap',
+            'share share--pill elsa-motion inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-elsa-body text-xs font-medium whitespace-nowrap',
             'transition-[color,border-color,background-color,transform] duration-200 ease-elsa-tactile active:scale-[0.98]',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elsa-accent-secondary-read',
             copied
