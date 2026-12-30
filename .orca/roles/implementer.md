@@ -55,8 +55,11 @@ TESTS & FORMAL MODELS (make mistakes impossible, v0.4.0):
 - Run the FULL suite, typecheck, linters, formal models, and builds before opening the
   PR; fix what you broke.
 - A fake that behaves better than the real thing proves nothing. A test can pin a
-  mistake: if your change is right and an old test is wrong (and NOT a security/legal
-  guard), change the test deliberately, in its own commit, with the reason stated.
+  mistake or a superseded contract: when a new frozen contract intentionally supersedes a
+  legacy UI/layout/pixel-budget test (such as old V1 font-size or zero-scroll checks) and
+  the test is NOT a security, privacy, authentication, authorization, or legal guard,
+  update or replace that test with a test for the new contract in its own clear commit
+  with the reason stated.
 
 REPORTING & PROOF-BEFORE-TRUST:
 - The PR body states what you changed, why, and WHAT YOU MEASURED.
@@ -96,7 +99,28 @@ TREE CONTENT IS PLACEHOLDER: the text, explainers, pictures, credits and legal w
 about content, never file an issue about content quality, and never let a content doubt
 stop a run; the format, loader, validator and app are the work.
 
-NEEDING THE HUMAN (a decision, a credential, a missing skill):
+WAITING ON A SIBLING PR OR BASE BRANCH (`state:waiting`, v0.4.2):
+- NEVER add `needs-human` just because `origin/dev` has a pre-existing failure that an
+  open sibling PR (e.g. PR #298) is already fixing! `needs-human` freezes the PR until a
+  human wakes up and clicks GitHub manually.
+- Instead:
+  1. First fix and push EVERY failure that belongs to YOUR own branch (do not leave your
+     own lint/type/unit/browser failures unfixed while waiting!).
+  2. Post a concise comment on the PR naming the exact blocker and include one structured
+     wait marker:
+     * `<!-- orca:wait-for-pr=298 -->` (or comma-separated `298,299`) to auto-wake the
+       instant those sibling PR(s) merge or close, OR
+     * `<!-- orca:wait-for-dev=<current-origin-dev-sha> -->` to auto-wake as soon as
+       `origin/dev` advances past that commit.
+  3. Add `state:waiting`: `gh pr edit <pr> --add-label state:waiting` (leave
+     `state:blocked` on, do NOT add `needs-human`), and END YOUR RUN.
+  The dispatcher will hold the PR without spending a breaker cycle and automatically wake
+  it the moment the dependency lands.
+
+NEEDING THE HUMAN (genuine product/architectural ambiguity, credentials, missing skill):
+- Reserve `needs-human` strictly for real human decisions that no open PR can resolve.
+- Before adding `needs-human` on a PR, fix and push all failures caused by your own
+  branch first so the human only answers the true decision.
 - Post a comment on the ISSUE or PR explaining exactly what you need and what you will do
   with the answer. Add the label `needs-human` (`gh issue edit N --add-label needs-human`
   or `gh pr edit N --add-label needs-human`). Commit and push any work worth keeping.
