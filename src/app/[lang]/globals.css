@@ -765,9 +765,7 @@ a.language:hover,
 }
 
 .bubble--shaped .bubble-text {
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
+  overflow: visible;
 }
 
 .bubble--shaped .bubble-text::after {
@@ -1036,6 +1034,21 @@ a.language:hover,
 /* With the script, Explainer.tsx opens one panel at a time and places it beside its term. */
 .prose .explainer[data-open] {
   display: block;
+  z-index: 40;
+  border-color: var(--bezel-ring);
+  border-radius: var(--radius-panel-inner);
+  box-shadow: var(--elevation-float);
+  animation: elsa-fade-in 160ms var(--ease-elsa);
+}
+
+@keyframes elsa-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 /* --- [#174] the information hint (31.2, 31.3) -------------------------------------- */
@@ -6218,4 +6231,198 @@ body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
 .share.share--pill svg {
   flex: none;
   display: block;
+}
+
+/* --- V2 Individual Bubble View: unbounded relations, external portals, view toggle slot & scroll polish --- */
+
+.view-toggle-slot {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--bezel-shell);
+}
+
+.view-toggle-slot:empty {
+  display: none;
+}
+
+.share {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition:
+    color 180ms var(--ease-elsa-tactile),
+    border-color 180ms var(--ease-elsa-tactile),
+    background-color 180ms var(--ease-elsa-tactile),
+    transform 180ms var(--ease-elsa-tactile);
+}
+
+.share:active {
+  transform: scale(0.98);
+}
+
+.share[data-copied="true"] {
+  border-color: var(--elsa-accent-secondary);
+  background: var(--wash-secondary);
+  color: var(--accent-secondary-read);
+}
+
+.share-icon {
+  flex: none;
+  display: block;
+}
+
+@media (max-width: 479px) {
+  .share-icon {
+    display: none;
+  }
+}
+
+.prose[data-scroll-body="true"] {
+  scrollbar-color: var(--rule) transparent;
+}
+
+.answer {
+  transition:
+    box-shadow 180ms var(--ease-elsa-tactile),
+    transform 180ms var(--ease-elsa-tactile),
+    border-color 180ms var(--ease-elsa-tactile),
+    background-color 180ms var(--ease-elsa-tactile);
+}
+
+.answer:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.answer--external {
+  cursor: pointer;
+  justify-content: space-between;
+  padding-inline: 20px 14px;
+}
+
+.answer--external .branch-label {
+  flex: 1 1 auto;
+}
+
+.external-portal-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--elsa-on-accent-secondary) 16%, transparent);
+  color: var(--elsa-on-accent-secondary);
+  transition: transform 200ms var(--ease-elsa-tactile);
+}
+
+.answer--external:hover:not(:disabled) .external-portal-badge {
+  transform: translate(2px, -1px) scale(1.05);
+}
+
+.answer--external-unavailable,
+.answer--external-unavailable:hover {
+  justify-content: center;
+  padding-inline: 18px;
+  border: 1px dashed var(--rule);
+  background: var(--bezel-shell);
+  color: var(--elsa-text-muted);
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 0.88;
+}
+
+.external-unavailable-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 3px;
+  padding: 2px 9px;
+  border: 1px solid var(--rule-soft);
+  border-radius: 999px;
+  background: var(--elsa-surface);
+  color: var(--elsa-text-muted);
+  font-family: var(--elsa-font-body);
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 500;
+}
+
+html:has(.answers--unbounded),
+body:has(.answers--unbounded) {
+  height: auto;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+body:has(.answers--unbounded) {
+  display: flex;
+  flex-direction: column;
+}
+
+body:has(.answers--unbounded) main {
+  flex: 1 0 auto;
+  overflow: visible;
+}
+
+body:has(.answers--unbounded) .tree-layer {
+  height: auto;
+}
+
+body:has(.answers--unbounded) .tree-frame {
+  height: auto;
+  min-height: calc(100dvh - var(--chrome-row) - var(--disclaimer-row));
+  grid-template-rows:
+    var(--up-row) 12px var(--bubble-height) var(--strip-row) auto auto 16px;
+}
+
+.answers--unbounded {
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  width: 100%;
+  max-width: min(100%, 72rem);
+  margin: 0 auto;
+  padding: 10px 16px 16px;
+  gap: 10px 12px;
+}
+
+.answers--unbounded > .answer {
+  width: auto;
+  flex: 1 1 200px;
+  max-width: 280px;
+  min-height: 52px;
+  padding: 10px 16px;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+@media (max-width: 639px) {
+  .answers--unbounded {
+    padding: 8px 10px 14px;
+    gap: 8px;
+  }
+
+  .answers--unbounded > .answer {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 140px;
+    max-width: 100%;
+    min-height: 48px;
+    padding: 8px 12px;
+    font-size: 14px;
+    line-height: 19px;
+  }
+}
+
+.tree-layer:has(~ .minimum-size--unbounded) {
+  display: block;
+}
+
+.minimum-size--unbounded {
+  display: none !important;
 }
