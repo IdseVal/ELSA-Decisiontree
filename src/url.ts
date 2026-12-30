@@ -16,6 +16,7 @@ export interface PageAddress {
   nodeId: string
   lang: string
   defaultLang: string
+  crossTrail?: readonly TrailEntry[]
 }
 
 export interface TrailEntry {
@@ -142,7 +143,40 @@ export interface Links {
 export const PUBLIC_LINKS: Links = { node: nodeHref, follow: followHref, trail: trailHref, withLang, image: imageHref }
 
 export function canonicalHref(a: PageAddress): string {
-  return href(a, [a.nodeId])
+  const path = [a.treeId, a.nodeId].join('/')
+  return a.lang === a.defaultLang ? `/${path}` : `/${path}?lang=${encodeURIComponent(a.lang)}`
+}
+
+export function trailEntriesOf(a: PageAddress): TrailEntry[] {
+  const combined: TrailEntry[] = [
+    ...(a.crossTrail ?? []),
+    ...a.trail.map((nodeId) => ({ treeId: a.treeId as TreeId, nodeId: nodeId as NodeId })),
+    { treeId: a.treeId as TreeId, nodeId: a.nodeId as NodeId },
+  ]
+  return combined.slice(Math.max(0, combined.length - MAX_TRAIL_ENTRIES))
+}
+
+export function crossTreeNodeHref({
+  treeId,
+  nodeId,
+  targetLanguages,
+  targetDefaultLang,
+  currentLang,
+  trail,
+}: {
+  treeId: TreeId
+  nodeId: NodeId
+  targetLanguages: readonly string[]
+  targetDefaultLang: string
+  currentLang: string
+  trail?: readonly TrailEntry[]
+}): string {
+  const params = new URLSearchParams()
+  const resolvedLang = targetLanguages.includes(currentLang) ? currentLang : targetDefaultLang
+  if (resolvedLang !== targetDefaultLang) params.set('lang', resolvedLang)
+  if (trail && trail.length > 0) params.set('trail', formatTrailParam(trail))
+  const query = params.toString()
+  return query === '' ? `/${treeId}/${nodeId}` : `/${treeId}/${nodeId}?${query}`
 }
 
 export function imageHref(treeId: string, file: string): string {
@@ -185,7 +219,11 @@ export const SCHEMA_HREF = '/schemas/elsa-graph-1.json'
 
 function href(a: PageAddress, ids: string[]): string {
   const path = [a.treeId, ...ids].join('/')
-  return a.lang === a.defaultLang ? `/${path}` : `/${path}?lang=${encodeURIComponent(a.lang)}`
+  const params = new URLSearchParams()
+  if (a.lang !== a.defaultLang) params.set('lang', a.lang)
+  if (a.crossTrail && a.crossTrail.length > 0) params.set('trail', formatTrailParam(a.crossTrail))
+  const query = params.toString()
+  return query === '' ? `/${path}` : `/${path}?${query}`
 }
 
 export interface Address {
