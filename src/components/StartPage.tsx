@@ -17,6 +17,7 @@ export interface StartPageProps {
   tree: Pick<Readable, 'id' | 'manifest'>
   lang: string
   authors: string[]
+  labs?: Array<{ name: string }>
   overviewHref: string
   startHref: string
   langHref: (language: string) => string
@@ -31,6 +32,7 @@ export function StartPage({
   tree,
   lang,
   authors,
+  labs = [],
   overviewHref,
   startHref,
   langHref,
@@ -70,6 +72,12 @@ export function StartPage({
   const logoAlt = tree.manifest.theme?.logo
     ? shown(tree.manifest.theme.logo.alt, lang, 'theme.logo.alt', draft)
     : null
+  const labBadges =
+    labs.length > 0
+      ? labs.map((lab) => ({ name: lab.name }))
+      : logoAlt?.value
+        ? [{ name: logoAlt.value, lang: logoAlt.lang }]
+        : []
 
   const tags = (tree.manifest.tags ?? [])
     .map((tag, index) => shown(tag, lang, `tags[${index}]`, draft))
@@ -150,8 +158,7 @@ export function StartPage({
           startHref={startHref}
           authorsLine={authors.length > 0 ? ui.byAuthors(authors) : undefined}
           authorsLang={uiLang}
-          labName={logoAlt?.value || undefined}
-          labNameLang={logoAlt?.lang}
+          labs={labBadges}
           versionLabel={versionLabel}
           versionLang={uiLang}
           tags={tags}

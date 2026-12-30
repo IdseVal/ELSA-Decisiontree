@@ -36,8 +36,7 @@ export interface StartPageCoverProps {
   startHref: string
   authorsLine?: string
   authorsLang?: string
-  labName?: string
-  labNameLang?: string
+  labs?: Array<{ name: string; lang?: string }>
   versionLabel?: string
   versionLang?: string
   tags: Array<{ value: string; lang?: string }>
@@ -58,8 +57,7 @@ export function StartPageCover({
   startHref,
   authorsLine,
   authorsLang,
-  labName,
-  labNameLang,
+  labs = [],
   versionLabel,
   versionLang,
   tags,
@@ -86,18 +84,18 @@ export function StartPageCover({
           )}
         >
           <div className={cn('flex flex-col gap-7', hasCover ? 'lg:col-span-7' : 'w-full')}>
-            {(versionLabel || labName || tags.length > 0) && (
+            {(versionLabel || labs.length > 0 || tags.length > 0) && (
               <StaggerItem className="flex flex-wrap items-center gap-2">
                 {versionLabel && (
                   <Badge variant="eyebrow" lang={versionLang}>
                     {versionLabel}
                   </Badge>
                 )}
-                {labName && (
-                  <Badge variant="default" lang={labNameLang}>
-                    {labName}
+                {labs.map((lab, index) => (
+                  <Badge key={`${lab.name}-${index}`} variant="default" lang={lab.lang}>
+                    {lab.name}
                   </Badge>
-                )}
+                ))}
                 {tags.map((tag, index) => (
                   <Badge key={`${tag.value}-${index}`} variant="outline" lang={tag.lang}>
                     {tag.value}

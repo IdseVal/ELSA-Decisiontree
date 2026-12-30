@@ -310,7 +310,7 @@ export function StartPageEditor({
           )}
 
           <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2" data-editor-ui="" lang={uiLang}>
+            <div className="flex items-center justify-between gap-2" lang={uiLang}>
               <label htmlFor="start-page-title-input" className="text-xs font-medium text-elsa-text-muted">
                 {words.title}
               </label>
@@ -341,7 +341,7 @@ export function StartPageEditor({
           </div>
 
           <SurfaceBezel variant="card" innerClassName="flex flex-col gap-3 p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2" data-editor-ui="" lang={uiLang}>
+            <div className="flex flex-wrap items-center justify-between gap-2" lang={uiLang}>
               <label htmlFor="start-page-description-input" className="text-xs font-medium text-elsa-text-muted">
                 {words.placeholderText}
               </label>
@@ -389,7 +389,7 @@ export function StartPageEditor({
           </SurfaceBezel>
 
           <SurfaceBezel variant="panel" innerClassName="flex flex-col gap-4 p-5">
-            <div className="flex items-center justify-between gap-2" data-editor-ui="" lang={uiLang}>
+            <div className="flex items-center justify-between gap-2" lang={uiLang}>
               <label htmlFor="start-page-button-input" className="text-xs font-medium text-elsa-text-muted">
                 {words.startPageButtonLabel}
               </label>
@@ -434,7 +434,7 @@ export function StartPageEditor({
 
         <div className="lg:col-span-5">
           <SurfaceBezel variant="card" innerClassName="flex flex-col gap-4 p-5">
-            <div className="flex items-center justify-between gap-2" data-editor-ui="" lang={uiLang}>
+            <div className="flex items-center justify-between gap-2" lang={uiLang}>
               <span className="text-xs font-medium text-elsa-text-muted">{words.startPageCoverImage}</span>
             </div>
 
@@ -458,7 +458,7 @@ export function StartPageEditor({
                   />
                 </div>
 
-                <div ref={creditWrapRef} className="flex flex-col gap-1.5" data-editor-ui="">
+                <div ref={creditWrapRef} className="flex flex-col gap-1.5">
                   <label htmlFor="start-page-image-credit" className="text-xs font-medium text-elsa-text-muted" lang={uiLang}>
                     {words.credit}
                   </label>
@@ -478,7 +478,7 @@ export function StartPageEditor({
                   />
                 </div>
 
-                <div className="flex flex-col gap-1.5" data-editor-ui="">
+                <div className="flex flex-col gap-1.5">
                   <label htmlFor="start-page-image-desc" className="text-xs font-medium text-elsa-text-muted" lang={uiLang}>
                     {words.imageDescription}
                   </label>
@@ -499,15 +499,17 @@ export function StartPageEditor({
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2" data-editor-ui="" lang={uiLang}>
+                <div className="flex flex-wrap items-center gap-2" lang={uiLang}>
                   <Button
                     variant="outline"
                     size="sm"
                     disabled={uploading || api.readOnly}
                     onClick={() => fileRef.current?.click()}
                   >
-                    <UploadSimple size={15} weight="light" aria-hidden="true" />
-                    {words.replaceCoverImage}
+                    <span className="inline-flex items-center gap-1.5">
+                      <UploadSimple size={15} weight="light" aria-hidden="true" />
+                      {words.replaceCoverImage}
+                    </span>
                   </Button>
                   <Button
                     variant="ghost"
@@ -516,8 +518,10 @@ export function StartPageEditor({
                     onClick={() => void handleRemoveImage()}
                     className="text-elsa-danger-read hover:bg-elsa-wash-danger hover:text-elsa-danger-read"
                   >
-                    <Trash size={15} weight="light" aria-hidden="true" />
-                    {words.removeCoverImage}
+                    <span className="inline-flex items-center gap-1.5">
+                      <Trash size={15} weight="light" aria-hidden="true" />
+                      {words.removeCoverImage}
+                    </span>
                   </Button>
                 </div>
               </div>
@@ -530,7 +534,6 @@ export function StartPageEditor({
                 }}
                 onDragLeave={() => setDragOver(false)}
                 onDrop={handleDrop}
-                data-editor-ui=""
                 className={cn(
                   'elsa-motion flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center transition-colors duration-200 ease-elsa-tactile',
                   dragOver
@@ -545,8 +548,10 @@ export function StartPageEditor({
                   disabled={uploading || api.readOnly}
                   onClick={() => fileRef.current?.click()}
                 >
-                  <UploadSimple size={15} weight="light" aria-hidden="true" />
-                  {words.uploadCoverImage}
+                  <span className="inline-flex items-center gap-1.5">
+                    <UploadSimple size={15} weight="light" aria-hidden="true" />
+                    {words.uploadCoverImage}
+                  </span>
                 </Button>
               </div>
             )}

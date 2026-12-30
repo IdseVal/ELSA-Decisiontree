@@ -35,6 +35,7 @@ export default async function TreeRoot({ params }: Props) {
   if (!root) notFound()
   const script = graphScript(await startPageGraph(tree, root, lang, baseUrl(await headers())))
   const authors = currentStore.authors(tree.id)
+  const labs = currentStore.labsOfTree(tree.id)
 
   return (
     <>
@@ -44,6 +45,7 @@ export default async function TreeRoot({ params }: Props) {
         tree={tree}
         lang={lang}
         authors={authors}
+        labs={labs}
         overviewHref={overviewHref(chromeLanguage(lang))}
         startHref={rootHref(tree, lang)}
         langHref={(language) => startPageHref(tree, language)}

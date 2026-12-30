@@ -61,12 +61,12 @@ test.afterAll(async () => {
   await stopServers()
 })
 
-async function loggedIn(browser: Browser, width = 1440, height = 900): Promise<Page> {
+async function loggedIn(browser: Browser, width = 1440, height = 900): Promise<{ page: Page; cookie: string }> {
   const context = await browser.newContext({ viewport: { width, height } })
   const page = await context.newPage()
-  const { status } = await login(page, origin, ANNA.email, ANNA.password)
+  const { status, cookie } = await login(page, origin, ANNA.email, ANNA.password)
   expect(status).toBe(204)
-  return page
+  return { page, cookie }
 }
 
 async function shoot(page: Page, name: string, fullPage = false): Promise<void> {
@@ -249,7 +249,7 @@ test.describe('Editor Starting Page toggle, in-place editing, Preview, and persi
   test('creator enables Starting Page, customizes title/body/button/image across languages, previews it, and disables it cleanly across reload', async ({
     browser,
   }) => {
-    const page = await loggedIn(browser, 1440, 900)
+    const { page, cookie } = await loggedIn(browser, 1440, 900)
 
     // Initially hidden-cover has no startPage -> /admin/trees/hidden-cover redirects 307 to root
     await page.goto(`${origin}/admin/trees/hidden-cover`)
@@ -358,7 +358,10 @@ test.describe('Editor Starting Page toggle, in-place editing, Preview, and persi
     )
 
     // Bare preview now redirects 307 to root preview again
-    const previewRedirect = await page.request.get(`${origin}/admin/preview/hidden-cover`, { maxRedirects: 0 })
+    const previewRedirect = await page.request.get(`${origin}/admin/preview/hidden-cover`, {
+      maxRedirects: 0,
+      headers: { Cookie: cookie },
+    })
     expect(previewRedirect.status()).toBe(307)
     expect(previewRedirect.headers().location).toBe('/admin/preview/hidden-cover/start')
 
