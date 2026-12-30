@@ -490,6 +490,30 @@ export interface Chrome {
   graphLoadError: string
   graphNoResults: string
   graphPortalLabel: string
+  relationTargetNew: string
+  relationTargetExisting: string
+  relationTargetExternal: string
+  chooseExternalTree: string
+  chooseExternalNode: string
+  noExternalTrees: string
+  chooseExistingNode: string
+  noExistingNodes: string
+  searchNodes: string
+  changeExternalTree: string
+  removeRelation: string
+  manageRelations: string
+  loadingTargets: string
+  panelLogo: string
+  participatingLabs: string
+  collaborationLogo: string
+  chooseLabLogo: string
+  uploadCollaborationLogo: string
+  replaceCollaborationLogo: string
+  resetPanelLogo: string
+  collaborationLogoAlt: string
+  labHasNoLogo: string
+  singleLabAutoLogo: string
+  multiLabLogoNudge: string
 }
 
 /** **[#197]** `names` as one list, a comma between all but the last two, which `and` joins (39.4). */
@@ -825,6 +849,31 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     graphLoadError: 'Could not load graph view.',
     graphNoResults: 'No matching steps',
     graphPortalLabel: 'External tree',
+    relationTargetNew: 'New node',
+    relationTargetExisting: 'Existing node',
+    relationTargetExternal: 'External tree',
+    chooseExternalTree: 'Choose a published tree',
+    chooseExternalNode: 'Choose a step in that tree',
+    noExternalTrees: 'No other published trees available.',
+    chooseExistingNode: 'Choose a step in this tree',
+    noExistingNodes: 'No other steps in this tree yet.',
+    searchNodes: 'Search steps…',
+    changeExternalTree: 'Change tree',
+    removeRelation: 'Remove link',
+    manageRelations: 'Existing links',
+    loadingTargets: 'Loading…',
+    panelLogo: 'Overview panel logo',
+    participatingLabs: 'Participating labs',
+    collaborationLogo: 'Collaboration logo',
+    chooseLabLogo: 'Use a participating lab logo',
+    uploadCollaborationLogo: 'Upload custom collaboration logo',
+    replaceCollaborationLogo: 'Replace collaboration logo',
+    resetPanelLogo: 'Reset to automatic',
+    collaborationLogoAlt: 'Logo description (alt text)',
+    labHasNoLogo: 'No logo uploaded for this lab',
+    singleLabAutoLogo: 'Shown automatically from the associated lab.',
+    multiLabLogoNudge:
+      "This tree involves multiple labs. Pick one lab's logo or upload a custom collaboration logo (such as a collage) for the overview panel.",
   },
   nl: {
     options: 'Wat hieronder valt',
@@ -1153,6 +1202,31 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     graphLoadError: 'Kon de grafiekweergave niet laden.',
     graphNoResults: 'Geen overeenkomende stappen',
     graphPortalLabel: 'Externe boom',
+    relationTargetNew: 'Nieuwe stap',
+    relationTargetExisting: 'Bestaande stap',
+    relationTargetExternal: 'Externe boom',
+    chooseExternalTree: 'Kies een gepubliceerde boom',
+    chooseExternalNode: 'Kies een stap in die boom',
+    noExternalTrees: 'Geen andere gepubliceerde bomen beschikbaar.',
+    chooseExistingNode: 'Kies een stap in deze boom',
+    noExistingNodes: 'Nog geen andere stappen in deze boom.',
+    searchNodes: 'Zoek stappen…',
+    changeExternalTree: 'Andere boom kiezen',
+    removeRelation: 'Koppeling verwijderen',
+    manageRelations: 'Bestaande koppelingen',
+    loadingTargets: 'Laden…',
+    panelLogo: 'Logo op het overzichtspaneel',
+    participatingLabs: 'Deelnemende labs',
+    collaborationLogo: 'Samenwerkingslogo',
+    chooseLabLogo: 'Kies het logo van een deelnemend lab',
+    uploadCollaborationLogo: 'Eigen samenwerkingslogo uploaden',
+    replaceCollaborationLogo: 'Samenwerkingslogo vervangen',
+    resetPanelLogo: 'Terug naar automatisch',
+    collaborationLogoAlt: 'Beschrijving van het logo (alt-tekst)',
+    labHasNoLogo: 'Geen logo geüpload voor dit lab',
+    singleLabAutoLogo: 'Wordt automatisch getoond vanuit het gekoppelde lab.',
+    multiLabLogoNudge:
+      'Bij deze boom zijn meerdere labs betrokken. Kies het logo van één lab of upload een eigen samenwerkingslogo (bijvoorbeeld een collage) voor het overzichtspaneel.',
   },
 }
 

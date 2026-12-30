@@ -60,6 +60,7 @@ export interface EditorApi {
   /** The field to focus after an operation created it (28.1): `keyOf(node, path)`. */
   focusKey: string | null
   write(nodeId: string, keyPath: string, value: string): void
+  writeNow(nodeId: string, keyPath: string, value: unknown, then?: (answer: Answer) => void): void
   flush(nodeId: string, keyPath: string): void
   /**
    * An operation of 22.2, written at once; `focusKey` names the field to focus once the page
@@ -319,6 +320,11 @@ export function Editor({
         setRefusals(({ [keyOf(nodeId, keyPath)]: _gone, ...rest }) => rest)
         setLastEdited({ nodeId, keyPath })
         queue.current!.field(nodeId, keyPath, value)
+      },
+      writeNow: (nodeId, keyPath, value, then) => {
+        if (notEditable !== null) return
+        setRefusals(({ [keyOf(nodeId, keyPath)]: _gone, ...rest }) => rest)
+        queue.current!.fieldNow(nodeId, keyPath, value, then)
       },
       flush: (nodeId, keyPath) => queue.current!.flush(nodeId, keyPath),
       operate: (nodeId, change, focus, then) => {

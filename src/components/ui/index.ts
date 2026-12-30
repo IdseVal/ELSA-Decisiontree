@@ -76,6 +76,7 @@ export {
 } from './Select.tsx'
 export { Slider, type SliderProps } from './Slider.tsx'
 export { Switch, type SwitchProps } from './Switch.tsx'
+export { Tabs, TabsContent, TabsList, TabsTrigger } from './Tabs.tsx'
 export {
   Tooltip,
   TooltipContent,
