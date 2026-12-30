@@ -228,7 +228,7 @@ test('a keyboard reaches the main image, opens the enlarged view and closes it, 
   await page.goto(START)
 
   const stops: string[] = []
-  for (let step = 0; step < 12; step += 1) {
+  for (let step = 0; step < 20; step += 1) {
     await page.keyboard.press('Tab')
     stops.push(
       await page.evaluate(() => {
@@ -253,7 +253,7 @@ test('a keyboard reaches the Answers and follows one', async ({ page }) => {
 
   // Tab through the page and collect what the browser stops at.
   const stops: string[] = []
-  for (let step = 0; step < 12; step += 1) {
+  for (let step = 0; step < 20; step += 1) {
     await page.keyboard.press('Tab')
     stops.push(
       await page.evaluate(() => {

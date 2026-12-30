@@ -204,42 +204,66 @@ describe('the chrome strings', () => {
     ])
   })
 
-  test('cross-tree confirmation and view toggle chrome keys match application.md 3.2 in en and nl (#287)', () => {
+  test('graph canvas, view toggle, and cross-tree chrome keys match application.md 3.2 in en and nl (#287, #288)', () => {
     const en = chrome('en')
     const nl = chrome('nl')
     expect([
       en.crossTreeConfirmTitle,
-      en.crossTreeConfirmBody('Agrifood AI Act'),
+      en.crossTreeConfirmBody('Ethics Guide'),
       en.crossTreeContinue,
       en.crossTreeUnavailable,
-      en.crossTreeRelationHint('Agrifood AI Act'),
+      en.crossTreeRelationHint('Ethics Guide'),
       en.bubbleView,
       en.graphView,
+      en.fitGraph,
+      en.centerCurrentNode,
+      en.toggleMinimap,
+      en.searchInGraph,
+      en.sideBubblesCount(1),
+      en.sideBubblesCount(3),
     ]).toEqual([
       'Leave this decision tree?',
-      'You will move to a different decision tree (Agrifood AI Act), but you can always go back.',
+      'You will move to a different decision tree (Ethics Guide), but you can always go back.',
       'Continue',
       'External tree unavailable',
-      'Opens another decision tree: Agrifood AI Act',
+      'Opens another decision tree: Ethics Guide',
       'Bubble view',
       'Graph view',
+      'Fit whole graph',
+      'Center current step',
+      'Toggle minimap',
+      'Jump to step…',
+      '1 side bubble',
+      '3 side bubbles',
     ])
     expect([
       nl.crossTreeConfirmTitle,
-      nl.crossTreeConfirmBody('Agrifood AI-verordening'),
+      nl.crossTreeConfirmBody('Ethiekgids'),
       nl.crossTreeContinue,
       nl.crossTreeUnavailable,
-      nl.crossTreeRelationHint('Agrifood AI-verordening'),
+      nl.crossTreeRelationHint('Ethiekgids'),
       nl.bubbleView,
       nl.graphView,
+      nl.fitGraph,
+      nl.centerCurrentNode,
+      nl.toggleMinimap,
+      nl.searchInGraph,
+      nl.sideBubblesCount(1),
+      nl.sideBubblesCount(3),
     ]).toEqual([
       'Deze beslisboom verlaten?',
-      'U gaat naar een andere beslisboom (Agrifood AI-verordening), maar u kunt altijd terug.',
+      'U gaat naar een andere beslisboom (Ethiekgids), maar u kunt altijd terug.',
       'Doorgaan',
       'Externe boom niet beschikbaar',
-      'Opent een andere beslisboom: Agrifood AI-verordening',
+      'Opent een andere beslisboom: Ethiekgids',
       'Bubbelweergave',
       'Grafiekweergave',
+      'Hele grafiek tonen',
+      'Huidige stap centreren',
+      'Minikaart tonen/verbergen',
+      'Ga naar stap…',
+      '1 zijbubbel',
+      '3 zijbubbels',
     ])
   })
 })

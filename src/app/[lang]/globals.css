@@ -108,6 +108,7 @@
   --elevation-float:
     0 22px 50px -16px color-mix(in srgb, var(--elsa-scrim) 26%, transparent),
     0 4px 12px -4px color-mix(in srgb, var(--elsa-scrim) 12%, transparent);
+  --graph-minimap-mask: color-mix(in srgb, var(--elsa-scrim) 16%, transparent);
 }
 
 @layer base {
@@ -5954,10 +5955,7 @@ body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
 .view-toggle-slot {
   display: inline-flex;
   align-items: center;
-  padding: 2px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--bezel-shell);
+  flex: none;
 }
 
 .view-toggle-slot:empty {
@@ -6147,4 +6145,230 @@ body:has(.answers--unbounded) .tree-frame {
 
 .minimum-size--unbounded {
   display: none !important;
+}
+
+/* --- V2 Knowledge Graph Canvas View (@xyflow/react theme-pure bridge) --------------- */
+
+.elsa-graph-canvas {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: color-mix(in srgb, var(--elsa-text) 34%, transparent);
+  --xy-edge-stroke-width: 1.75;
+  --xy-edge-stroke-selected: var(--elsa-accent-secondary);
+  --xy-node-background-color: transparent;
+  --xy-node-border: none;
+  --xy-node-boxshadow-hover: none;
+  --xy-node-boxshadow-selected: none;
+  --xy-minimap-background-color: var(--elsa-surface);
+  --xy-attribution-background-color: color-mix(in srgb, var(--elsa-surface) 82%, transparent);
+}
+
+.elsa-graph-canvas .react-flow__node {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.elsa-graph-canvas .react-flow__node:focus-visible {
+  outline: none;
+}
+
+.elsa-graph-canvas .react-flow__node:focus-visible .elsa-graph-node,
+.elsa-graph-canvas .react-flow__node:focus-visible .elsa-graph-portal {
+  outline: 2px solid var(--accent-secondary-read);
+  outline-offset: 4px;
+  border-radius: var(--radius-panel-outer);
+}
+
+.elsa-graph-handle {
+  width: 6px;
+  height: 6px;
+  min-width: 6px;
+  min-height: 6px;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.elsa-graph-bg {
+  color: color-mix(in srgb, var(--elsa-text) 20%, transparent);
+}
+
+.elsa-graph-node[data-active='true'] .bubble-miniature-svg,
+.elsa-graph-node[data-highlighted='true'] .bubble-miniature-svg {
+  filter: drop-shadow(0 0 0.5rem color-mix(in srgb, var(--elsa-accent-secondary) 32%, transparent))
+    drop-shadow(0 8px 18px color-mix(in srgb, var(--elsa-scrim) 16%, transparent));
+}
+
+.elsa-graph-node-shell--draft-empty .bubble-miniature-path {
+  stroke-dasharray: 6 4;
+}
+
+.elsa-graph-edge-path {
+  stroke: color-mix(in srgb, var(--elsa-text) 36%, transparent);
+  stroke-width: 1.75px;
+}
+
+.elsa-graph-edge-path--active {
+  stroke: var(--elsa-accent-secondary);
+  stroke-width: 2.2px;
+}
+
+.elsa-graph-edge-path--external {
+  stroke: var(--elsa-accent-secondary);
+  stroke-width: 2px;
+  stroke-dasharray: 6 4;
+}
+
+.elsa-graph-minimap {
+  border-radius: var(--radius-panel-inner);
+  border: 1px solid var(--bezel-ring);
+  background: var(--elsa-surface);
+  box-shadow: var(--elevation-soft);
+  overflow: hidden;
+}
+
+.elsa-graph-canvas .react-flow__attribution {
+  font-size: 10px;
+  color: var(--elsa-text-muted);
+  border-top-left-radius: 6px;
+  padding: 2px 6px;
+}
+
+.elsa-graph-canvas .react-flow__attribution a {
+  color: var(--elsa-text-muted);
+}
+
+.graph-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body:has(.preview-back) [data-graph-search] {
+  left: auto;
+  right: 12px;
+}
+
+.view-toggle {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--bezel-shell);
+}
+
+.view-toggle-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--elsa-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 160ms var(--ease-elsa-tactile);
+}
+
+.view-toggle-option:hover,
+.view-toggle-option--active {
+  color: var(--elsa-text);
+}
+
+.view-toggle-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--elsa-surface);
+  border: 1px solid var(--rule-soft);
+  box-shadow: var(--elevation-soft);
+}
+
+.view-toggle-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .node-chrome:has(.view-toggle) .tree-title {
+    max-width: 24rem;
+  }
+}
+
+@media (max-width: 1199px) {
+  .node-chrome:has(.view-toggle) .page-controls {
+    gap: 6px;
+  }
+
+  .node-chrome:has(.view-toggle) .language,
+  .node-chrome:has(.view-toggle) .share,
+  .node-chrome:has(.view-toggle) .to-editor {
+    padding: 3px 8px;
+  }
+
+  .view-toggle-label {
+    display: none;
+  }
+
+  .view-toggle-option {
+    padding: 3px 6px;
+    line-height: 14px;
+  }
+}
+
+@media (max-width: 599px) {
+  .node-chrome:has(.view-toggle) {
+    padding: 0 10px;
+  }
+
+  .node-chrome:has(.view-toggle) .logo {
+    max-width: min(14rem, 36vw);
+  }
+}
+
+@media (max-width: 479px) {
+  .node-chrome:has(.view-toggle) {
+    padding: 0 6px;
+  }
+
+  .node-chrome:has(.view-toggle) .page-brand {
+    gap: 4px;
+  }
+
+  .node-chrome:has(.view-toggle) .logo {
+    max-width: calc(16vw - 6px);
+  }
+
+  .node-chrome:has(.view-toggle) .page-controls {
+    gap: 3px;
+  }
+
+  .node-chrome:has(.view-toggle) .language,
+  .node-chrome:has(.view-toggle) .share,
+  .node-chrome:has(.view-toggle) .to-editor {
+    padding: 3px 4px;
+    font-size: 10.5px;
+  }
+
+  .node-chrome:has(.view-toggle) .view-toggle {
+    padding: 1px;
+    gap: 1px;
+  }
+
+  .node-chrome:has(.view-toggle) .view-toggle-option {
+    padding: 3px 4px;
+  }
 }

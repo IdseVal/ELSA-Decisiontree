@@ -53,7 +53,15 @@ export function ShareButton({
   const [byHand, setByHand] = useState<string | null>(null)
 
   const handleCopy = async (): Promise<void> => {
-    const link = canonicalHref ? new URL(canonicalHref, window.location.origin).href : window.location.href
+    let link: string
+    if (canonicalHref) {
+      link = new URL(canonicalHref, window.location.origin).href
+    } else {
+      const current = new URL(window.location.href)
+      current.searchParams.delete('view')
+      current.searchParams.delete('trail')
+      link = current.href
+    }
     const done = await copyToClipboard(link)
     setCopied(done)
     setByHand(done ? null : link)

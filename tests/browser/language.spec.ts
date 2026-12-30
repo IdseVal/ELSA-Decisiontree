@@ -149,10 +149,12 @@ test('the switch is in the HTML the server sends, and is reached by the keyboard
   expect(html).toContain('>Nederlands</a>')
 
   // It is the page chrome above the content, so the tab key reaches it before anything in
-  // the walk. Issue #40 put the Tree's logo first in that bar and #163 the way back to the
-  // overview before it, so the switch is the tab after those links.
+  // the walk. Issue #40 put the Tree's logo first in that bar, #163 the way back to the
+  // overview before it, and #287/#288 the Bubble/Graph view toggle slot before the switch.
   await page.goto(STEP)
-  const before = await page.locator('.page-chrome a.back-to-overview, .page-chrome a.logo-link').count()
+  const before = await page
+    .locator('.page-chrome a.back-to-overview, .page-chrome a.logo-link, .page-chrome [data-view-toggle-slot] a')
+    .count()
   for (let i = 0; i < before + 1; i++) await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: 'Nederlands' })).toBeFocused()
   await page.keyboard.press('Enter')

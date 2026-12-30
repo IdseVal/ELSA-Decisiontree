@@ -478,6 +478,18 @@ export interface Chrome {
   crossTreeRelationHint: (targetTreeTitle: string) => string
   bubbleView: string
   graphView: string
+  fitGraph: string
+  centerCurrentNode: string
+  toggleMinimap: string
+  searchInGraph: string
+  sideBubblesCount: (n: number) => string
+  zoomIn: string
+  zoomOut: string
+  graphViewSwitch: string
+  graphLoading: string
+  graphLoadError: string
+  graphNoResults: string
+  graphPortalLabel: string
 }
 
 /** **[#197]** `names` as one list, a comma between all but the last two, which `and` joins (39.4). */
@@ -801,6 +813,18 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     crossTreeRelationHint: (targetTreeTitle) => `Opens another decision tree: ${targetTreeTitle}`,
     bubbleView: 'Bubble view',
     graphView: 'Graph view',
+    fitGraph: 'Fit whole graph',
+    centerCurrentNode: 'Center current step',
+    toggleMinimap: 'Toggle minimap',
+    searchInGraph: 'Jump to step…',
+    sideBubblesCount: (n) => (n === 1 ? '1 side bubble' : `${n} side bubbles`),
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    graphViewSwitch: 'Reading view',
+    graphLoading: 'Loading graph…',
+    graphLoadError: 'Could not load graph view.',
+    graphNoResults: 'No matching steps',
+    graphPortalLabel: 'External tree',
   },
   nl: {
     options: 'Wat hieronder valt',
@@ -1117,6 +1141,18 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     crossTreeRelationHint: (targetTreeTitle) => `Opent een andere beslisboom: ${targetTreeTitle}`,
     bubbleView: 'Bubbelweergave',
     graphView: 'Grafiekweergave',
+    fitGraph: 'Hele grafiek tonen',
+    centerCurrentNode: 'Huidige stap centreren',
+    toggleMinimap: 'Minikaart tonen/verbergen',
+    searchInGraph: 'Ga naar stap…',
+    sideBubblesCount: (n) => (n === 1 ? '1 zijbubbel' : `${n} zijbubbels`),
+    zoomIn: 'Inzoomen',
+    zoomOut: 'Uitzoomen',
+    graphViewSwitch: 'Weergave',
+    graphLoading: 'Grafiek laden…',
+    graphLoadError: 'Kon de grafiekweergave niet laden.',
+    graphNoResults: 'Geen overeenkomende stappen',
+    graphPortalLabel: 'Externe boom',
   },
 }
 
