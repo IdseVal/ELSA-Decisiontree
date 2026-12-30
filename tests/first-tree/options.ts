@@ -33,7 +33,9 @@ export async function nodesWithOptions(): Promise<string[]> {
     const node = await tree.getNode(id)
     if (!node) throw new Error(`the loader cannot read ${id}`)
     if (node.options.length > 0) ids.push(id)
-    if (node.kind === 'question') queue.push(...node.answers.map((answer) => answer.target))
+    if (node.kind === 'step') {
+      queue.push(...node.relations.flatMap((relation) => (relation.target.kind === 'local' ? [relation.target.nodeId] : [])))
+    }
     queue.push(...node.options.map((o) => o.target))
   }
   return ids

@@ -12,7 +12,7 @@ const words: PlaceholderWords = chrome('en')
 test.each([
   ['title.nl', 'Title (nl)'],
   ['description.en', 'Text (en)'],
-  ['answers[1].label.nl', 'Words on the button 2 (nl)'],
+  ['relations[1].label.nl', 'Words on the button 2 (nl)'],
   ['options[0].title.pt-br', 'Side bubble title 1 (pt-br)'],
   ['sources[2].label.en', 'Name of the source 3 (en)'],
   ['images[0].description.nl', 'What the picture shows 1 (nl)'],

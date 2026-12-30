@@ -160,7 +160,7 @@ test.describe("each next step's button slides toward where it stands in the edit
     test(`a step of ${count}: at ${WINDOWS.map(([w, h]) => `${w} x ${h}`).join(' and ')}`, async ({ page }) => {
       test.slow()
       const lines: string[] = []
-      const k = count < 5 ? count + 1 : count
+      const k = count + 1
       for (const [width, height] of WINDOWS) {
         await page.setViewportSize({ width, height })
         await page.goto(`${origin}${url}`)

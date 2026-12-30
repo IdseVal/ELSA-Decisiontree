@@ -1,0 +1,369 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "elsa-graph/1",
+  "description": "Structural JSON Schema (Draft 2020-12) for ELSA-Decisiontree Version 2 knowledge graphs (elsa-graph/1). See docs/specs/tree-format.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "format", "languages", "root", "title", "metadata", "nodes"],
+  "properties": {
+    "$schema": {
+      "description": "Origin-relative /schemas/elsa-graph-1.json or an absolute http(s) URL ending in /schemas/elsa-graph-1.json. Never fetched at runtime.",
+      "type": "string",
+      "pattern": "^(?:/|https?://[^\\s/?#]+(?:/[^\\s?#]*)?/)schemas/elsa-graph-1\\.json$"
+    },
+    "format": {
+      "const": "elsa-graph/1"
+    },
+    "languages": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/languageTag" }
+    },
+    "root": {
+      "$ref": "#/$defs/localRef"
+    },
+    "startPage": {
+      "$ref": "#/$defs/startPage"
+    },
+    "title": {
+      "$ref": "#/$defs/localisedText"
+    },
+    "description": {
+      "$ref": "#/$defs/localisedText"
+    },
+    "tags": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/localisedText" }
+    },
+    "metadata": {
+      "$ref": "#/$defs/metadata"
+    },
+    "theme": {
+      "$ref": "#/$defs/theme"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/node" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "localRef": {
+      "$ref": "#/$defs/id"
+    },
+    "externalRef": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 129,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$",
+      "not": {
+        "pattern": "(?:^[^:]{65,}:|:[^:]{65,}$)"
+      }
+    },
+    "relationTarget": {
+      "oneOf": [
+        { "$ref": "#/$defs/localRef" },
+        { "$ref": "#/$defs/externalRef" }
+      ]
+    },
+    "languageTag": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8})*$"
+    },
+    "localisedText": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/languageTag" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["version"],
+      "propertyNames": { "not": { "pattern": "^[0-9]+$" } },
+      "properties": { "version": { "type": "string", "minLength": 1 } }
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^https?://[^\\s/?#]+(?:[/?#][^\\s]*)?$"
+    },
+    "imageFileName": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*\\.(png|jpg|jpeg|gif|webp|svg)$"
+    },
+    "logoFileName": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*\\.(svg|png|webp|ico)$"
+    },
+    "fontFileName": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*\\.woff2$"
+    },
+    "backgroundImageFileName": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*\\.(png|jpg|jpeg|webp)$"
+    },
+    "startPageImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "description", "credit"],
+      "properties": {
+        "file": { "$ref": "#/$defs/imageFileName" },
+        "description": { "$ref": "#/$defs/localisedText" },
+        "credit": { "type": "string", "minLength": 1 }
+      }
+    },
+    "startPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "description"],
+      "properties": {
+        "title": { "$ref": "#/$defs/localisedText" },
+        "description": { "$ref": "#/$defs/localisedText" },
+        "buttonLabel": { "$ref": "#/$defs/localisedText" },
+        "image": { "$ref": "#/$defs/startPageImage" },
+        "explainers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/explainer" }
+        }
+      }
+    },
+    "bubbleShape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed", "style"],
+      "properties": {
+        "seed": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "style": {
+          "enum": ["organic", "puffy"]
+        }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "logo": { "$ref": "#/$defs/logo" },
+        "fonts": { "$ref": "#/$defs/fonts" },
+        "colours": { "$ref": "#/$defs/colours" },
+        "background-image": { "$ref": "#/$defs/backgroundImage" },
+        "bubbleShape": { "$ref": "#/$defs/bubbleShape" }
+      }
+    },
+    "logo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["light", "alt"],
+      "properties": {
+        "light": { "$ref": "#/$defs/logoFileName" },
+        "dark": { "$ref": "#/$defs/logoFileName" },
+        "icon": { "$ref": "#/$defs/logoFileName" },
+        "alt": { "$ref": "#/$defs/localisedText" },
+        "url": { "$ref": "#/$defs/url" }
+      }
+    },
+    "fonts": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/fontFamily" }
+    },
+    "fontFamily": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["family", "role", "files", "licence"],
+      "properties": {
+        "family": { "type": "string", "minLength": 1 },
+        "role": { "enum": ["body", "heading"] },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/fontFile" }
+        },
+        "licence": { "type": "string", "minLength": 1 }
+      }
+    },
+    "fontFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "weight", "style"],
+      "properties": {
+        "file": { "$ref": "#/$defs/fontFileName" },
+        "weight": {
+          "type": "string",
+          "pattern": "^(?:1000|[1-9][0-9]{0,2})(?: (?:1000|[1-9][0-9]{0,2}))?$"
+        },
+        "style": { "enum": ["normal", "italic"] }
+      }
+    },
+    "colours": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "background",
+        "surface",
+        "text",
+        "text-muted",
+        "accent",
+        "accent-secondary",
+        "danger"
+      ],
+      "properties": {
+        "background": { "$ref": "#/$defs/colour" },
+        "surface": { "$ref": "#/$defs/colour" },
+        "text": { "$ref": "#/$defs/colour" },
+        "text-muted": { "$ref": "#/$defs/colour" },
+        "accent": { "$ref": "#/$defs/colour" },
+        "accent-secondary": { "$ref": "#/$defs/colour" },
+        "danger": { "$ref": "#/$defs/colour" }
+      }
+    },
+    "colour": {
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$"
+    },
+    "backgroundImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "opacity"],
+      "properties": {
+        "file": { "$ref": "#/$defs/backgroundImageFileName" },
+        "opacity": {
+          "type": "string",
+          "pattern": "^(?:0|1|0\\.[0-9]?[1-9])$"
+        }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+        "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "description", "metadata"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/localisedText" },
+        "description": { "$ref": "#/$defs/localisedText" },
+        "metadata": { "$ref": "#/$defs/metadata" },
+        "position": { "$ref": "#/$defs/position" },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/source" }
+        },
+        "images": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/image" }
+        },
+        "relations": { "$ref": "#/$defs/relations" },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/option" }
+        },
+        "explainers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/explainer" }
+        },
+        "terminal": { "$ref": "#/$defs/terminal" }
+      },
+      "dependentSchemas": {
+        "relations": {
+          "properties": { "terminal": false }
+        },
+        "terminal": {
+          "properties": { "relations": false, "options": false }
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "label", "url"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["legal", "case-law", "literature"] },
+        "label": { "$ref": "#/$defs/localisedText" },
+        "url": { "$ref": "#/$defs/url" }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "description", "credit"],
+      "properties": {
+        "file": { "$ref": "#/$defs/imageFileName" },
+        "description": { "$ref": "#/$defs/localisedText" },
+        "credit": { "type": "string", "minLength": 1 },
+        "source": { "$ref": "#/$defs/id" }
+      }
+    },
+    "relations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/relation" }
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "target"],
+      "properties": {
+        "label": { "$ref": "#/$defs/localisedText" },
+        "target": { "$ref": "#/$defs/relationTarget" }
+      }
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "target"],
+      "properties": {
+        "title": { "$ref": "#/$defs/localisedText" },
+        "target": { "$ref": "#/$defs/localRef" }
+      }
+    },
+    "explainer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "term", "text"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "term": { "$ref": "#/$defs/localisedText" },
+        "text": { "$ref": "#/$defs/localisedText" }
+      }
+    },
+    "terminal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "$ref": "#/$defs/localisedText" }
+      }
+    }
+  }
+}

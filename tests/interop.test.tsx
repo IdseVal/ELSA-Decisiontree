@@ -44,7 +44,9 @@ async function nodeIds(tree: Tree): Promise<string[]> {
     const node = await tree.getNode(id)
     if (!node) throw new Error(`${tree.id} links to "${id}", which it does not contain`)
     found.push(id)
-    if (node.kind === 'question') queue.push(...node.answers.map((answer) => answer.target))
+    if (node.kind === 'step') {
+      queue.push(...node.relations.flatMap((relation) => (relation.target.kind === 'local' ? [relation.target.nodeId] : [])))
+    }
     queue.push(...node.options.map((option) => option.target))
   }
   return found

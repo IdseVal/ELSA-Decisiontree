@@ -48,11 +48,9 @@ import { Slider } from './Slider.tsx'
 /** The Node type a view draws: the public page's, or a draft's. */
 type AnyNode = Node | DraftNode
 
-/** The maximum length of an Option's title (tree-format.md 5.7). */
-const OPTION_TITLE = { characters: 60 }
+const OPTION_TITLE = { characters: 120 }
 
-/** **[#222]** The maximum length of a next step's words (tree-format.md 5.7), its field's count in the editor (41.7 item 2). */
-const ANSWER_LABEL = { characters: 19 }
+const RELATION_LABEL = { characters: 80 }
 
 /**
  * The heights the notice names (10.4, **[#221]** 41.4): the floor's 480, and the floor of a step
@@ -472,50 +470,33 @@ function Overlay({
  * item 8). `startAgain` is not counted: it stands alone, or hidden behind **[#233]** the editor's `+`.
  */
 function buttonsOf(node: AnyNode, edit: EditMode | undefined): number {
-  return linksOf(node).answers.length + (edit?.slots.structure?.(node).length ?? 0)
+  return linksOf(node).relations.length + (edit?.slots.structure?.(node).length ?? 0)
 }
 
-/**
- * The buttons below the Bubble (10.3): **[#221]** the two to four, **[#232]** five, next steps of a question
- * Node, in the file's order (41.3), and `startAgain` below a Node that has none -- a Terminal,
- * or an explanation Node that is the centre, which only a path with no parent in it makes it
- * (10.9) -- to the root Node with an empty Trail. The way back is the up arrow, not a button
- * here. **[#138]** A draft's question Node may hold one Answer yet (19.2): each Answer that
- * exists is drawn, and the `structure` slot draws what the row offers for the rest (30.1).
- *
- * A next step's button shows its creator's words alone and is named by them, a colon and the
- * target's title (41.2), the name a screen reader says. Its class carries how many stand in
- * the row, which the stylesheet stands two a row below 1000 pixels for three and four,
- * **[#232]** and three then two for five (42.3).
- * **[#222]** In the editor the words are a field in place and the button carries the move
- * controls; the buttons the `structure` slot offers count in the row (41.7 items 2, 4 and 8).
- */
 function Answers({ node, view }: { node: AnyNode; view: View }) {
   const { address, ui, uiLang, titleOf, root, idPrefix, placed, links, edit } = view
-  const { answers } = linksOf(node)
+  const { relations } = linksOf(node)
   const lang = address.lang
   const offered = edit?.slots.structure?.(node) ?? []
   const draft = edit !== undefined
-  // **[#279]** On a public page a next step without words in any language is not drawn -- a button
-  // with nothing on it -- and a step none of whose next steps can be drawn shows `startAgain`, as
-  // one that has none (19.4). A name is its parts that exist: no colon before a title no language has.
-  const steps = answers
-    .map((answer, index) => ({ answer, index, label: shown(answer.label, lang, `${node.id}.answers[${index}].label`, draft) }))
+  const steps = relations
+    .map((relation, index) => ({ relation, index, label: shown(relation.label, lang, `${node.id}.relations[${index}].label`, draft) }))
     .filter(({ label }) => draft || label.value !== '')
-  const question = node.kind === 'question' && (draft || steps.length > 0)
-  const counted = question || offered.length > 0
-  const named = (word: string, id: string): string => (draft || titleOf(id) !== '' ? `${word}: ${titleOf(id)}` : word)
-  // The row is named by the step's title, where one is drawn (`Interior`).
+  const isStep = node.kind === 'step' && (draft || steps.length > 0)
+  const counted = isStep || offered.length > 0
+  const named = (word: string, targetTitle: string): string => (draft || targetTitle !== '' ? `${word}: ${targetTitle}` : word)
   const titled = draft || shown(node.title, lang, `${node.id}.title`).value !== ''
 
   return (
     <div className={counted ? `answers answers--${steps.length + offered.length}` : 'answers'} role="group" aria-labelledby={titled ? `${idPrefix}node-title` : undefined}>
-      {question ? (
-        steps.map(({ answer, index, label }) => {
-          const href = links.follow(address, answer.target)
-          const words = edit?.slots.field?.(node, `answers[${index}].label`, answer.label[lang] ?? '', ANSWER_LABEL) ?? marked(label)
+      {isStep ? (
+        steps.map(({ relation, index, label }) => {
+          const isLocal = relation.target.kind === 'local'
+          const href = isLocal ? links.follow(address, relation.target.nodeId) : `/${relation.target.treeId}/${relation.target.nodeId}`
+          const targetTitle = isLocal ? titleOf(relation.target.nodeId) : ''
+          const words = edit?.slots.field?.(node, `relations[${index}].label`, relation.label[lang] ?? '', RELATION_LABEL) ?? marked(label)
           return (
-            <Branch key={index} className="answer answer--next" href={href} slides={placed(href)} title={words} name={named(label.value, answer.target)}>
+            <Branch key={index} className="answer answer--next" href={href} slides={isLocal && placed(href)} title={words} name={named(label.value, targetTitle)}>
               {edit?.slots.answerMoves?.(node, index)}
             </Branch>
           )
@@ -527,7 +508,7 @@ function Answers({ node, view }: { node: AnyNode; view: View }) {
           word={ui.startAgain}
           wordLang={uiLang}
           title={titleOf(root)}
-          name={named(ui.startAgain, root)}
+          name={named(ui.startAgain, titleOf(root))}
         />
       )}
       {offered}

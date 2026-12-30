@@ -1,6 +1,6 @@
 {
-  "$schema": "/schemas/elsa-tree-9.json",
-  "format": "elsa-tree/9",
+  "$schema": "/schemas/elsa-graph-1.json",
+  "format": "elsa-graph/1",
   "languages": [
     "en",
     "nl"
@@ -69,7 +69,7 @@
           "credit": "Drawing: Example Cartography, public domain"
         }
       ],
-      "answers": [
+      "relations": [
         {
           "label": {
             "en": "Yes",
@@ -117,7 +117,7 @@
           "credit": "Drawing: Example Studio, CC0 1.0"
         }
       ],
-      "answers": [
+      "relations": [
         {
           "label": {
             "en": "Yes",
@@ -165,7 +165,7 @@
           "credit": "Drawing: Example Studio, CC BY 4.0"
         }
       ],
-      "answers": [
+      "relations": [
         {
           "label": {
             "en": "Yes",

@@ -1,38 +1,37 @@
 /**
- * The types of the `elsa-tree/9` format (docs/specs/tree-format.md) as the loader hands
- * them out (docs/specs/application.md section 5.1). Two normalisations against the
- * file: `id` and `kind` are added, and absent lists become empty arrays.
+ * Public `elsa-graph/1` domain types (docs/specs/tree-format.md, docs/specs/application.md 5.1–5.4).
  */
 
-/** Language tag -> text, holding every language the manifest declares. */
+export type TreeId = string & { readonly __brand: 'TreeId' }
+export type NodeId = string & { readonly __brand: 'NodeId' }
+export type LanguageTag = string & { readonly __brand: 'LanguageTag' }
+
 export type LocalisedText = Record<string, string>
 
 export interface Metadata {
-  version: string
-  [key: string]: unknown
+  readonly version: string
+  readonly [key: string]: unknown
 }
 
-/** The lab's look, carried by the Tree itself (tree-format.md 4.3). */
 export interface Logo {
-  light: string
-  dark?: string
-  icon?: string
-  alt: LocalisedText
-  url?: string
+  readonly light: string
+  readonly dark?: string
+  readonly icon?: string
+  readonly alt: LocalisedText
+  readonly url?: string
 }
 
 export interface FontFile {
-  file: string
-  /** One number (`"400"`) or a variable font's range (`"300 800"`), verbatim into `@font-face`. */
-  weight: string
-  style: 'normal' | 'italic'
+  readonly file: string
+  readonly weight: string
+  readonly style: 'normal' | 'italic'
 }
 
 export interface FontFamily {
-  family: string
-  role: 'body' | 'heading'
-  files: FontFile[]
-  licence: string
+  readonly family: string
+  readonly role: 'body' | 'heading'
+  readonly files: readonly FontFile[]
+  readonly licence: string
 }
 
 export type ColourRole =
@@ -44,157 +43,246 @@ export type ColourRole =
   | 'accent-secondary'
   | 'danger'
 
-/** Each `#rrggbb`, validated by the loader. */
 export type Colours = Record<ColourRole, string>
 
-/**
- * **[#274]** A picture drawn behind the whole page over the `background` colour (tree-format.md
- * 4.3.4): its file in `theme/`, and how much of it shows.
- */
 export interface BackgroundImage {
-  file: string
-  /** `"0"` to `"1"`, at most two decimals and no trailing zero: a string, as every value of the format is (3.7). */
-  opacity: string
+  readonly file: string
+  readonly opacity: string
+}
+
+export type BubbleShapeStyle = 'organic' | 'puffy'
+
+export interface BubbleShapeConfig {
+  readonly seed: number
+  readonly style: BubbleShapeStyle
 }
 
 export interface Theme {
-  logo?: Logo
-  fonts?: FontFamily[]
-  colours?: Colours
-  'background-image'?: BackgroundImage
+  readonly logo?: Logo
+  readonly fonts?: readonly FontFamily[]
+  readonly colours?: Colours
+  readonly 'background-image'?: BackgroundImage
+  readonly bubbleShape?: BubbleShapeConfig
+}
+
+export interface StartPageImage {
+  readonly file: string
+  readonly description: LocalisedText
+  readonly credit: string
+}
+
+export interface Explainer {
+  readonly id: string
+  readonly term: LocalisedText
+  readonly text: LocalisedText
+}
+
+export interface StartPage {
+  readonly title: LocalisedText
+  readonly description: LocalisedText
+  readonly buttonLabel?: LocalisedText
+  readonly image?: StartPageImage
+  readonly explainers: readonly Explainer[]
 }
 
 export interface Manifest {
-  format: 'elsa-tree/9'
-  languages: string[]
-  /** The first declared language: what the frontend shows before the user chooses. */
-  defaultLanguage: string
-  root: string
-  title: LocalisedText
-  description?: LocalisedText
-  /** **[#273]** What the public overview's filter lists, each a short plain text (tree-format.md 4, 5.7); absent, none. */
-  tags?: LocalisedText[]
-  metadata: Metadata
-  theme?: Theme
+  readonly format: 'elsa-graph/1'
+  readonly languages: readonly LanguageTag[]
+  readonly defaultLanguage: LanguageTag
+  readonly root: NodeId
+  readonly startPage?: StartPage
+  readonly title: LocalisedText
+  readonly description?: LocalisedText
+  readonly tags?: readonly LocalisedText[]
+  readonly metadata: Metadata
+  readonly theme?: Theme
+}
+
+export interface CanvasPosition {
+  readonly x: number
+  readonly y: number
 }
 
 export interface Source {
-  id?: string
-  kind: 'legal' | 'case-law' | 'literature'
-  label: LocalisedText
-  url: string
+  readonly id?: string
+  readonly kind: 'legal' | 'case-law' | 'literature'
+  readonly label: LocalisedText
+  readonly url: string
 }
 
 export interface Image {
-  file: string
-  description: LocalisedText
-  credit: string
-  source?: string
+  readonly file: string
+  readonly description: LocalisedText
+  readonly credit: string
+  readonly source?: string
 }
 
-/** No pictures of its own: the button shows its target's main image (tree-format.md 5.4). */
+export type RelationTarget =
+  | { readonly kind: 'local'; readonly nodeId: NodeId }
+  | { readonly kind: 'external'; readonly treeId: TreeId; readonly nodeId: NodeId; readonly ref: `${TreeId}:${NodeId}` }
+
+export interface Relation {
+  readonly label: LocalisedText
+  readonly target: RelationTarget
+}
+
 export interface Option {
-  title: LocalisedText
-  target: string
+  readonly title: LocalisedText
+  readonly target: NodeId
 }
 
-/** A term of the Node's description with a short explanation shown on hover (tree-format.md 5.9). */
-export interface Explainer {
-  id: string
-  term: LocalisedText
-  text: LocalisedText
+export interface TerminalMarker {
+  readonly label: LocalisedText
 }
 
-/**
- * **[#221]** One next step of a question Node (tree-format.md 5.3): the creator's words for the
- * choice, shown alone on its button, and the Node it leads to.
- */
-export interface Answer {
-  label: LocalisedText
-  target: string
+export interface NodeBase {
+  readonly id: NodeId
+  readonly title: LocalisedText
+  readonly description: LocalisedText
+  readonly metadata: Metadata
+  readonly position?: CanvasPosition
+  readonly sources: readonly Source[]
+  readonly images: readonly Image[]
+  readonly options: readonly Option[]
+  readonly explainers: readonly Explainer[]
 }
 
-export type NodeKind = 'question' | 'terminal' | 'explanation'
-
-export type Node = {
-  id: string
-  title: LocalisedText
-  description: LocalisedText
-  metadata: Metadata
-  sources: Source[]
-  images: Image[]
-  options: Option[]
-  explainers: Explainer[]
-} & (
-  /** **[#221]** Two to four next steps, **[#232]** two to five, in the order their buttons stand (application.md 42.1, 42.3). */
-  | { kind: 'question'; answers: Answer[] }
-  /** **[#179]** The ending's own words, shown on the badge (tree-format.md 5.5): `terminal.label`. */
-  | { kind: 'terminal'; label: LocalisedText }
-  | { kind: 'explanation' }
-)
-
-/**
- * **[#136]** A Node of a draft (docs/specs/application.md 19.2): a `Node` whose `answers` may
- * hold one next step (**[#221]** one to four, **[#232]** one to five) and whose localised texts may lack a language or hold an empty string for one
- * -- a `title` or `description` not written yet is `{}` -- and nothing else different.
- */
-export type DraftNode = Omit<Node, 'kind'> & {
-  kind: NodeKind
-  answers?: Answer[]
-  label?: LocalisedText
+export type StepNode = NodeBase & {
+  readonly kind: 'step'
+  readonly relations: readonly [Relation, ...Relation[]]
 }
 
-/**
- * **[#138]** The fields the Interior, the Carousel and the enlarged view read (application.md
- * 34.6): what a `Node` and a `DraftNode` both satisfy, so the three components draw either
- * without knowing which.
- */
+export type TerminalNode = Omit<NodeBase, 'options'> & {
+  readonly kind: 'terminal'
+  readonly options: readonly []
+  readonly terminal: TerminalMarker
+}
+
+export type ExplanationNode = NodeBase & {
+  readonly kind: 'explanation'
+}
+
+export type DraftEmptyNode = NodeBase & {
+  readonly kind: 'draft-empty'
+  readonly relations: readonly []
+}
+
+export type Node = StepNode | TerminalNode | ExplanationNode
+export type DraftNode = StepNode | TerminalNode | ExplanationNode | DraftEmptyNode
+export type NodeKind = DraftNode['kind']
+
 export interface NodeContent {
-  id: string
-  title: LocalisedText
-  description: LocalisedText
-  sources: Source[]
-  images: Image[]
-  explainers: Explainer[]
+  readonly id: NodeId
+  readonly title: LocalisedText
+  readonly description: LocalisedText
+  readonly sources: readonly Source[]
+  readonly images: readonly Image[]
+  readonly explainers: readonly Explainer[]
 }
 
-/** **[#138]** A Node's Links as the tree view reads them (34.6): the Answers that exist -- **[#221]** in order -- and the end -- **[#179]** its words. */
 export interface NodeLinks {
-  answers: Answer[]
-  terminal?: LocalisedText
+  readonly relations: readonly Relation[]
+  readonly terminal?: LocalisedText
 }
 
-/**
- * **[#138]** The one helper through which `TreeView` and `Bubble` read a Node's Links, so that
- * a draft's half-question -- one Answer, or none yet -- and a published Node's two to five are
- * read by one rule (34.6). Where a public `Node` is passed nothing differs.
- */
 export function linksOf(node: Node | DraftNode): NodeLinks {
-  const links: NodeLinks = { answers: 'answers' in node && node.answers ? node.answers : [] }
-  if ('label' in node && node.label !== undefined) links.terminal = node.label
-  return links
+  switch (node.kind) {
+    case 'step':
+      return { relations: node.relations }
+    case 'terminal':
+      return { relations: [], terminal: node.terminal.label }
+    case 'explanation':
+    case 'draft-empty':
+      return { relations: [] }
+  }
 }
 
-/** One broken validity rule of docs/specs/tree-format.md section 7. */
+export type CrossTreeResolution =
+  | {
+      readonly status: 'available'
+      readonly treeId: TreeId
+      readonly nodeId: NodeId
+      readonly treeTitle: LocalisedText
+      readonly nodeTitle: LocalisedText
+      readonly languages: readonly LanguageTag[]
+      readonly defaultLanguage: LanguageTag
+    }
+  | {
+      readonly status: 'unavailable'
+      readonly treeId: TreeId
+      readonly nodeId: NodeId
+      readonly reason: 'tree-not-found' | 'node-not-found'
+    }
+
+export interface GraphTopologyNode {
+  readonly id: NodeId
+  readonly kind: 'step' | 'terminal' | 'draft-empty'
+  readonly title: LocalisedText
+  readonly position?: CanvasPosition
+  readonly terminalLabel?: LocalisedText
+  readonly optionCount: number
+  readonly hasMainImage: boolean
+}
+
+export type GraphTopologyExternalTarget = {
+  readonly kind: 'external'
+  readonly treeId: TreeId
+  readonly nodeId: NodeId
+  readonly ref: `${TreeId}:${NodeId}`
+  readonly status: 'available' | 'unavailable'
+  readonly treeTitle?: LocalisedText
+  readonly nodeTitle?: LocalisedText
+}
+
+export interface GraphTopologyEdge {
+  readonly id: string
+  readonly source: NodeId
+  readonly index: number
+  readonly label: LocalisedText
+  readonly target: { readonly kind: 'local'; readonly nodeId: NodeId } | GraphTopologyExternalTarget
+}
+
+export interface GraphTopology {
+  readonly format: 'elsa-graph-topology/1'
+  readonly treeId: TreeId
+  readonly languages: readonly LanguageTag[]
+  readonly defaultLanguage: LanguageTag
+  readonly root: NodeId
+  readonly hasStartPage: boolean
+  readonly title: LocalisedText
+  readonly bubbleShape?: BubbleShapeConfig
+  readonly nodes: readonly GraphTopologyNode[]
+  readonly edges: readonly GraphTopologyEdge[]
+}
+
+export interface ExternalTargetTree {
+  readonly treeId: TreeId
+  readonly title: LocalisedText
+  readonly languages: readonly LanguageTag[]
+  readonly defaultLanguage: LanguageTag
+  readonly authors: readonly string[]
+  readonly labs: readonly { readonly id: string; readonly name: string }[]
+  readonly nodeCount: number
+}
+
+export interface ExternalTargetNode {
+  readonly nodeId: NodeId
+  readonly kind: 'step' | 'terminal'
+  readonly title: LocalisedText
+}
+
+export interface ExternalTargetNodesResponse {
+  readonly treeId: TreeId
+  readonly title: LocalisedText
+  readonly languages: readonly LanguageTag[]
+  readonly defaultLanguage: LanguageTag
+  readonly nodes: readonly ExternalTargetNode[]
+}
+
 export interface Violation {
-  /**
-   * Where in the Tree: `manifest`, the Node's id, or `tree.json` for the file as a whole
-   * and for every failure the schema reports. The Tree is one file, so this is no longer a
-   * path; the field keeps its name from the interface of application.md section 5.1.
-   */
-  file: string
-  /**
-   * Where inside it: a key path such as `options[2].target` for a content rule, a JSON
-   * Pointer such as `/nodes/3/options/2` for the schema (tree-format.md 7); empty for the
-   * file as a whole.
-   */
-  keyPath: string
-  /** The rule id, e.g. `V-ANSWERS`, or `schema` for a shape failure the schema reports. */
-  rule: string
-  message: string
-  /**
-   * **[#136]** Set on a draft's violations only (application.md 19.2): true for one of the
-   * creator's to-do list, which the draft holds; false for one the store never writes.
-   */
-  advisory?: boolean
+  readonly file: string
+  readonly keyPath: string
+  readonly rule: string
+  readonly message: string
+  readonly advisory?: boolean
 }

@@ -303,11 +303,11 @@ describe('the WebPage on every page', () => {
 })
 
 describe('the Question, on a question Node and nowhere else', () => {
-  test('a question Node carries one, as mainEntity, with its two Answers in button order', async () => {
+  test('a step Node carries one, as mainEntity, with its two Relations in button order', async () => {
     const node = (await tree.getNode('start'))!
-    if (node.kind !== 'question') throw new Error('start is the question Node this test needs')
+    if (node.kind !== 'step') throw new Error('start is the step Node this test needs')
     const page = webPageOf(await graphOf(tree, 'start', 'en'))
-    const [yes, no] = node.answers.map((answer) => answer.target) as [string, string]
+    const [yes, no] = node.relations.map((relation) => (relation.target.kind === 'local' ? relation.target.nodeId : '')) as [string, string]
 
     expect(page.mainEntity).toEqual({
       '@type': 'Question',
@@ -334,9 +334,9 @@ describe('the Question, on a question Node and nowhere else', () => {
 
   test('each Answer is the exact label its button carries, in the page\u2019s language', async () => {
     const node = (await tree.getNode('start'))!
-    if (node.kind !== 'question') throw new Error('start is the question Node this test needs')
+    if (node.kind !== 'step') throw new Error('start is the step Node this test needs')
     const answers = webPageOf(await graphOf(tree, 'start', 'nl')).mainEntity!.suggestedAnswer
-    const [yes, no] = node.answers.map((answer) => answer.target) as [string, string]
+    const [yes, no] = node.relations.map((relation) => (relation.target.kind === 'local' ? relation.target.nodeId : '')) as [string, string]
 
     expect(answers.map((answer) => answer.text)).toEqual([
       `Ja: ${tree.getTitle(yes)!.nl}`,
@@ -345,20 +345,23 @@ describe('the Question, on a question Node and nowhere else', () => {
     expect(answers.map((answer) => answer.url)).toEqual([canonical(tree, yes, 'nl'), canonical(tree, no, 'nl')])
   })
 
-  test('**[#221]** a step of three or four next steps has one Answer per next step, in their order, each its words, a colon and its target title (41.6)', async () => {
+  test('a step of three or four relations has one Answer per relation, in their order', async () => {
     const steps = await openTree(path.join(here, '..', 'fixtures', 'three-next-steps'))
     for (const lang of ['en', 'nl']) {
       const node = (await steps.getNode('full'))!
-      if (node.kind !== 'question') throw new Error('full is the question Node this test needs')
+      if (node.kind !== 'step') throw new Error('full is the step Node this test needs')
       const answers = webPageOf(await graphOf(steps, 'full', lang)).mainEntity!.suggestedAnswer
 
       expect(answers).toHaveLength(3)
       expect(answers).toEqual(
-        node.answers.map((answer) => ({
-          '@type': 'Answer',
-          text: `${answer.label[lang]}: ${steps.getTitle(answer.target)![lang]}`,
-          url: canonical(steps, answer.target, lang),
-        })),
+        node.relations.map((relation) => {
+          const targetId = relation.target.kind === 'local' ? relation.target.nodeId : ''
+          return {
+            '@type': 'Answer',
+            text: `${relation.label[lang]}: ${steps.getTitle(targetId)![lang]}`,
+            url: canonical(steps, targetId, lang),
+          }
+        }),
       )
     }
     const fourSteps = await openTree(path.join(here, '..', 'fixtures', 'full-node'))
@@ -370,20 +373,23 @@ describe('the Question, on a question Node and nowhere else', () => {
     ])
   })
 
-  test('**[#232]** a step of five next steps has five Answers, in their order, each its words, a colon and its target title, in both languages (42.6)', async () => {
+  test('a step of five relations has five Answers, in their order, in both languages', async () => {
     const steps = await openTree(path.join(here, '..', 'fixtures', 'five-next-steps'))
     for (const lang of ['en', 'nl']) {
       const node = (await steps.getNode('full'))!
-      if (node.kind !== 'question') throw new Error('full is the question Node this test needs')
+      if (node.kind !== 'step') throw new Error('full is the step Node this test needs')
       const answers = webPageOf(await graphOf(steps, 'full', lang)).mainEntity!.suggestedAnswer
 
       expect(answers).toHaveLength(5)
       expect(answers).toEqual(
-        node.answers.map((answer) => ({
-          '@type': 'Answer',
-          text: `${answer.label[lang]}: ${steps.getTitle(answer.target)![lang]}`,
-          url: canonical(steps, answer.target, lang),
-        })),
+        node.relations.map((relation) => {
+          const targetId = relation.target.kind === 'local' ? relation.target.nodeId : ''
+          return {
+            '@type': 'Answer',
+            text: `${relation.label[lang]}: ${steps.getTitle(targetId)![lang]}`,
+            url: canonical(steps, targetId, lang),
+          }
+        }),
       )
     }
     expect(webPageOf(await graphOf(steps, 'full', 'nl')).mainEntity!.suggestedAnswer.at(-1)!.text).toBe(

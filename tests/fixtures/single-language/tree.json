@@ -1,6 +1,6 @@
 {
-  "$schema": "/schemas/elsa-tree-9.json",
-  "format": "elsa-tree/9",
+  "$schema": "/schemas/elsa-graph-1.json",
+  "format": "elsa-graph/1",
   "languages": [
     "nl"
   ],
@@ -46,7 +46,7 @@
           "source": "art-2"
         }
       ],
-      "answers": [
+      "relations": [
         {
           "label": {
             "nl": "Ja"

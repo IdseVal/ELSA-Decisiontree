@@ -1356,7 +1356,7 @@ test('the longest Node of the first Tree, once it validates, never scrolls at an
   // file only to enumerate; every Node itself comes through the loader (section 7).
   const file = JSON.parse(await readFile(path.join(trees, first, 'tree.json'), 'utf8')) as { nodes: Array<{ id: string }> }
   const ids = file.nodes.map((node) => node.id)
-  let longest = { id: tree!.manifest.root, length: -1 }
+  let longest: { id: string; length: number } = { id: tree!.manifest.root, length: -1 }
   for (const id of ids) {
     const node = await tree!.getNode(id)
     if (!node) continue
@@ -1376,11 +1376,11 @@ test('the longest Node of the first Tree, once it validates, never scrolls at an
 // Options, whose pictures elsa-tree/3 moved to their targets (#79) -- at rest, the main image
 // enlarged, and mid-slide beside neighbours whose main images are withheld (11.4).
 for (const lang of LANGUAGES) {
-  test(`the first Tree's annex-i-legislation, ${lang}, never scrolls at any viewport of 10.6, each picture enlarged in turn, or mid-slide`, async ({ page }) => {
+  test(`the first Tree's annex-iii-areas, ${lang}, never scrolls at any viewport of 10.6, each picture enlarged in turn, or mid-slide`, async ({ page }) => {
     test.slow()
-    const url = `${await firstTreeOrigin()}${inLang('/ai-act-applicability-agrifood/annex-i-legislation', lang)}`
-    await measureEverywhere(page, url, 'first Tree, annex-i-legislation (its main image, 8 Options)', lang)
-    await measureSliding(page, url, 'first Tree, annex-i-legislation (its main image, 8 Options)', lang)
+    const url = `${await firstTreeOrigin()}${inLang('/ai-act-applicability-agrifood/annex-iii-areas', lang)}`
+    await measureEverywhere(page, url, 'first Tree, annex-iii-areas (its main image, 8 Options)', lang)
+    await measureSliding(page, url, 'first Tree, annex-iii-areas (its main image, 8 Options)', lang)
   })
 }
 

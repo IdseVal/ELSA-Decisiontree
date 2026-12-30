@@ -42,8 +42,8 @@ const both = (en: string, nl: string): Record<string, string> => ({ en, nl })
 function whole(): Record<string, any> {
   const metadata = { version: '1' }
   return {
-    $schema: '/schemas/elsa-tree-9.json',
-    format: 'elsa-tree/9',
+    $schema: '/schemas/elsa-graph-1.json',
+    format: 'elsa-graph/1',
     languages: ['en', 'nl'],
     root: 'start',
     title: both('A small Tree', 'Een kleine boom'),
@@ -56,7 +56,7 @@ function whole(): Record<string, any> {
         metadata,
         sources: [{ kind: 'legal', label: both('Article 1', 'Artikel 1'), url: 'https://example.org/article-1' }],
         images: [{ file: 'pic.png', description: both('A picture', 'Een afbeelding'), credit: 'Picture: Example, CC0' }],
-        answers: [
+        relations: [
           { label: both('Yes', 'Ja'), target: 'yes-end' },
           { label: both('No', 'Nee'), target: 'no-end' },
         ],
@@ -74,7 +74,7 @@ function whole(): Record<string, any> {
 async function folderOf(id: string, change: (tree: Record<string, any>) => void): Promise<string> {
   const dir = path.join(work, id)
   await mkdir(path.join(dir, 'images'), { recursive: true })
-  await copyFile(path.join(invalid, 'v-answers', 'images', 'pic.png'), path.join(dir, 'images', 'pic.png'))
+  await copyFile(path.join(invalid, 'v-empty', 'images', 'pic.png'), path.join(dir, 'images', 'pic.png'))
   const tree = whole()
   change(tree)
   await writeFile(path.join(dir, 'tree.json'), `${JSON.stringify(tree, null, 2)}\n`)
@@ -137,7 +137,7 @@ describe('V-L10N: a text the Tree lacks in the language on screen is read in the
       node.description.nl = ''
       node.sources[0].label.nl = ''
       node.images[0].description.nl = ''
-      node.answers[0].label.nl = ''
+      node.relations[0].label.nl = ''
       node.options[0].title.nl = ''
       node.explainers[0].term.nl = ''
       node.explainers[0].text.nl = ''
@@ -174,7 +174,7 @@ describe('V-L10N: a text the Tree lacks in the language on screen is read in the
       node.sources[0].label = { ...empty }
       node.images[0].description = { ...empty }
       node.images[0].credit = ''
-      node.answers[0].label = { ...empty }
+      node.relations[0].label = { ...empty }
       node.options[0].title = { ...empty }
       raw.nodes[2].terminal.label = { ...empty }
     })
@@ -201,7 +201,7 @@ describe('V-L10N: a text the Tree lacks in the language on screen is read in the
 
   test('a step none of whose next steps has words shows startAgain, as a step that has none', async () => {
     const tree = await served('no-words', 'must NOT have fewer than 1 characters', (raw) => {
-      for (const answer of start(raw).answers) answer.label = both('', '')
+      for (const relation of start(raw).relations) relation.label = both('', '')
     })
     const html = await page(tree, '/no-words/start', 'en')
     expect(html).not.toContain('answer--next')
@@ -229,9 +229,9 @@ describe('V-L10N: a text the Tree lacks in the language on screen is read in the
 })
 
 describe('the structure rules: the page draws what is there', () => {
-  test('V-ANSWERS: one next step is one button, and a next step not yet finished is the centre of its own page with the way back and startAgain', async () => {
-    const tree = await served('one-step', 'must NOT have fewer than 2 items', (raw) => {
-      start(raw).answers = [{ label: both('Go on', 'Verder'), target: 'fresh' }]
+  test('V-RELATIONS: one next step is one button, and a next step not yet finished is the centre of its own page with the way back and startAgain', async () => {
+    const tree = await served('one-step', 'V-RELATIONS', (raw) => {
+      start(raw).relations = [{ label: both('Go on', 'Verder'), target: 'fresh' }]
       raw.nodes.push({ id: 'fresh', title: both('A fresh step', 'Een nieuwe stap'), description: both('Not finished.', 'Niet af.'), metadata: { version: '1' } })
     })
     const html = await page(tree, '/one-step/start', 'en')
@@ -239,7 +239,7 @@ describe('the structure rules: the page draws what is there', () => {
     expect(html).toContain('aria-label="Go on: A fresh step"')
     const fresh = await page(tree, '/one-step/start/fresh', 'en')
     // The centre, not an Overlay over the step before: its own Bubble, the up arrow, startAgain.
-    expect(fresh).toMatch(/^.*<article class="bubble bubble--explanation" lang="en" data-node="fresh">/s)
+    expect(fresh).toMatch(/^.*<article class="bubble bubble--draft-empty" lang="en" data-node="fresh">/s)
     expect(fresh.indexOf('data-node="fresh"')).toBeLessThan(fresh.indexOf('data-node="start"') === -1 ? Infinity : fresh.indexOf('data-node="start"'))
     expect(fresh).toContain('class="up-arrow"')
     expect(fresh).toContain('answer--start-again')
@@ -249,7 +249,7 @@ describe('the structure rules: the page draws what is there', () => {
   test('V-OPTIONS: an Option to a step that is not an explanation Node opens that step\'s text, and its heading leads to the step', async () => {
     const tree = await served('option-to-end', 'V-OPTIONS', (raw) => {
       start(raw).options = [{ title: both('See the end', 'Zie het einde'), target: 'no-end' }]
-      start(raw).answers = [{ label: both('Yes', 'Ja'), target: 'yes-end' }, { label: both('Maybe', 'Misschien'), target: 'detail' }]
+      start(raw).relations = [{ label: both('Yes', 'Ja'), target: 'yes-end' }, { label: both('Maybe', 'Misschien'), target: 'detail' }]
     })
     const html = await page(tree, '/option-to-end/start', 'en')
     expect(html).toContain('<div class="overlay-interior" lang="en" data-node="no-end">')
@@ -259,11 +259,11 @@ describe('the structure rules: the page draws what is there', () => {
 
   test('V-ROOT: a first step with no next step and no end is drawn with startAgain', async () => {
     const tree = await served('bare-root', 'V-ROOT', (raw) => {
-      delete start(raw).answers
+      delete start(raw).relations
       raw.nodes = [start(raw), raw.nodes[1]]
     })
     const html = await page(tree, '/bare-root/start', 'en')
-    expect(html).toContain('<article class="bubble bubble--explanation" lang="en" data-node="start">')
+    expect(html).toContain('<article class="bubble bubble--draft-empty" lang="en" data-node="start">')
     expect(html).toContain('answer--start-again')
   })
 })
@@ -277,11 +277,6 @@ describe('the fixtures of tree-format.md 7, one advisory rule each, served as th
     await drawsWhole(tree)
     return tree
   }
-
-  test('V-ANSWERS with one entry: its one button', async () => {
-    const tree = await fixture('v-answers', 'must NOT have fewer than 2 items')
-    expect(await page(tree, '/v-answers/start', 'en')).toContain('class="answers answers--1"')
-  })
 
   test('V-NODE: a step without a title or a description yet draws neither', async () => {
     const tree = await fixture('v-node', "must have required property")
@@ -300,8 +295,8 @@ describe('the fixtures of tree-format.md 7, one advisory rule each, served as th
     }
   })
 
-  test('V-LENGTH, V-LINES and V-COUNT: the text and the list are drawn whole, nothing cut', async () => {
-    for (const [name, rule] of [['v-length', 'V-LENGTH'], ['v-lines', 'V-LINES'], ['v-count', 'V-COUNT']] as const) {
+  test('V-LENGTH and V-COUNT: the text and the list are drawn whole, nothing cut', async () => {
+    for (const [name, rule] of [['v-length', 'V-LENGTH'], ['v-count', 'V-COUNT']] as const) {
       const tree = await fixture(name, rule)
       const raw = JSON.parse(await readFile(path.join(invalid, name, 'tree.json'), 'utf8')) as { nodes: Array<{ id: string; title: { en: string }; sources?: unknown[]; options?: unknown[] }> }
       for (const node of raw.nodes) {

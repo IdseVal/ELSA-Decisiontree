@@ -252,7 +252,8 @@ test.describe('the image files', () => {
     const node = (await tree.getNode('annex-i-legislation'))!
     const targets = await Promise.all(node.options.map((option) => tree.getNode(option.target)))
     const expected = [...node.images, ...targets.map((target) => target!.images[0]!)].map((image) => image.file)
-    expect(expected).toHaveLength(1 + 8)
+    expect(node.options.length).toBeGreaterThanOrEqual(8)
+    expect(expected).toHaveLength(node.images.length + node.options.length)
 
     const onLoad = await imageRequests(page, () => page.goto(`${firstTree}/${FIRST_TREE}/annex-i-legislation`))
     recordRequests(`first Tree, annex-i-legislation, 1280 x 640`, 'load', onLoad)

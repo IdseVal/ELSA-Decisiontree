@@ -190,12 +190,13 @@ test('the side bubble’s title names its button as it is typed, cut to the butt
   await eventually(async () => (await nodeOf(page, cookie, 'start')).options[0]!.title, { en: 'Placing on the market' })
   await eventually(async () => (await nodeOf(page, cookie, a1)).title, { en: 'Placing on the market' })
 
-  // Eighty characters for the aside, the first sixty of them on the button (5.7).
-  const long = 'Placing on the market, or putting into service, of an AI system in the Union'
-  expect(long.length).toBeLessThanOrEqual(80)
+  // Up to 160 characters for the aside, the first 120 of them on the Option button.
+  const long = 'Placing on the market, or putting into service, of an AI system in the European Union under its own name or trademark with clear accountability'
+  expect(long.length).toBeGreaterThan(120)
+  expect(long.length).toBeLessThanOrEqual(160)
   await retype(page, a1, 'title.en', long)
-  await expect(button).toHaveValue(long.slice(0, 60))
-  await eventually(async () => (await nodeOf(page, cookie, 'start')).options[0]!.title.en, long.slice(0, 60))
+  await expect(button).toHaveValue(long.slice(0, 120))
+  await eventually(async () => (await nodeOf(page, cookie, 'start')).options[0]!.title.en, long.slice(0, 120))
   await eventually(async () => (await nodeOf(page, cookie, a1)).title.en, long)
 
   // The words on the button are the creator's to change; from then on the button keeps them.
@@ -409,7 +410,7 @@ test('published, the side bubble walks on the public page: its button with its t
     ['yes', 'Applies'],
     ['no', 'Does not apply'],
   ] as const) {
-    const made = (await (await api(page, cookie, 'POST', `/trees/${TREE}/nodes`, { from: { node: 'start', link: 'answer', label: { en: link === 'yes' ? 'Yes' : 'No' } }, title: { en: `It ends: ${words}` } })).json()) as { node: { id: string } }
+    const made = (await (await api(page, cookie, 'POST', `/trees/${TREE}/nodes`, { from: { node: 'start', link: 'relation', label: { en: link === 'yes' ? 'Yes' : 'No' } }, title: { en: `It ends: ${words}` } })).json()) as { node: { id: string } }
     expect((await api(page, cookie, 'POST', `/trees/${TREE}/nodes`, { from: { node: made.node.id, link: 'end', label: { en: words } } })).status()).toBe(201)
     await write(made.node.id, { path: 'description.en', value: `The Act: ${words}.` })
   }

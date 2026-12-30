@@ -214,7 +214,7 @@ describe('building an address', () => {
 
   test('**[#121]** the dataset carries the Tree id, and the schema the format number (15.1)', () => {
     expect(datasetHref('ai-act-example')).toBe('/ai-act-example/tree.json')
-    expect(SCHEMA_HREF).toBe('/schemas/elsa-tree-9.json')
+    expect(SCHEMA_HREF).toBe('/schemas/elsa-graph-1.json')
   })
 
   test('**[#121]** the dataset URL is not a page, in any language', () => {

@@ -185,10 +185,26 @@ test.describe('upload, attach, publish (31.1, 31.2, 31.5, 11.5)', () => {
     expect((await api(page, cookie, 'PUT', '/trees/pictures/published', { published: false })).status()).toBe(200)
   })
 
-  test('a Node with ten Images offers no picker: no slot and no + after the strip (31.1, V-COUNT)', async ({ browser }) => {
-    const { page } = await loggedIn(browser)
+  test('a Node with 10 Images still offers the strip +; at 25 Images no picker is offered (V-COUNT)', async ({ browser }) => {
+    const { page, cookie } = await loggedIn(browser)
     await page.goto(`${origin}/admin/trees/pictures/full`)
     await expect(page.locator('.carousel-strip .thumbnail')).toHaveCount(9)
+    await expect(page.locator('.bubble .editor-picker')).toHaveCount(0)
+    await expect(page.locator('.carousel > .editor-picker')).toHaveCount(1)
+    for (let i = 10; i < 25; i += 1) {
+      expect(
+        (
+          await api(page, cookie, 'PATCH', '/trees/pictures/nodes/full', {
+            op: 'add-image',
+            file: 'eight.png',
+            description: { en: `Extra ${i}`, nl: `Extra ${i}` },
+            credit: 'Credit: Example, CC0',
+          })
+        ).status(),
+      ).toBe(200)
+    }
+    await page.reload()
+    await expect(page.locator('.carousel-strip .thumbnail')).toHaveCount(24)
     await expect(page.locator('.bubble .editor-picker')).toHaveCount(0)
     await expect(page.locator('.carousel > .editor-picker')).toHaveCount(0)
   })

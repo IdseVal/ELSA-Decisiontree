@@ -385,7 +385,7 @@ describe('the Bubble', () => {
   })
 
   test('is the article the content language is declared on', async () => {
-    expect(await view('/ai-act-example/start?lang=nl')).toContain('<article class="bubble bubble--question" lang="nl" data-node="start">')
+    expect(await view('/ai-act-example/start?lang=nl')).toContain('<article class="bubble bubble--step" lang="nl" data-node="start">')
   })
 
   test('shows no metadata: nothing but what 10.3 lists is inside it', async () => {
@@ -801,14 +801,14 @@ describe('the permanent disclaimer', () => {
     const html = await shell('/ai-act-example/start?lang=nl')
 
     expect(html).toContain('Dit is geen juridisch advies.')
-    expect(effectiveLang(html, 'class="bubble bubble--question"')).toBe('nl')
+    expect(effectiveLang(html, 'class="bubble bubble--step"')).toBe('nl')
     expect(effectiveLang(html, 'class="disclaimer"')).toBe('nl')
   })
 
   test('is announced in English beside German content, which stays German', async () => {
     const html = await shell('/other-languages/start?lang=de')
 
-    expect(effectiveLang(html, 'class="bubble bubble--question"')).toBe('de')
+    expect(effectiveLang(html, 'class="bubble bubble--step"')).toBe('de')
     expect(effectiveLang(html, 'class="disclaimer"')).toBe('en')
   })
 })
