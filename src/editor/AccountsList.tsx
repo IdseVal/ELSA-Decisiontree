@@ -150,8 +150,8 @@ function NewAccount({ labs, words }: { labs: LabOption[]; words: AccountWords })
         <Field label={words.password} error={refusalAt(refusal, 'password')}>
           <input name="password" type="text" required autoComplete="off" maxLength={256} value={password} onChange={(event) => setPassword(event.target.value)} />
         </Field>
-        <Field label={words.lab} error={refusalAt(refusal, 'labId')}>
-          <select name="labId" value={labId} onChange={(event) => setLabId(event.target.value)}>
+        <Field label={words.lab} htmlFor="new-account-lab" error={refusalAt(refusal, 'labId')}>
+          <select id="new-account-lab" name="labId" value={labId} onChange={(event) => setLabId(event.target.value)}>
             <option value="">{words.noLab}</option>
             {labs.map((lab) => (
               <option key={lab.id} value={lab.id}>
@@ -243,8 +243,8 @@ function SetLab({ account, labs, words }: { account: AccountRow; labs: LabOption
   return (
     <form className="admin-form" method="post" onSubmit={submit} noValidate>
       <fieldset disabled={!enhanced}>
-        <Field label={`${words.lab} (${account.name})`} error={refusal?.text}>
-          <select name="labId" value={labId} onChange={(event) => setLabId(event.target.value)}>
+        <Field label={`${words.lab} (${account.name})`} htmlFor={`set-lab-${account.id}`} error={refusal?.text}>
+          <select id={`set-lab-${account.id}`} name="labId" value={labId} onChange={(event) => setLabId(event.target.value)}>
             <option value="">{words.noLab}</option>
             {choices.map((lab) => (
               <option key={lab.id} value={lab.id}>

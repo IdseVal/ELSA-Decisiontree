@@ -294,6 +294,10 @@ describe('Store integration: multi-lab resolution, collaboration logo lifecycle,
       { id: agri.id, name: 'ELSA Lab Agrifood', imageHref: agriUploaded.imageHref },
       { id: health.id, name: 'ELSA Lab Health', imageHref: healthUploaded.imageHref },
     ])
+    expect(store.externalTargetTrees().find((t) => t.treeId === 'collab-tree')?.labs).toEqual([
+      { id: agri.id, name: 'ELSA Lab Agrifood' },
+      { id: health.id, name: 'ELSA Lab Health' },
+    ])
     expect(store.panelLogoOfTree('collab-tree')).toEqual({
       source: 'custom-collaboration',
       imageHref: `/collab-tree/panel-logo/${customFile}`,

@@ -5742,6 +5742,7 @@ fieldset:disabled .admin-submit {
  * form's 16.
  */
 .panel-body .admin-field input,
+.panel-body .admin-field select,
 .panel-body .new-tree-add input {
   font-size: var(--small);
 }

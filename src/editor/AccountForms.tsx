@@ -118,13 +118,32 @@ export function AccountForms({
 }
 
 /** One labelled field, with the refusal shown at it (25.2) and an optional hint such as the counter. */
-export function Field({ label, error, hint, children }: { label: string; error?: string | undefined; hint?: string; children: ReactNode }) {
+export function Field({
+  label,
+  error,
+  hint,
+  htmlFor,
+  children,
+}: {
+  label: string
+  error?: string | undefined
+  hint?: string
+  htmlFor?: string
+  children: ReactNode
+}) {
   return (
     <div className="admin-field-group">
-      <label className="admin-field">
-        <span>{label}</span>
-        {children}
-      </label>
+      {htmlFor ? (
+        <div className="admin-field">
+          <label htmlFor={htmlFor}>{label}</label>
+          {children}
+        </div>
+      ) : (
+        <label className="admin-field">
+          <span>{label}</span>
+          {children}
+        </label>
+      )}
       {(error || hint) && (
         <p className={error ? 'admin-error' : 'admin-hint'} role={error ? 'alert' : undefined}>
           {error ?? hint}
