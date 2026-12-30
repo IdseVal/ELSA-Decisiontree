@@ -4,14 +4,27 @@ import { notFound } from 'next/navigation'
 import { chromeLanguage, shown } from '../../../../chrome.ts'
 import { Disclaimer } from '../../../../components/Disclaimer.tsx'
 import { NodeChrome } from '../../../../components/NodeChrome.tsx'
-import { TreeView } from '../../../../components/TreeView.tsx'
+import { NodeViewMain, NodeViewProvider, type ReaderViewMode } from '../../../../components/NodeViewShell.tsx'
 import { ThemeStyle } from '../../../../components/ThemeStyle.tsx'
+import { TreeView } from '../../../../components/TreeView.tsx'
 import { baseUrl, store } from '../../../../config.ts'
 import { graphScript, pageGraph } from '../../../../findability/jsonld.ts'
 import { plainDescription } from '../../../../markdown.ts'
 import { loadPage } from '../../../../neighbourhood.ts'
 import type { Tree } from '../../../../tree/loader.ts'
-import { absolute, addressSet, datasetHref, overviewHref, parseUrl, type PageAddress } from '../../../../url.ts'
+import type { NodeId } from '../../../../tree/types.ts'
+import {
+  absolute,
+  addressSet,
+  datasetHref,
+  formatTrailParam,
+  graphHref,
+  overviewHref,
+  parseTrailParam,
+  parseUrl,
+  resolveBackTarget,
+  type PageAddress,
+} from '../../../../url.ts'
 
 /**
  * The Node page, `/<tree-id>/<...trail>/<node-id>` (docs/specs/application.md 4.1). The
@@ -21,6 +34,11 @@ import { absolute, addressSet, datasetHref, overviewHref, parseUrl, type PageAdd
  */
 interface Props {
   params: Promise<{ lang: string; tree: string; path: string[] }>
+  searchParams?: Promise<{ view?: string | string[]; trail?: string | string[] }>
+}
+
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value
 }
 
 export default async function NodePage(props: Props) {
@@ -29,33 +47,60 @@ export default async function NodePage(props: Props) {
   const page = await loadPage(found.tree, found.address)
   if (!page) notFound()
   const script = await jsonLd(found.tree, found.address)
-  // **[#197]** Who authored the Tree, in the order they joined it: the one thing about an account a public page shows (39.8).
-  const authors = (await store()).authors(found.tree.id)
+  const currentStore = await store()
+  const authors = currentStore.authors(found.tree.id)
+  const search = props.searchParams ? await props.searchParams : {}
+  const initialView: ReaderViewMode = firstParam(search.view) === 'graph' ? 'graph' : 'bubble'
+
+  let crossTreeBack: { href: string; title: string } | undefined
+  if (found.address.trail.length === 0) {
+    const trailEntries = parseTrailParam(firstParam(search.trail))
+    const resolved = resolveBackTarget(trailEntries, currentStore.resolveCrossTreeTarget)
+    if (resolved) {
+      const backParams = new URLSearchParams()
+      const keepsLang = (resolved.resolution.languages as readonly string[]).includes(found.address.lang)
+      if (keepsLang && found.address.lang !== resolved.resolution.defaultLanguage) {
+        backParams.set('lang', found.address.lang)
+      }
+      const remaining = formatTrailParam(resolved.remainingTrail)
+      if (remaining) backParams.set('trail', remaining)
+      const query = backParams.toString()
+      const backHref = query
+        ? `/${resolved.target.treeId}/${resolved.target.nodeId}?${query}`
+        : `/${resolved.target.treeId}/${resolved.target.nodeId}`
+      const backTitle =
+        shown(resolved.resolution.nodeTitle, found.address.lang, `${resolved.target.nodeId}.title`).value ||
+        resolved.target.nodeId
+      crossTreeBack = { href: backHref, title: backTitle }
+    }
+  }
 
   return (
     <>
-      {/*
-        The JSON-LD of 16.4: one script, emitted by the server, holding one `@graph` --
-        the `Dataset` on the root Node's page, a `WebPage` here, a `Question` where this
-        Node asks one. Raw rather than React's text, like the Theme's `<style>` (13.1),
-        because a `<script>` element's content is not entity-decoded; `jsonld.ts` has
-        already escaped every `<` of it and checked its own output at the sink, and hands
-        back null rather than a payload that could close this element.
-      */}
       {script !== null && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: script }} />}
-      {/* **[#134]** The published Tree's Theme, which the root layout cannot know (13.1). */}
       <ThemeStyle tree={found.tree} />
-      {/* **[#205]** The bar, by the component the preview of a hidden Tree draws too (40.4). */}
-      <NodeChrome
-        tree={found.tree}
-        address={found.address}
-        authors={authors}
-        overview={overviewHref(chromeLanguage(found.address.lang))}
-        shareAndEditor
-      />
-      <main>
-        <TreeView page={page} tree={found.tree} />
-      </main>
+      <NodeViewProvider
+        treeId={found.tree.id}
+        nodeId={found.address.nodeId as NodeId}
+        lang={found.address.lang}
+        defaultLang={found.address.defaultLang}
+        initialView={initialView}
+        graphUrl={graphHref(found.tree.id)}
+      >
+        <NodeChrome
+          tree={found.tree}
+          address={found.address}
+          authors={authors}
+          overview={overviewHref(chromeLanguage(found.address.lang))}
+          shareAndEditor
+          showViewToggle
+        />
+        <main>
+          <NodeViewMain>
+            <TreeView page={page} tree={found.tree} crossTreeBack={crossTreeBack} />
+          </NodeViewMain>
+        </main>
+      </NodeViewProvider>
       <Disclaimer lang={found.address.lang} />
     </>
   )

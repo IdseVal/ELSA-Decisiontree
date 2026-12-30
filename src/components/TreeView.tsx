@@ -102,11 +102,23 @@ interface View {
   /** The addresses and the pictures (34.3): the public functions, or the editor's. */
   links: Links
   bubbleShape: BubbleShapeConfig | undefined
+  /** Optional resolved cross-tree back target from `?trail=` when `address.trail` is empty. */
+  crossTreeBack?: { href: string; title: string }
   /** Edit mode (34.1); absent on every public page. */
   edit: EditMode | undefined
 }
 
-export function TreeView<N extends AnyNode>({ page, tree, edit }: { page: NodePage<N>; tree: Readable<N>; edit?: EditMode }) {
+export function TreeView<N extends AnyNode>({
+  page,
+  tree,
+  edit,
+  crossTreeBack,
+}: {
+  page: NodePage<N>
+  tree: Readable<N>
+  edit?: EditMode
+  crossTreeBack?: { href: string; title: string }
+}) {
   const { address, centre, neighbours } = page
   const lang = address.lang
   const links = edit?.links ?? PUBLIC_LINKS
@@ -129,6 +141,7 @@ export function TreeView<N extends AnyNode>({ page, tree, edit }: { page: NodePa
     open: isCentre ? open : null,
     links,
     bubbleShape: tree.manifest.theme?.bubbleShape,
+    crossTreeBack: isCentre ? crossTreeBack : undefined,
     // **[#234]** A neighbour frame is drawn as the preview draws a draft's, with no slot (42.8): the
     // editor's fields and controls are the centre's alone.
     edit: isCentre || !edit ? edit : { ...edit, slots: {} },
@@ -238,10 +251,12 @@ function position({ x, y }: Placed<AnyNode>): { x: Across; y: number } {
  * or a Node opened by its own URL -- nothing is drawn, and the band stays empty.
  */
 function UpArrow({ view }: { view: View }) {
-  const { address, ui, uiLang, titleOf, idPrefix, placed, links } = view
+  const { address, ui, uiLang, titleOf, idPrefix, placed, links, crossTreeBack } = view
   const parent = address.trail.length - 1
-  if (parent < 0) return null
-  const href = links.trail(address, parent)
+  if (parent < 0 && !crossTreeBack) return null
+  const href = parent >= 0 ? links.trail(address, parent) : crossTreeBack!.href
+  const parentTitle = parent >= 0 ? titleOf(address.trail[parent]!) : crossTreeBack!.title
+  const canSlide = parent >= 0 && placed(href)
 
   return (
     <a
@@ -249,11 +264,11 @@ function UpArrow({ view }: { view: View }) {
       href={href}
       rel="prev"
       aria-labelledby={`${idPrefix}up-label`}
-      data-slide={placed(href) ? '' : undefined}
+      data-slide={canSlide ? '' : undefined}
     >
       {/* `hidden`, not clipped: a name is read from a hidden element all the same (10.6). */}
       <span hidden id={`${idPrefix}up-label`} lang={uiLang}>
-        {ui.up(titleOf(address.trail[parent]!))}
+        {ui.up(parentTitle)}
       </span>
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
         <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />

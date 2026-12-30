@@ -13,11 +13,12 @@ import { chrome, chromeLang } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
 import type { ThemeHref } from '../theme.ts'
 import type { Readable } from '../tree/loader.ts'
-import type { PageAddress } from '../url.ts'
+import { PUBLIC_LINKS, type PageAddress } from '../url.ts'
 import { Authors } from './Authors.tsx'
 import { BackToOverview } from './BackToOverview.tsx'
 import { LanguageSwitch } from './LanguageSwitch.tsx'
 import { Logo } from './Logo.tsx'
+import { ViewModeToggle } from './NodeViewShell.tsx'
 import { ShareButton, type ShareWords } from './ShareButton.tsx'
 import { ToEditor } from './ToEditor.tsx'
 
@@ -27,6 +28,7 @@ export function NodeChrome({
   authors,
   overview,
   shareAndEditor,
+  showViewToggle = false,
   edit,
   themeHref,
 }: {
@@ -41,12 +43,15 @@ export function NodeChrome({
    * button would copy an admin address, and "Editor" leads to `/admin`, where the arrow leads (40.4).
    */
   shareAndEditor: boolean
+  /** Shows the segmented Bubble View / Graph View toggle in the chrome bar. */
+  showViewToggle?: boolean
   /** The preview's setting (40.2): the language switch links through its `links`. */
   edit?: EditMode
   /** How the logo's file is addressed: the preview's draft through the admin route (40.3). */
   themeHref?: ThemeHref
 }) {
   const lang = address.lang
+  const links = edit?.links ?? PUBLIC_LINKS
   return (
     <header className="page-chrome node-chrome">
       <div className="page-brand">
@@ -56,6 +61,7 @@ export function NodeChrome({
       <Authors names={authors} lang={lang} />
       <div className="page-controls">
         <LanguageSwitch address={address} languages={tree.manifest.languages} edit={edit} />
+        {showViewToggle && <ViewModeToggle baseHref={links.node(address)} lang={lang} />}
         {shareAndEditor && (
           <>
             <ShareButton ui={shareWords(lang)} uiLang={chromeLang(lang)} />
