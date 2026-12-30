@@ -28,8 +28,9 @@
  */
 import { useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { LiveBubbleShapeContext } from '../components/bubble-shape-context.ts'
 import { SlideGate } from '../components/slide-gate.ts'
-import type { DraftNode, Violation } from '../tree/types.ts'
+import type { BubbleShapeConfig, DraftNode, Violation } from '../tree/types.ts'
 import { fieldValues, keyOf } from './fields.ts'
 import { ExplainerSheet } from './ExplainerSheet.tsx'
 import { LoginForm, type LoginWords } from './LoginForm.tsx'
@@ -85,6 +86,8 @@ export interface EditorApi {
   tree: TreeState
   /** **[#142]** The panel's own answers -- publish, unpublish, a re-read -- which no write response carries. */
   setTree(change: Partial<TreeState>): void
+  bubbleShape: BubbleShapeConfig | undefined
+  setBubbleShape(shape: BubbleShapeConfig | undefined): void
 }
 
 /** **[#142]** The whole Tree's state of 22.3's `tree`, and whether the public routes serve it (18.3). */
@@ -122,6 +125,7 @@ export function Editor({
   revision = 0,
   violations: initialViolations,
   tree: initialTree,
+  initialBubbleShape,
   children,
 }: {
   treeId: string
@@ -144,6 +148,7 @@ export function Editor({
   violations: Violation[]
   /** The Tree's state at load (22.1). */
   tree: TreeState
+  initialBubbleShape?: BubbleShapeConfig
   children: ReactNode
 }) {
   const router = useRouter()
@@ -152,6 +157,7 @@ export function Editor({
   const [refusals, setRefusals] = useState<Record<string, Refused>>({})
   const [notEditable, setNotEditable] = useState<string | null>(null)
   const [tree, setTreeState] = useState(initialTree)
+  const [bubbleShape, setBubbleShape] = useState<BubbleShapeConfig | undefined>(initialBubbleShape)
   const [changed, setChanged] = useState<Record<string, number>>({})
   const [changedUntil, setChangedUntil] = useState(0)
   const [sessionExpired, setSessionExpired] = useState(false)
@@ -256,6 +262,10 @@ export function Editor({
     setVersion((v) => v + 1)
   }, [initialNodes, revision])
 
+  useEffect(() => {
+    setBubbleShape(initialBubbleShape)
+  }, [initialBubbleShape?.seed, initialBubbleShape?.style])
+
   // The saved time and the accent marks go after five seconds: one re-render when they do.
   useEffect(() => {
     const due = [queueState.savedAt === null ? 0 : queueState.savedAt + SHOWN_MS, changedUntil].filter((at) => at > Date.now())
@@ -330,9 +340,13 @@ export function Editor({
       openExplainer,
       tree,
       setTree: (change) => setTreeState((held) => ({ ...held, ...change })),
+      bubbleShape,
+      setBubbleShape,
     }),
-    [treeId, lang, words, notEditable, nodes, version, focusKey, advisory, refusals, changed, openExplainer, tree],
+    [treeId, lang, words, notEditable, nodes, version, focusKey, advisory, refusals, changed, openExplainer, tree, bubbleShape],
   )
+
+  const liveBubbleShape = useMemo(() => ({ shape: bubbleShape }), [bubbleShape])
 
   // **[#234]** What a slide asks before it navigates (42.8): the queue is the page's, made once.
   const gate = useMemo<SlideGate>(
@@ -357,7 +371,9 @@ export function Editor({
   return (
     <EditorContext.Provider value={api}>
       <IndicatorContext.Provider value={indicator}>
-        <SlideGate.Provider value={gate}>{children}</SlideGate.Provider>
+        <LiveBubbleShapeContext.Provider value={liveBubbleShape}>
+          <SlideGate.Provider value={gate}>{children}</SlideGate.Provider>
+        </LiveBubbleShapeContext.Provider>
         {explainer !== null && (
           <ExplainerSheet nodeId={explainer.nodeId} id={explainer.id} languages={languages} onClose={() => setExplainer(null)} />
         )}

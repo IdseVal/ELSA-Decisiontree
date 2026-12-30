@@ -37,7 +37,7 @@ import { chrome, chromeLang, shown, type Chrome } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
 import type { Across, Aside, NodePage, Placed } from '../neighbourhood.ts'
 import type { Readable } from '../tree/loader.ts'
-import { linksOf, type DraftNode, type Node } from '../tree/types.ts'
+import { linksOf, type BubbleShapeConfig, type DraftNode, type Node } from '../tree/types.ts'
 import { PUBLIC_LINKS, type Links, type PageAddress } from '../url.ts'
 import { Branch } from './Branch.tsx'
 import { Bubble, Interior, marked, sheetWords } from './Bubble.tsx'
@@ -101,6 +101,7 @@ interface View {
   open: Aside<AnyNode> | null
   /** The addresses and the pictures (34.3): the public functions, or the editor's. */
   links: Links
+  bubbleShape: BubbleShapeConfig | undefined
   /** Edit mode (34.1); absent on every public page. */
   edit: EditMode | undefined
 }
@@ -127,6 +128,7 @@ export function TreeView<N extends AnyNode>({ page, tree, edit }: { page: NodePa
     asides: isCentre ? neighbours.asides : [],
     open: isCentre ? open : null,
     links,
+    bubbleShape: tree.manifest.theme?.bubbleShape,
     // **[#234]** A neighbour frame is drawn as the preview draws a draft's, with no slot (42.8): the
     // editor's fields and controls are the centre's alone.
     edit: isCentre || !edit ? edit : { ...edit, slots: {} },
@@ -201,6 +203,7 @@ function Frame({ node, view }: { node: AnyNode; view: View }) {
         idPrefix={view.idPrefix}
         pictures={view.pictures}
         up={<UpArrow view={view} />}
+        bubbleShape={view.bubbleShape}
         edit={view.edit}
       />
       {(node.options.length > 0 || view.open || view.edit?.slots.sideAdd) && <Options node={node} view={view} />}

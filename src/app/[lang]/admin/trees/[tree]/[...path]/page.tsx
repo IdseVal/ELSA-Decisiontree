@@ -74,6 +74,7 @@ export default async function EditorPage({ params }: Props) {
       revision={entry.meta.revision}
       violations={draft.advisory.filter((violation) => violation.file in nodes)}
       tree={{ advisory: entry.advisory.length, published: entry.published, servable: entry.servable }}
+      initialBubbleShape={draft.manifest.theme?.bubbleShape}
     >
       <ThemeStyle tree={draft} href={adminThemeHref} revision={entry.meta.revision} editor />
       <header className="page-chrome admin-chrome editor-chrome" data-editor-ui="">
