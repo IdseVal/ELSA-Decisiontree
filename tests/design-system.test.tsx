@@ -202,18 +202,25 @@ describe('zero external CDN font, icon, or script fetches', () => {
 })
 
 describe('Tailwind v4 @theme inline bridge and zero raw palette leakage', () => {
-  test('globals.css wires Tailwind v4 @theme inline with --color-*: initial and reduced-motion rules', async () => {
+  test('globals.css wires Tailwind v4 @theme inline with --color-*: initial and unified reduced-motion + V2 easing rules', async () => {
     const css = await readFile(globalsPath, 'utf8')
+    const rulesOnly = css.replace(/\/\*[\s\S]*?\*\//g, '')
 
     expect(css).toContain('@import "tailwindcss";')
     expect(css).toContain('@theme inline {')
     expect(css).toContain('--color-*: initial;')
-    expect(css).toContain('@media (prefers-reduced-motion: reduce)')
+    expect(rulesOnly.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)/g) ?? []).toHaveLength(1)
+    expect(rulesOnly).toContain('scroll-behavior: auto !important')
+    expect(rulesOnly).not.toMatch(/var\(--ease\)/)
+    expect(rulesOnly).not.toMatch(/transition[^;]*\b(?:linear|ease-in-out)\b/)
     for (const role of Object.keys(DEFAULT_COLOURS)) {
       expect(css).toContain(`var(--elsa-${role})`)
     }
     expect(css).toContain('var(--elsa-font-body)')
     expect(css).toContain('var(--elsa-font-heading)')
+
+    const layoutSource = await readFile(path.join(srcDir, 'app', '[lang]', 'layout.tsx'), 'utf8')
+    expect(layoutSource).toContain('<MotionProvider>')
   })
 
   test('Tailwind v4 compiles elsa-* utilities inline to var(--elsa-*) and rejects raw palette classes', async () => {
