@@ -6397,6 +6397,16 @@ body:has(.preview-back) [data-graph-search] {
   }
 }
 
+@media (max-width: 599px) {
+  .node-chrome:has(.view-toggle) {
+    padding: 0 10px;
+  }
+
+  .node-chrome:has(.view-toggle) .logo {
+    max-width: min(14rem, 36vw);
+  }
+}
+
 @media (max-width: 479px) {
   .node-chrome:has(.view-toggle) {
     padding: 0 6px;
