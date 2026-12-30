@@ -5336,7 +5336,8 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 s.pop("ci_wait_since", None)
                 # v0.2.19 / v0.4.2: a conflict-merge block or a `state:waiting` auto-wake is
                 # not a failed attempt: the fix run spends no breaker cycle.
-                free_cycle = (bool(s.pop("conflict_block", None)) and pr.conflicting) or bool(s.pop("free_wake_cycle", None))
+                conflict_merge = bool(s.pop("conflict_block", None)) and pr.conflicting
+                free_cycle = conflict_merge or bool(s.pop("free_wake_cycle", None))
                 cycle = 1
                 if issue:
                     si = state.issue(issue.number)
@@ -5382,7 +5383,7 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                             return spawn_headless(wt_dir, brief, log_name, cfg, model)
                         kind = "conflict merge" if conflict_merge else "fix"
                         pid = act(f"PR #{pr.number}: blocked -> dispatch {kind} run on `{self_id}` (cycle {cycle}/{max_cycles}"
-                                  f"{', not counted' if conflict_merge else ''}, model {model or 'CLI default'})", _fix)
+                                  f"{', not counted' if free_cycle else ''}, model {model or 'CLI default'})", _fix)
                         if pid:
                             s["fix"] = {"pid": pid, "started": now_ms(), "log": log_name, "model": model,
                                         "head_oid": pr.head_oid}
