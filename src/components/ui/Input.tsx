@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef } from 'react'
+import type { ComponentProps } from 'react'
 import { cn } from '../../lib/cn.ts'
 
 const fieldSurface = [
@@ -11,13 +11,13 @@ const fieldSurface = [
   'disabled:cursor-not-allowed disabled:opacity-50',
 ]
 
-export type InputProps = ComponentPropsWithoutRef<'input'>
+export type InputProps = ComponentProps<'input'>
 
 export function Input({ className, type = 'text', ...props }: InputProps) {
   return <input type={type} className={cn(fieldSurface, 'h-10 px-3.5 py-2', className)} {...props} />
 }
 
-export type TextareaProps = ComponentPropsWithoutRef<'textarea'>
+export type TextareaProps = ComponentProps<'textarea'>
 
 export function Textarea({ className, ...props }: TextareaProps) {
   return <textarea className={cn(fieldSurface, 'min-h-24 resize-y px-3.5 py-2.5 leading-relaxed', className)} {...props} />

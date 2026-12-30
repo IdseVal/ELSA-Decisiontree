@@ -19,8 +19,10 @@ import { previewLinks } from '../../../../../../editor/links.ts'
 import { LogoutButton } from '../../../../../../editor/LogoutButton.tsx'
 import type { PanelRole } from '../../../../../../editor/Panel.tsx'
 import { PreviewButton } from '../../../../../../editor/PreviewButton.tsx'
+import type { LocalNodeSummary } from '../../../../../../editor/RelationChooserSheet.tsx'
 import { isStoreError } from '../../../../../../store/errors.ts'
 import type { Draft } from '../../../../../../tree/loader.ts'
+import { linksOf, type CrossTreeResolution } from '../../../../../../tree/types.ts'
 import { adminHref, adminThemeHref, parseUrl } from '../../../../../../url.ts'
 
 export const dynamic = 'force-dynamic'
@@ -33,7 +35,7 @@ export default async function EditorPage({ params }: Props) {
   const { lang: segment, tree: treeId, path } = await params
   const session = await pageSession()
   if (!session) return <LoginPage lang={chromeLanguage(segment)} />
-  const { drafts, accounts, labs } = await store()
+  const { drafts, accounts, labs, resolveCrossTreeTarget } = await store()
   let draft: Draft
   try {
     drafts.permitted(session.account, treeId, 'read')
@@ -55,7 +57,33 @@ export default async function EditorPage({ params }: Props) {
   const options = centre.node.options.map((option) => option.target)
   const shared = options.filter((target) => draft.referrers(target).some((id) => id !== centreId))
   const titles = Object.fromEntries(asides.map((aside) => [aside.node.id, aside.node.title[address.lang] ?? '']))
-  const edit = editMode(address, draft.manifest.languages, { addresses, root: draft.manifest.root, centre: centreId, options, shared, titles })
+  const localNodes: LocalNodeSummary[] = []
+  for (const id of draft.nodeIds()) {
+    const kind = draft.getNodeKind(id)
+    if (kind === null || kind === 'explanation') continue
+    localNodes.push({
+      id,
+      kind,
+      title: draft.getTitle(id) ?? {},
+    })
+  }
+  const externalTargets: Record<string, CrossTreeResolution> = {}
+  for (const relation of linksOf(centre.node).relations) {
+    if (relation.target.kind === 'external') {
+      const key = `${relation.target.treeId}:${relation.target.nodeId}`
+      if (!(key in externalTargets)) externalTargets[key] = resolveCrossTreeTarget(relation.target)
+    }
+  }
+  const edit = editMode(address, draft.manifest.languages, {
+    addresses,
+    root: draft.manifest.root,
+    centre: centreId,
+    options,
+    shared,
+    titles,
+    localNodes,
+    externalTargets,
+  })
   const entry = drafts.entry(session.account, treeId)
   const nodes = Object.fromEntries([centre.node, ...centre.chain.map((aside) => aside.node), ...asides.map((aside) => aside.node)].map((node) => [node.id, node]))
   const ui = chrome(address.lang)
@@ -102,7 +130,7 @@ export default async function EditorPage({ params }: Props) {
         <noscript>
           <p className="admin-note">{ui.needsJavaScript}</p>
         </noscript>
-        <TreeView page={page} tree={draft} edit={edit} />
+        <TreeView page={page} tree={draft} edit={edit} externalTargets={externalTargets} />
       </main>
       <Disclaimer lang={address.lang} />
     </Editor>

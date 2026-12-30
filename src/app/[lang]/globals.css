@@ -4460,6 +4460,7 @@ fieldset:disabled .admin-submit {
   line-height: 24px;
   font-weight: 700;
   white-space: normal;
+  cursor: pointer;
   transition: box-shadow 160ms var(--ease);
 }
 
@@ -4908,7 +4909,7 @@ fieldset:disabled .admin-submit {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  width: 360px;
+  width: 100%;
   max-width: 100%;
   font-size: var(--small);
   line-height: var(--small-line);
@@ -6112,14 +6113,68 @@ body:has(.answers--unbounded) .tree-frame {
   gap: 10px 12px;
 }
 
-.answers--unbounded > .answer {
+.answers--unbounded > .answer,
+.answers--unbounded > .structure-add,
+.answers--unbounded.answers:has(> .structure-add) > * {
   width: auto;
   flex: 1 1 200px;
   max-width: 280px;
   min-height: 52px;
+}
+
+.answers--unbounded > .answer {
   padding: 10px 16px;
   font-size: 15px;
   line-height: 20px;
+}
+
+.answers--unbounded > .answer:has(> .answer-move) {
+  padding-inline: 32px;
+}
+
+.answers--unbounded > .structure-add > .sheet-open {
+  min-height: 52px;
+}
+
+.answer--external-editor {
+  position: relative;
+  cursor: default;
+  gap: 8px;
+}
+
+.answer--external-editor[data-external-unavailable] {
+  border-style: dashed;
+  background: var(--bezel-shell);
+  color: var(--elsa-text-muted);
+}
+
+.external-editor-target {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--elsa-on-accent-secondary) 16%, transparent);
+  color: inherit;
+  font-family: var(--elsa-font-body);
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.external-editor-target svg {
+  flex: none;
+}
+
+.answer--external-editor > .relation-unlink {
+  position: relative;
+  z-index: 2;
 }
 
 @media (max-width: 639px) {
@@ -6128,14 +6183,23 @@ body:has(.answers--unbounded) .tree-frame {
     gap: 8px;
   }
 
-  .answers--unbounded > .answer {
+  .answers--unbounded > .answer,
+  .answers--unbounded > .structure-add,
+  .answers--unbounded.answers:has(> .structure-add) > * {
     flex: 1 1 calc(50% - 6px);
     min-width: 140px;
     max-width: 100%;
     min-height: 48px;
+  }
+
+  .answers--unbounded > .answer {
     padding: 8px 12px;
     font-size: 14px;
     line-height: 19px;
+  }
+
+  .answers--unbounded > .answer:has(> .answer-move) {
+    padding-inline: 30px;
   }
 }
 

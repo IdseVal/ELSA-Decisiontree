@@ -61,6 +61,7 @@ export interface EditorSlots {
   structure?(node: Node | DraftNode): ReactNode[]
   /** **[#222]** `moveEarlier` and `moveLater` on the outline of the next step at `index` (41.7 item 4). */
   answerMoves?(node: Node | DraftNode, index: number): ReactNode
+  relationUnlink?(node: Node | DraftNode, index: number): ReactNode
   /** The side-bubble `+` in the fan's next free slot (#139); **[#177]** on the centre only, no longer after an Overlay's list. */
   sideAdd?(node: Node | DraftNode): ReactNode
   /** **[#177]** `deleteSideBubble` at the bottom of the Overlay the Node's Option `index` opens (30.7). */
