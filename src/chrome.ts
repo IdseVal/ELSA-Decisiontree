@@ -464,6 +464,25 @@ export interface Chrome {
   replaceCoverImage: string
   removeCoverImage: string
   startPageHint: string
+  crossTreeConfirmTitle: string
+  crossTreeConfirmBody: (targetTreeTitle: string) => string
+  crossTreeContinue: string
+  crossTreeUnavailable: string
+  crossTreeRelationHint: (targetTreeTitle: string) => string
+  bubbleView: string
+  graphView: string
+  fitGraph: string
+  centerCurrentNode: string
+  toggleMinimap: string
+  searchInGraph: string
+  sideBubblesCount: (n: number) => string
+  zoomIn: string
+  zoomOut: string
+  graphViewSwitch: string
+  graphLoading: string
+  graphLoadError: string
+  graphNoResults: string
+  graphPortalLabel: string
 }
 
 /** **[#197]** `names` as one list, a comma between all but the last two, which `and` joins (39.4). */
@@ -772,6 +791,26 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     replaceCoverImage: 'Replace cover image',
     removeCoverImage: 'Remove cover image',
     startPageHint: 'An editorial cover page shown at the tree’s link before the first step. Direct links to steps still open each step directly.',
+    crossTreeConfirmTitle: 'Leave this decision tree?',
+    crossTreeConfirmBody: (targetTreeTitle) =>
+      `You will move to a different decision tree (${targetTreeTitle}), but you can always go back.`,
+    crossTreeContinue: 'Continue',
+    crossTreeUnavailable: 'External tree unavailable',
+    crossTreeRelationHint: (targetTreeTitle) => `Opens another decision tree: ${targetTreeTitle}`,
+    bubbleView: 'Bubble view',
+    graphView: 'Graph view',
+    fitGraph: 'Fit whole graph',
+    centerCurrentNode: 'Center current step',
+    toggleMinimap: 'Toggle minimap',
+    searchInGraph: 'Jump to step…',
+    sideBubblesCount: (n) => (n === 1 ? '1 side bubble' : `${n} side bubbles`),
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    graphViewSwitch: 'Reading view',
+    graphLoading: 'Loading graph…',
+    graphLoadError: 'Could not load graph view.',
+    graphNoResults: 'No matching steps',
+    graphPortalLabel: 'External tree',
   },
   nl: {
     options: 'Wat hieronder valt',
@@ -1073,6 +1112,26 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     replaceCoverImage: 'Omslagafbeelding vervangen',
     removeCoverImage: 'Omslagafbeelding verwijderen',
     startPageHint: 'Een redactionele omslagpagina op het hoofdadres van de boom vóór de eerste stap. Directe links naar stappen openen die stap nog steeds rechtstreeks.',
+    crossTreeConfirmTitle: 'Deze beslisboom verlaten?',
+    crossTreeConfirmBody: (targetTreeTitle) =>
+      `U gaat naar een andere beslisboom (${targetTreeTitle}), maar u kunt altijd terug.`,
+    crossTreeContinue: 'Doorgaan',
+    crossTreeUnavailable: 'Externe boom niet beschikbaar',
+    crossTreeRelationHint: (targetTreeTitle) => `Opent een andere beslisboom: ${targetTreeTitle}`,
+    bubbleView: 'Bubbelweergave',
+    graphView: 'Grafiekweergave',
+    fitGraph: 'Hele grafiek tonen',
+    centerCurrentNode: 'Huidige stap centreren',
+    toggleMinimap: 'Minikaart tonen/verbergen',
+    searchInGraph: 'Ga naar stap…',
+    sideBubblesCount: (n) => (n === 1 ? '1 zijbubbel' : `${n} zijbubbels`),
+    zoomIn: 'Inzoomen',
+    zoomOut: 'Uitzoomen',
+    graphViewSwitch: 'Weergave',
+    graphLoading: 'Grafiek laden…',
+    graphLoadError: 'Kon de grafiekweergave niet laden.',
+    graphNoResults: 'Geen overeenkomende stappen',
+    graphPortalLabel: 'Externe boom',
   },
 }
 

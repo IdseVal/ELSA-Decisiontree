@@ -178,4 +178,67 @@ describe('the chrome strings', () => {
       'Omslagafbeelding',
     ])
   })
+
+  test('graph canvas and cross-tree chrome keys match application.md 3.2 in en and nl (#288)', () => {
+    const en = chrome('en')
+    const nl = chrome('nl')
+    expect([
+      en.crossTreeConfirmTitle,
+      en.crossTreeConfirmBody('Ethics Guide'),
+      en.crossTreeContinue,
+      en.crossTreeUnavailable,
+      en.crossTreeRelationHint('Ethics Guide'),
+      en.bubbleView,
+      en.graphView,
+      en.fitGraph,
+      en.centerCurrentNode,
+      en.toggleMinimap,
+      en.searchInGraph,
+      en.sideBubblesCount(1),
+      en.sideBubblesCount(3),
+    ]).toEqual([
+      'Leave this decision tree?',
+      'You will move to a different decision tree (Ethics Guide), but you can always go back.',
+      'Continue',
+      'External tree unavailable',
+      'Opens another decision tree: Ethics Guide',
+      'Bubble view',
+      'Graph view',
+      'Fit whole graph',
+      'Center current step',
+      'Toggle minimap',
+      'Jump to step…',
+      '1 side bubble',
+      '3 side bubbles',
+    ])
+    expect([
+      nl.crossTreeConfirmTitle,
+      nl.crossTreeConfirmBody('Ethiekgids'),
+      nl.crossTreeContinue,
+      nl.crossTreeUnavailable,
+      nl.crossTreeRelationHint('Ethiekgids'),
+      nl.bubbleView,
+      nl.graphView,
+      nl.fitGraph,
+      nl.centerCurrentNode,
+      nl.toggleMinimap,
+      nl.searchInGraph,
+      nl.sideBubblesCount(1),
+      nl.sideBubblesCount(3),
+    ]).toEqual([
+      'Deze beslisboom verlaten?',
+      'U gaat naar een andere beslisboom (Ethiekgids), maar u kunt altijd terug.',
+      'Doorgaan',
+      'Externe boom niet beschikbaar',
+      'Opent een andere beslisboom: Ethiekgids',
+      'Bubbelweergave',
+      'Grafiekweergave',
+      'Hele grafiek tonen',
+      'Huidige stap centreren',
+      'Minikaart tonen/verbergen',
+      'Ga naar stap…',
+      '1 zijbubbel',
+      '3 zijbubbels',
+    ])
+  })
 })
