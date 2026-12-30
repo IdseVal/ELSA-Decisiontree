@@ -11,7 +11,8 @@ export interface BubbleShapeProps {
   className?: string
   contentClassName?: string
   lang?: string
-  nodeId?: string
+  /** Passed verbatim as `data-node` so unrendered neighbour frames still serialize `"data-node"` in RSC payloads (11.5). */
+  'data-node'?: string
   rim?: ReactNode
   ignoreLiveContext?: boolean
   children: ReactNode
@@ -27,7 +28,7 @@ export function BubbleShape({
   className,
   contentClassName = 'bubble-text',
   lang,
-  nodeId,
+  'data-node': dataNode,
   rim,
   ignoreLiveContext = false,
   children,
@@ -37,7 +38,7 @@ export function BubbleShape({
 
   if (!activeShape) {
     return (
-      <article className={className} lang={lang} data-node={nodeId}>
+      <article className={className} lang={lang} data-node={dataNode}>
         {rim}
         <div className={contentClassName}>{children}</div>
       </article>
@@ -56,7 +57,7 @@ export function BubbleShape({
     <article
       className={cn(className, 'bubble--shaped')}
       lang={lang}
-      data-node={nodeId}
+      data-node={dataNode}
       data-bubble-shape={activeShape.style}
       data-bubble-seed={String(activeShape.seed)}
       style={insetStyle}

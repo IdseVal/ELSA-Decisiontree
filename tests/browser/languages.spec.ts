@@ -67,7 +67,7 @@ const button = (page: Page) => page.locator('.panel-sheet > .sheet-open')
 const panel = (page: Page) => page.locator('.panel-sheet > .sheet-panel')
 const tags = (page: Page) => panel(page).locator('.new-tree-tag-name')
 const field = (page: Page, nodeId: string, keyPath: string) => page.locator(`[data-field="${nodeId} ${keyPath}"]`).filter({ visible: true })
-const publishSwitch = (page: Page) => panel(page).getByRole('switch')
+const publishSwitch = (page: Page) => panel(page).getByRole('switch', { name: /^(Publish|Publiceren)$/ })
 /** **[#176]** The to-do control and its bubble, at the top right beside the panel's button (33.3). */
 const todo = (page: Page) => page.locator('.todo-sheet > .sheet-open')
 const todoBubble = (page: Page) => page.locator('.todo-sheet > .sheet-panel')

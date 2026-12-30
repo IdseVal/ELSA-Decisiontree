@@ -113,7 +113,7 @@ export function Bubble({
     </>
   )
   return (
-    <BubbleShape shape={bubbleShape} className={`bubble bubble--${node.kind}`} lang={lang} nodeId={node.id} rim={rim}>
+    <BubbleShape shape={bubbleShape} className={`bubble bubble--${node.kind}`} lang={lang} data-node={node.id} rim={rim}>
       <Interior node={node} treeId={treeId} lang={lang} ui={ui} uiLang={uiLang} idPrefix={idPrefix} pictures={pictures} edit={edit} />
     </BubbleShape>
   )

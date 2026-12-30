@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { act, isValidElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
+import { chrome } from '../src/chrome.ts'
+import { Bubble } from '../src/components/Bubble.tsx'
 import { BubbleShape, BubbleShapeMiniature } from '../src/components/BubbleShape.tsx'
 import { LiveBubbleShapeContext } from '../src/components/bubble-shape-context.ts'
 import { generateBubbleShape } from '../src/tree/bubble-shape.ts'
-import type { BubbleShapeConfig } from '../src/tree/types.ts'
+import type { BubbleShapeConfig, Node, NodeId } from '../src/tree/types.ts'
 
 describe('BubbleShape shell component', () => {
   test('renders classic circle markup unchanged when bubbleShape is absent', () => {
     const html = renderToStaticMarkup(
-      <BubbleShape className="bubble bubble--step" lang="en" nodeId="start">
+      <BubbleShape className="bubble bubble--step" lang="en" data-node="start">
         <h1>Classic step</h1>
       </BubbleShape>,
     )
@@ -21,11 +23,30 @@ describe('BubbleShape shell component', () => {
     expect(html).not.toContain('bubble--shaped')
   })
 
+  test('Bubble passes data-node directly onto the BubbleShape client boundary for RSC payload accounting', () => {
+    const node: Node = {
+      id: 'prohibited-practices' as NodeId,
+      kind: 'step',
+      title: { en: 'Prohibited practices' },
+      description: { en: 'Check Article 5.' },
+      images: [],
+      sources: [],
+      options: [],
+      explainers: [],
+      metadata: { version: '1' },
+      relations: [{ label: { en: 'Yes' }, target: { kind: 'local', nodeId: 'next' as NodeId } }],
+    }
+    const element = Bubble({ node, treeId: 'ai-act-example', lang: 'en', ui: chrome('en'), uiLang: undefined, up: null })
+    expect(isValidElement(element)).toBe(true)
+    expect(element.type).toBe(BubbleShape)
+    expect((element.props as Record<string, unknown>)['data-node']).toBe('prohibited-practices')
+  })
+
   test('renders deterministic inline SVG shell and safeInsetPct CSS variables when seed is set', () => {
     const config: BubbleShapeConfig = { seed: 42, style: 'organic' }
     const generated = generateBubbleShape(config)
     const html = renderToStaticMarkup(
-      <BubbleShape shape={config} className="bubble bubble--step" lang="en" nodeId="start" rim={<p className="outcome">Done</p>}>
+      <BubbleShape shape={config} className="bubble bubble--step" lang="en" data-node="start" rim={<p className="outcome">Done</p>}>
         <h1>Organic step</h1>
       </BubbleShape>,
     )
@@ -49,7 +70,7 @@ describe('BubbleShape shell component', () => {
     ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
     const config: BubbleShapeConfig = { seed: -1337, style: 'puffy' }
     const ssrMarkup = renderToString(
-      <BubbleShape shape={config} className="bubble bubble--step" lang="en" nodeId="puffy-node">
+      <BubbleShape shape={config} className="bubble bubble--step" lang="en" data-node="puffy-node">
         <h1>Puffy cloud</h1>
       </BubbleShape>,
     )
@@ -60,7 +81,7 @@ describe('BubbleShape shell component', () => {
     try {
       act(() => {
         root.render(
-          <BubbleShape shape={config} className="bubble bubble--step" lang="en" nodeId="puffy-node">
+          <BubbleShape shape={config} className="bubble bubble--step" lang="en" data-node="puffy-node">
             <h1>Puffy cloud</h1>
           </BubbleShape>,
         )
@@ -81,7 +102,7 @@ describe('BubbleShape shell component', () => {
 
     const liveHtml = renderToStaticMarkup(
       <LiveBubbleShapeContext.Provider value={{ shape: liveConfig }}>
-        <BubbleShape shape={serverConfig} className="bubble bubble--step" nodeId="start">
+        <BubbleShape shape={serverConfig} className="bubble bubble--step" data-node="start">
           <span>Body</span>
         </BubbleShape>
       </LiveBubbleShapeContext.Provider>,
@@ -91,7 +112,7 @@ describe('BubbleShape shell component', () => {
 
     const ignoredHtml = renderToStaticMarkup(
       <LiveBubbleShapeContext.Provider value={{ shape: liveConfig }}>
-        <BubbleShape shape={serverConfig} ignoreLiveContext className="bubble bubble--step" nodeId="start">
+        <BubbleShape shape={serverConfig} ignoreLiveContext className="bubble bubble--step" data-node="start">
           <span>Body</span>
         </BubbleShape>
       </LiveBubbleShapeContext.Provider>,
