@@ -140,7 +140,7 @@ describe('NodeViewShell', () => {
     }
   })
 
-  test('keeps GraphCanvas, @xyflow/react, @dagrejs/dagre, and CrossTreeConfirmDialog out of Bubble View static imports', async () => {
+  test('keeps GraphCanvas, @xyflow/react, @dagrejs/dagre, CrossTreeConfirmDialog, and motion/react out of Bubble View static imports', async () => {
     const shellPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components', 'NodeViewShell.tsx')
     const source = await readFile(shellPath, 'utf8')
     const staticImports = source
@@ -148,7 +148,8 @@ describe('NodeViewShell', () => {
       .filter((line) => /^\s*import\s+/.test(line) && !/^\s*import\s+type\s+/.test(line))
       .join('\n')
 
-    expect(staticImports).not.toMatch(/GraphCanvas|CrossTreeConfirmDialog|@xyflow\/react|@dagrejs\/dagre|MotionPrimitives/)
+    expect(staticImports).not.toMatch(/GraphCanvas|CrossTreeConfirmDialog|@xyflow\/react|@dagrejs\/dagre|MotionPrimitives|motion\/react/)
     expect(source).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(['"]\.\/GraphViewStage\.tsx['"]\)/)
+    expect(source).toMatch(/import\(['"]\.\/MotionViewTogglePill\.tsx['"]\)/)
   })
 })

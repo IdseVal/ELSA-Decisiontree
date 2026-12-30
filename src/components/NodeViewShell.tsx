@@ -2,8 +2,6 @@
 
 import { Circle } from '@phosphor-icons/react/dist/ssr/Circle'
 import { Graph } from '@phosphor-icons/react/dist/ssr/Graph'
-import { LazyMotion, MotionConfig } from 'motion/react'
-import * as m from 'motion/react-m'
 import { useRouter } from 'next/navigation'
 import {
   Suspense,
@@ -14,6 +12,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ComponentType,
   type MouseEvent,
   type ReactNode,
 } from 'react'
@@ -27,9 +26,19 @@ import type {
 
 const GraphViewStage = lazy(() => import('./GraphViewStage.tsx'))
 
-const loadMotionFeatures = () => import('motion/react').then((mod) => mod.domMax)
+let cachedMotionPill: ComponentType | null = null
+let motionPillPromise: Promise<ComponentType> | null = null
 
-const VIEW_TOGGLE_SPRING = { type: 'spring', stiffness: 280, damping: 28, mass: 1 } as const
+function loadMotionPill(): Promise<ComponentType> {
+  if (cachedMotionPill) return Promise.resolve(cachedMotionPill)
+  if (!motionPillPromise) {
+    motionPillPromise = import('./MotionViewTogglePill.tsx').then((mod) => {
+      cachedMotionPill = mod.MotionViewTogglePill
+      return mod.MotionViewTogglePill
+    })
+  }
+  return motionPillPromise
+}
 
 export type ReaderViewMode = 'bubble' | 'graph'
 
@@ -208,6 +217,18 @@ export function ViewModeToggle({ baseHref, lang }: { baseHref: string; lang: str
   const ui = chrome(lang)
   const uiLang = chromeLang(lang)
   const currentView: ReaderViewMode = ctx?.view ?? 'bubble'
+  const [MotionPill, setMotionPill] = useState<ComponentType | null>(() => cachedMotionPill)
+
+  const ensureMotionPill = useCallback(() => {
+    if (MotionPill) return
+    void loadMotionPill().then((Loaded) => {
+      setMotionPill(() => Loaded)
+    })
+  }, [MotionPill])
+
+  useEffect(() => {
+    if (currentView === 'graph') ensureMotionPill()
+  }, [currentView, ensureMotionPill])
 
   const bubbleHref = withViewQuery(baseHref, 'bubble')
   const graphHref = withViewQuery(baseHref, 'graph')
@@ -216,6 +237,7 @@ export function ViewModeToggle({ baseHref, lang }: { baseHref: string; lang: str
     if (!ctx) return
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
     event.preventDefault()
+    ensureMotionPill()
     ctx.setView(next)
   }
 
@@ -240,49 +262,45 @@ export function ViewModeToggle({ baseHref, lang }: { baseHref: string; lang: str
   ]
 
   return (
-    <MotionConfig reducedMotion="user" transition={VIEW_TOGGLE_SPRING}>
-      <LazyMotion features={loadMotionFeatures}>
-        <div
-          className="view-toggle"
-          role="group"
-          aria-label={ui.graphViewSwitch}
-          lang={uiLang}
-          data-view-toggle={currentView}
-        >
-          {options.map((option) => {
-            const active = currentView === option.mode
-            return (
-              <a
-                key={option.mode}
-                href={option.href}
-                aria-current={active ? 'page' : undefined}
-                aria-label={option.label}
-                title={option.label}
-                data-view-option={option.mode}
-                onClick={handleSelect(option.mode)}
-                className={cn(
-                  'view-toggle-option',
-                  active && 'view-toggle-option--active',
-                )}
-              >
-                {active ? (
-                  <m.span
-                    layoutId="elsa-view-toggle-pill"
-                    transition={VIEW_TOGGLE_SPRING}
-                    className="view-toggle-pill"
-                    aria-hidden="true"
-                  />
-                ) : null}
-                <span className="view-toggle-content">
-                  {option.icon}
-                  <span className="view-toggle-label">{option.label}</span>
-                </span>
-              </a>
-            )
-          })}
-        </div>
-      </LazyMotion>
-    </MotionConfig>
+    <div
+      className="view-toggle"
+      role="group"
+      aria-label={ui.graphViewSwitch}
+      lang={uiLang}
+      data-view-toggle={currentView}
+      onPointerEnter={ensureMotionPill}
+    >
+      {options.map((option) => {
+        const active = currentView === option.mode
+        return (
+          <a
+            key={option.mode}
+            href={option.href}
+            aria-current={active ? 'page' : undefined}
+            aria-label={option.label}
+            title={option.label}
+            data-view-option={option.mode}
+            onClick={handleSelect(option.mode)}
+            className={cn(
+              'view-toggle-option',
+              active && 'view-toggle-option--active',
+            )}
+          >
+            {active ? (
+              MotionPill ? (
+                <MotionPill />
+              ) : (
+                <span className="view-toggle-pill" aria-hidden="true" />
+              )
+            ) : null}
+            <span className="view-toggle-content">
+              {option.icon}
+              <span className="view-toggle-label">{option.label}</span>
+            </span>
+          </a>
+        )
+      })}
+    </div>
   )
 }
 
