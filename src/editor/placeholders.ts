@@ -21,6 +21,7 @@ export type PlaceholderWords = Pick<
   | 'placeholderTerm'
   | 'placeholderExplanation'
   | 'placeholderLogoAlt'
+  | 'startPageButtonLabel'
 >
 
 /** The chrome word for the field at `path` (no language segment), or '' for a select or a path that is no field. */
@@ -37,6 +38,13 @@ export function placeholderOf(path: string, words: PlaceholderWords): string {
   if (/^explainers\[\d+\]\.term$/.test(path)) return words.placeholderTerm
   if (/^explainers\[\d+\]\.text$/.test(path)) return words.placeholderExplanation
   if (path === 'theme.logo.alt') return words.placeholderLogoAlt
+  if (path === 'startPage.title') return words.placeholderTitle
+  if (path === 'startPage.description') return words.placeholderText
+  if (path === 'startPage.buttonLabel') return words.startPageButtonLabel
+  if (path === 'startPage.image.description') return words.placeholderImageDescription
+  if (path === 'startPage.image.credit') return words.placeholderCredit
+  if (/^startPage\.explainers\[\d+\]\.term$/.test(path)) return words.placeholderTerm
+  if (/^startPage\.explainers\[\d+\]\.text$/.test(path)) return words.placeholderExplanation
   return ''
 }
 

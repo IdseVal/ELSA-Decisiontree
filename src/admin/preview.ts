@@ -56,11 +56,35 @@ export async function previewPage(tree: Readable<DraftNode>, address: PageAddres
  * `[placeholderCredit]`. Copies only: the draft and its Nodes are not changed.
  */
 export function previewDraft(draft: Readable<DraftNode>, lang: string): Readable<DraftNode> {
+  const ui = chrome(lang)
   const filled = filler(lang)
-  const { theme } = draft.manifest
+  const { theme, startPage } = draft.manifest
   const manifest: Manifest = {
     ...draft.manifest,
     title: filled(draft.manifest.title),
+    ...(startPage
+      ? {
+          startPage: {
+            ...startPage,
+            title: filled(startPage.title),
+            description: filled(startPage.description),
+            ...(startPage.image
+              ? {
+                  image: {
+                    ...startPage.image,
+                    description: filled(startPage.image.description),
+                    credit: startPage.image.credit ? startPage.image.credit : `[${ui.placeholderCredit}]`,
+                  },
+                }
+              : {}),
+            explainers: startPage.explainers.map((explainer) => ({
+              ...explainer,
+              term: filled(explainer.term),
+              text: filled(explainer.text),
+            })),
+          },
+        }
+      : {}),
     ...(theme?.logo ? { theme: { ...theme, logo: { ...theme.logo, alt: filled(theme.logo.alt) } } } : {}),
   }
 

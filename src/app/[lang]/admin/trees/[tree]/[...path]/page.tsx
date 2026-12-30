@@ -265,6 +265,7 @@ function TodoSheet({ entry, draft, address, role, ui }: { entry: TreeEntry; draf
     placeholderTerm: ui.placeholderTerm,
     placeholderExplanation: ui.placeholderExplanation,
     placeholderLogoAlt: ui.placeholderLogoAlt,
+    startPageButtonLabel: ui.startPageButtonLabel,
   }
   const uiLang = chromeLang(address.lang)
   return (

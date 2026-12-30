@@ -417,6 +417,18 @@ export interface Chrome {
   byAuthors: (names: string[]) => string
   /** **[#197]** The account page's notice under the name field, on every page but the administrator's (39.8). */
   nameShownPublicly: string
+  startTree: string
+  startPage: string
+  enableStartPage: string
+  disableStartPage: string
+  startPageButtonLabel: string
+  startPageCoverImage: string
+  editStartPage: string
+  editSteps: string
+  uploadCoverImage: string
+  replaceCoverImage: string
+  removeCoverImage: string
+  startPageHint: string
 }
 
 /** **[#197]** `names` as one list, a comma between all but the last two, which `and` joins (39.4). */
@@ -678,6 +690,18 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     tagTaken: 'This tree has that tag already.',
     byAuthors: (names) => `By ${listed(names, 'and')}`,
     nameShownPublicly: 'Shown on the public pages of the trees you create or collaborate on.',
+    startTree: 'Start tree',
+    startPage: 'Starting page',
+    enableStartPage: 'Enable starting page',
+    disableStartPage: 'Disable starting page',
+    startPageButtonLabel: 'Start button label',
+    startPageCoverImage: 'Cover image',
+    editStartPage: 'Edit starting page',
+    editSteps: 'Edit steps',
+    uploadCoverImage: 'Upload cover image',
+    replaceCoverImage: 'Replace cover image',
+    removeCoverImage: 'Remove cover image',
+    startPageHint: 'An editorial cover page shown at the tree’s link before the first step. Direct links to steps still open each step directly.',
   },
   nl: {
     options: 'Wat hieronder valt',
@@ -932,6 +956,18 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     tagTaken: 'Deze boom heeft dat label al.',
     byAuthors: (names) => `Door ${listed(names, 'en')}`,
     nameShownPublicly: "Wordt getoond op de openbare pagina's van de bomen die u maakt of waaraan u meewerkt.",
+    startTree: 'Start boom',
+    startPage: 'Startpagina',
+    enableStartPage: 'Startpagina inschakelen',
+    disableStartPage: 'Startpagina uitschakelen',
+    startPageButtonLabel: 'Tekst op startknop',
+    startPageCoverImage: 'Omslagafbeelding',
+    editStartPage: 'Startpagina bewerken',
+    editSteps: 'Stappen bewerken',
+    uploadCoverImage: 'Omslagafbeelding uploaden',
+    replaceCoverImage: 'Omslagafbeelding vervangen',
+    removeCoverImage: 'Omslagafbeelding verwijderen',
+    startPageHint: 'Een redactionele omslagpagina op het hoofdadres van de boom vóór de eerste stap. Directe links naar stappen openen die stap nog steeds rechtstreeks.',
   },
 }
 

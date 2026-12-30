@@ -31,7 +31,7 @@ const sheetWords = said(['close', 'previous', 'next', 'opensInNewTab'])
 const todoWords: TodoWords = said([
   'todoCount', 'todoCountOne', 'todoNone', 'todoStill', 'notServableBecause', 'thisTree', 'removeStep', 'requestFailed',
   'placeholderTitle', 'placeholderText', 'placeholderSourceLabel', 'placeholderUrl', 'placeholderOptionTitle', 'placeholderImageDescription',
-  'placeholderCredit', 'endingText', 'nextStepWords', 'placeholderTerm', 'placeholderExplanation', 'placeholderLogoAlt',
+  'placeholderCredit', 'endingText', 'nextStepWords', 'placeholderTerm', 'placeholderExplanation', 'placeholderLogoAlt', 'startPageButtonLabel',
 ])
 const panelWords = said([
   'settings', 'publish', 'publishedAt', 'publicLink', 'confirmUnpublish', 'confirm', 'cancel', 'collaborators', 'creator',
