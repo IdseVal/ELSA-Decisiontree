@@ -85,6 +85,7 @@ export default async function EditorPage({ params }: Props) {
     externalTargets,
   })
   const entry = drafts.entry(session.account, treeId)
+  const panelLogo = drafts.panelLogoState(session.account, treeId)
   const nodes = Object.fromEntries([centre.node, ...centre.chain.map((aside) => aside.node), ...asides.map((aside) => aside.node)].map((node) => [node.id, node]))
   const ui = chrome(address.lang)
   const uiLang = chromeLanguage(address.lang)
@@ -124,7 +125,7 @@ export default async function EditorPage({ params }: Props) {
       <PreviewButton href={previewLinks().node(address)} word={ui.preview} uiLang={chromeLang(address.lang)} />
       <div className="editor-float" data-editor-ui="">
         <TodoSheet entry={entry} draft={draft} lang={address.lang} role={role} ui={ui} />
-        <TopPanel entry={entry} draft={draft} lang={address.lang} role={role} accounts={accounts} labs={labs} ui={ui} />
+        <TopPanel entry={entry} draft={draft} lang={address.lang} role={role} accounts={accounts} labs={labs} ui={ui} panelLogo={panelLogo} />
       </div>
       <main>
         <noscript>
