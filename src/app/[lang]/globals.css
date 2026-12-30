@@ -1896,12 +1896,11 @@ a.language:active,
   cursor: pointer;
   transition:
     transform 180ms var(--ease-elsa-tactile),
-    opacity 180ms var(--ease-elsa-tactile),
     background-color 180ms var(--ease-elsa-tactile);
 }
 
-.admin-submit:hover:not(:disabled) {
-  opacity: 0.94;
+.admin-submit:not(.admin-submit--danger):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--elsa-accent-secondary) 88%, var(--elsa-on-accent-secondary));
 }
 
 .admin-submit:active:not(:disabled) {
@@ -4187,6 +4186,10 @@ fieldset:disabled .admin-submit {
 .admin-submit--danger {
   background: var(--elsa-danger);
   color: var(--elsa-background);
+}
+
+.admin-submit--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--elsa-danger) 88%, var(--elsa-on-danger));
 }
 
 @media (max-width: 479px) {
