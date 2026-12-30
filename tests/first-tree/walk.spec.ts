@@ -715,7 +715,7 @@ for (const [width, height] of VIEWPORTS) {
       await page.locator('.share').click()
       await expect(page.locator('.share-said')).not.toBeEmpty()
       const copied = await page.evaluate(() => navigator.clipboard.readText())
-      expect(copied).toBe(page.url())
+      expect(copied).toBe(new URL(pageUrl(['annex-i-legislation-2'], lang), page.url()).toString())
       await noScroll(page, 'annex-i-legislation-2, after the copy-link click', lang, [`clipboard: ${copied}`])
       await shot87(page, '9-copy-link', lang)
 

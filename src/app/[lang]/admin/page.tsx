@@ -13,15 +13,6 @@ import { adminHref, editorRootHref } from '../../../url.ts'
 
 export const dynamic = 'force-dynamic'
 
-/**
- * `/admin` (docs/specs/application.md 24.1, 26.4): the login page without a session, the
- * creators' overview with one. **[#137]** The + tile first; then the Trees the caller has a
- * role on -- every Tree for the administrator -- published or hidden, each leading to its
- * editor; then every other published Tree, leading to its public page. Each group in `id`
- * order, each tile with its state mark. **[#197]** And with its Tree's Authors (39.5): from the
- * roles of a Tree the caller has one on, a hidden one's included, and otherwise as `/` has them
- * (39.3). **[#204]** In both states the bar carries `website`, back to the public overview (24.3).
- */
 export default async function AdminHome({ params }: { params: Promise<{ lang: string }> }) {
   const lang = chromeLanguage((await params).lang)
   const session = await pageSession()
@@ -31,25 +22,33 @@ export default async function AdminHome({ params }: { params: Promise<{ lang: st
   const ownIds = new Set(own.map((entry) => entry.id))
   const others = served.publishedIds().filter((id) => !ownIds.has(id))
   const tiles = [
-    ...own.map((entry) => ({
-      tree: entry,
-      // An uneditable draft has no manifest to name its root: the Tree's address redirects there (24.1).
-      href: entry.manifest ? editorRootHref({ id: entry.id, manifest: entry.manifest }, lang) : `/admin/trees/${entry.id}`,
-      state: stateOf(entry),
-      authors: authorsOf(entry.meta, served.accounts),
+    ...own.map((entry) => {
+      const logoState = served.drafts.panelLogoState(session.account, entry.id)
+      return {
+        tree: entry,
+        href: entry.manifest ? editorRootHref({ id: entry.id, manifest: entry.manifest }, lang) : `/admin/trees/${entry.id}`,
+        state: stateOf(entry),
+        authors: authorsOf(entry.meta, served.accounts),
+        labs: logoState.participatingLabs,
+        panelLogo: logoState.resolved,
+      }
+    }),
+    ...others.map((id) => ({
+      tree: served.published(id)!,
+      state: 'published' as const,
+      authors: served.authors(id),
+      labs: served.labsOfTree(id),
+      panelLogo: served.panelLogoOfTree(id),
     })),
-    ...others.map((id) => ({ tree: served.published(id)!, state: 'published' as const, authors: served.authors(id) })),
   ]
   return (
     <>
       <ThemeStyle tree={null} />
       <AdminChrome lang={lang} account={session.account} website />
       <main className="overview-page">
-        {/* **[#213]** The logout button above is a request the script makes (24.2). */}
         <noscript>
           <p className="admin-note">{chrome(lang).needsJavaScript}</p>
         </noscript>
-        {/* The grid's box is labelled by the page's heading, as on the public overview. */}
         <h1 hidden id="site-title">
           {chrome(lang).siteTitle}
         </h1>
@@ -60,7 +59,6 @@ export default async function AdminHome({ params }: { params: Promise<{ lang: st
   )
 }
 
-/** 26.4's mark: a published Tree the public routes do not serve is `notServable` (18.3). */
 function stateOf(entry: TreeEntry): TileState {
   if (!entry.published) return 'hidden'
   return entry.servable ? 'published' : 'notServable'

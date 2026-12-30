@@ -105,10 +105,17 @@ export function ShareButton({
 
   return (
     <div className="share-control">
-      <button className="share" type="button" lang={uiLang} onClick={handleCopy}>
+      <button
+        className="share"
+        type="button"
+        lang={uiLang}
+        data-copied={copied ? 'true' : undefined}
+        onClick={handleCopy}
+      >
+        {copied && <Check className="share-icon" size={13} weight="light" aria-hidden="true" />}
         {ui.share}
       </button>
-      <div className="share-said" role="status" lang={uiLang}>
+      <div className="share-said" role="status" aria-live="polite" lang={uiLang}>
         {copied && ui.copied}
         {byHand !== null && (
           <p className="share-by-hand">

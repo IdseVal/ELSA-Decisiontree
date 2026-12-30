@@ -10,9 +10,8 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { arrived } from './arrived.ts'
 
 const START = '/ai-act-example/start'
-// A path ending at an explanation Node renders its parent's page (10.9), so an Option adds
-// nothing to the Trail: the child under test is the Terminal two Answers deep.
 const CHILD = '/ai-act-example/start/prohibited-practices/prohibited'
+const CANONICAL_CHILD = '/ai-act-example/prohibited'
 
 /** Walks root -> yes -> yes, the way a reader reaches a Terminal two entries deep. */
 async function walkToChild(page: Page): Promise<void> {
@@ -99,7 +98,7 @@ test('the up arrow is reached and followed by the keyboard alone', async ({ page
   await arrived(page, '/ai-act-example/start/prohibited-practices')
 })
 
-test('the share button copies the page it is on, and says so', async ({ page, context }) => {
+test('the share button copies the Node canonical URL, and says so', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await walkToChild(page)
 
@@ -108,7 +107,7 @@ test('the share button copies the page it is on, and says so', async ({ page, co
 
   await expect(page.locator('.share-said')).toHaveText('Link copied')
   const copied = await page.evaluate(() => navigator.clipboard.readText())
-  expect(copied).toBe(new URL(CHILD, page.url()).toString())
+  expect(copied).toBe(new URL(CANONICAL_CHILD, page.url()).toString())
 })
 
 /**
@@ -146,8 +145,7 @@ for (const how of ['refused', 'absent'] as const) {
     const said = page.locator('.share-said')
     await expect(said).toHaveAttribute('role', 'status')
     await expect(said).toContainText('Copy this link yourself:')
-    await expect(said.locator('.share-by-hand code')).toHaveText(page.url())
-    // And the button never claims a copy that did not happen.
+    await expect(said.locator('.share-by-hand code')).toHaveText(new URL(CANONICAL_CHILD, page.url()).toString())
     await expect(said).not.toContainText('Link copied')
     expect(errors).toEqual([])
   })
@@ -178,9 +176,8 @@ for (const how of ['refused', 'absent'] as const) {
     await page.keyboard.press('Enter')
 
     await expect(page.locator('.share-said')).toHaveText('Link copied')
-    // The selection copied from moved the focus; a keyboard reader is given their place back.
     await expect(button).toBeFocused()
-    expect(await clipboardOf(context, baseURL!)).toBe(page.url())
+    expect(await clipboardOf(context, baseURL!)).toBe(new URL(CANONICAL_CHILD, page.url()).toString())
   })
 }
 
@@ -213,14 +210,14 @@ test('one click copies the URL in the address bar on a plain http:// address tha
     await page.getByRole('button', { name: 'Kopieer link' }).click()
 
     await expect(page.locator('.share-said')).toHaveText('Link gekopieerd')
-    expect(await clipboardOf(context, baseURL!)).toBe(page.url())
+    expect(await clipboardOf(context, baseURL!)).toBe(`${insecure}${CANONICAL_CHILD}?lang=nl`)
     expect(page.url()).toBe(`${insecure}${CHILD}?lang=nl`)
   } finally {
     await browser.close()
   }
 })
 
-test('a shared link shows the recipient the same Node and the same way back', async ({
+test('a shared link opens the recipient directly at that unique Node URL', async ({
   page,
   context,
   browser,
@@ -229,15 +226,15 @@ test('a shared link shows the recipient the same Node and the same way back', as
   await walkToChild(page)
   await page.getByRole('button', { name: 'Copy link' }).click()
   const link = await page.evaluate(() => navigator.clipboard.readText())
+  expect(link).toBe(new URL(CANONICAL_CHILD, page.url()).toString())
 
-  // A fresh context: another browser, another person, nothing carried over.
   const recipient = await browser.newContext()
   const theirPage = await recipient.newPage()
   await theirPage.goto(link)
 
   await expect(theirPage.getByRole('heading', { level: 1 })).toHaveText('This is a prohibited practice')
-  await expect(upArrow(theirPage)).toHaveAttribute('href', (await upArrow(page).getAttribute('href'))!)
-  expect(theirPage.url()).toBe(page.url())
+  await expect(upArrow(theirPage)).toHaveCount(0)
+  expect(theirPage.url()).toBe(link)
   await recipient.close()
 })
 

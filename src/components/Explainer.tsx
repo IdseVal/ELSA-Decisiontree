@@ -66,9 +66,10 @@ function panelOf(term: Element): HTMLElement | null {
  */
 function close(): void {
   openPanel?.removeAttribute('data-open')
-  // A panel open() cannot measure keeps no place from an earlier opening.
+  openPanel?.style.removeProperty('position')
   openPanel?.style.removeProperty('top')
   openPanel?.style.removeProperty('left')
+  openPanel?.style.removeProperty('max-width')
   openPanel = null
   document.removeEventListener('keydown', onEscape, true)
   window.removeEventListener('resize', close)
@@ -76,12 +77,6 @@ function close(): void {
   openBox = null
 }
 
-/**
- * Opens the panel of `term` and places it. The text area is the panel's containing block; a
- * term wrapped over two lines is left by its last line when the panel goes below and by its
- * first when it goes above, so the panel always touches the words that opened it and the
- * pointer can cross onto it. The document listens for Escape and resize until it closes.
- */
 function open(term: Element): void {
   const panel = panelOf(term)
   if (!panel || panel === openPanel) return
@@ -89,26 +84,62 @@ function open(term: Element): void {
   panel.setAttribute('data-open', '')
   openPanel = panel
   document.addEventListener('keydown', onEscape, true)
-  // The panel's place is in pixels of the text area as it is now; a resized window would
-  // leave it where the area no longer is, and outside the page (10.6).
   window.addEventListener('resize', close)
   openBox = boxOf(term)
   openBoxTop = openBox?.scrollTop ?? 0
   openBox?.addEventListener('scroll', onBoxScroll)
 
-  const area = paddingBox(panel.offsetParent)
   const lines = term.getClientRects()
   const first = lines[0]
   const last = lines[lines.length - 1]
-  if (!area || !first || !last) return
+  if (!first || !last) return
+
+  if (panel.classList.contains('explainer')) {
+    panel.style.position = 'fixed'
+    const margin = 8
+    const container = panel.closest('.bubble-text, .overlay-interior, .start-page-prose')
+    const box = container?.getBoundingClientRect()
+    const useContainer = box !== undefined && box.width >= 260 && box.height >= 140
+    const bounds = useContainer
+      ? {
+          top: box.top,
+          left: box.left,
+          right: box.right,
+          bottom: box.bottom,
+          width: box.width,
+          height: box.height,
+        }
+      : {
+          top: margin,
+          left: margin,
+          right: window.innerWidth - margin,
+          bottom: window.innerHeight - margin,
+          width: Math.max(0, window.innerWidth - 2 * margin),
+          height: Math.max(0, window.innerHeight - 2 * margin),
+        }
+
+    panel.style.maxWidth = `${Math.min(320, Math.floor(bounds.width))}px`
+    const { width, height } = panel.getBoundingClientRect()
+    const roomBelow = bounds.bottom - last.bottom
+    const roomAbove = first.top - bounds.top
+    let top: number
+    if (height <= roomBelow) top = last.bottom
+    else if (height <= roomAbove) top = first.top - height
+    else top = roomAbove > roomBelow ? first.top - height : last.bottom
+    const clampedTop = Math.max(bounds.top, Math.min(top, bounds.bottom - height))
+    const clampedLeft = Math.max(bounds.left, Math.min(first.left, bounds.right - width))
+    panel.style.top = `${clampedTop}px`
+    panel.style.left = `${clampedLeft}px`
+    return
+  }
+
+  const area = paddingBox(panel.offsetParent)
+  if (!area) return
   const { width, height } = panel.getBoundingClientRect()
   const below = last.bottom - area.top
   const above = first.top - area.top - height
   const roomBelow = area.height - below
   const roomAbove = first.top - area.top
-  // At the guaranteed viewport one of the two always fits -- the panel is at most 148 pixels,
-  // the text area 349 since #174 (10.8). In a shorter area neither may: the panel then takes the side
-  // with more room and is kept inside the area, where it lies over the least of the text.
   let top: number
   if (height <= roomBelow) top = below
   else if (height <= roomAbove) top = above
@@ -255,6 +286,7 @@ export function Explainer({
       lang={lang}
       data-enhanced={enhanced ? '' : undefined}
       data-description-box={labelledBy === undefined ? undefined : ''}
+      data-scroll-body={labelledBy === undefined ? undefined : 'true'}
       role={labelledBy === undefined ? undefined : 'region'}
       aria-labelledby={labelledBy}
       tabIndex={labelledBy === undefined ? undefined : 0}

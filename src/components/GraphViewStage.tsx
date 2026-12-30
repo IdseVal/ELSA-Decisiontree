@@ -2,15 +2,15 @@
 
 import { useRouter } from 'next/navigation'
 import { useCallback, useState } from 'react'
-import { chrome, chromeLang } from '../chrome.ts'
+import { chrome, chromeLang, shown } from '../chrome.ts'
 import type {
   GraphTopology,
   GraphTopologyExternalTarget,
   NodeId,
   TreeId,
 } from '../tree/types.ts'
-import { formatTrailParam, parseTrailParam } from '../url.ts'
-import { CrossTreeConfirmDialog, type CrossTreeTarget } from './CrossTreeConfirmDialog.tsx'
+import { crossTreeNodeHref, formatTrailParam, parseTrailParam, pushTrailEntry } from '../url.ts'
+import { CrossTreeConfirmDialog, verifyExternalTarget } from './CrossTreeConfirmDialog.tsx'
 import { GraphCanvas } from './GraphCanvas.tsx'
 import { Button } from './ui/Button.tsx'
 
@@ -40,7 +40,8 @@ export function GraphViewStage({
   onRetryFetch,
 }: GraphViewStageProps) {
   const router = useRouter()
-  const [pendingPortal, setPendingPortal] = useState<CrossTreeTarget | null>(null)
+  const [pendingPortal, setPendingPortal] = useState<GraphTopologyExternalTarget | null>(null)
+  const [verifyingPortal, setVerifyingPortal] = useState(false)
   const [unavailableRefs, setUnavailableRefs] = useState<Set<string>>(() => new Set())
 
   const handleNodeSelect = useCallback(
@@ -67,25 +68,48 @@ export function GraphViewStage({
   )
 
   const handleExternalPortalSelect = useCallback((target: GraphTopologyExternalTarget) => {
-    setPendingPortal({
-      treeId: target.treeId,
-      nodeId: target.nodeId,
-      ref: target.ref,
-      treeTitle: target.treeTitle,
-      nodeTitle: target.nodeTitle,
-    })
+    setPendingPortal(target)
   }, [])
 
-  const handleTargetUnavailable = useCallback((ref: string) => {
-    setUnavailableRefs((prev) => {
-      const next = new Set(prev)
-      next.add(ref)
-      return next
-    })
-  }, [])
+  const handleConfirmPortal = useCallback(async () => {
+    if (!pendingPortal || verifyingPortal) return
+    setVerifyingPortal(true)
+    try {
+      const check = await verifyExternalTarget(pendingPortal.treeId, pendingPortal.nodeId)
+      if (!check.available) {
+        setUnavailableRefs((prev) => {
+          const next = new Set(prev)
+          next.add(pendingPortal.ref)
+          return next
+        })
+        setPendingPortal(null)
+        return
+      }
+      const existingTrail =
+        typeof window !== 'undefined'
+          ? parseTrailParam(new URLSearchParams(window.location.search).get('trail'))
+          : []
+      const nextTrail = includeTrail ? pushTrailEntry(existingTrail, { treeId, nodeId }) : []
+      const href = crossTreeNodeHref({
+        treeId: pendingPortal.treeId,
+        nodeId: pendingPortal.nodeId,
+        targetLanguages: check.languages,
+        targetDefaultLang: check.defaultLanguage,
+        currentLang: lang,
+        trail: nextTrail,
+      })
+      setPendingPortal(null)
+      window.location.assign(href)
+    } finally {
+      setVerifyingPortal(false)
+    }
+  }, [includeTrail, lang, nodeId, pendingPortal, treeId, verifyingPortal])
 
   const ui = chrome(lang)
   const uiLang = chromeLang(lang)
+  const targetTitle = pendingPortal?.treeTitle
+    ? shown(pendingPortal.treeTitle, lang, `${pendingPortal.ref}.treeTitle`).value || pendingPortal.treeId
+    : pendingPortal?.treeId ?? ''
 
   return (
     <div className="graph-stage" data-graph-stage="">
@@ -128,15 +152,18 @@ export function GraphViewStage({
 
       <CrossTreeConfirmDialog
         open={pendingPortal !== null}
-        target={pendingPortal}
-        lang={lang}
-        currentTreeId={treeId}
-        currentNodeId={nodeId}
-        includeTrail={includeTrail}
         onOpenChange={(open) => {
-          if (!open) setPendingPortal(null)
+          if (!open && !verifyingPortal) setPendingPortal(null)
         }}
-        onTargetUnavailable={handleTargetUnavailable}
+        words={{
+          title: ui.crossTreeConfirmTitle,
+          body: ui.crossTreeConfirmBody(targetTitle),
+          continueLabel: ui.crossTreeContinue,
+          cancelLabel: ui.cancel,
+        }}
+        uiLang={uiLang}
+        verifying={verifyingPortal}
+        onConfirm={handleConfirmPortal}
       />
     </div>
   )

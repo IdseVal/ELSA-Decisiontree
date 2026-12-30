@@ -452,6 +452,13 @@ export interface Chrome {
   labHelp: string
   labNotFound: string
   labInactive: string
+  filterByCreator: string
+  filterByLab: string
+  filterByLanguage: string
+  applyFilters: string
+  clearFilters: string
+  removeFilter: (label: string) => string
+  showingTrees: (shown: number, total: number) => string
   startTree: string
   startPage: string
   enableStartPage: string
@@ -524,7 +531,7 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
       'Interactive legal decision trees: answer one question at a time and arrive at an outcome, with the legal sources of every step.',
     noTrees: 'No decision tree is published here yet.',
     searchTrees: 'Search decision trees',
-    noMatch: 'No decision tree matches your search.',
+    noMatch: 'No decision tree matches your search and filters.',
     newTree: 'New tree',
     toOverview: 'All decision trees',
     needsJavaScript: 'The editor needs JavaScript. Switch it on to sign in and edit.',
@@ -779,6 +786,13 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     labHelp: 'Ask your administrator to change your lab.',
     labNotFound: 'This lab does not exist.',
     labInactive: 'This lab is archived and cannot be assigned.',
+    filterByCreator: 'Creator',
+    filterByLab: 'Lab',
+    filterByLanguage: 'Language',
+    applyFilters: 'Apply filters',
+    clearFilters: 'Clear all filters',
+    removeFilter: (label) => `Remove filter ${label}`,
+    showingTrees: (shown, total) => `Showing ${shown} of ${total} decision trees`,
     startTree: 'Start tree',
     startPage: 'Starting page',
     enableStartPage: 'Enable starting page',
@@ -845,7 +859,7 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
       'Interactieve juridische beslisbomen: beantwoord één vraag tegelijk en kom tot een uitkomst, met de juridische bronnen van elke stap.',
     noTrees: 'Hier is nog geen beslisboom gepubliceerd.',
     searchTrees: 'Zoek in de beslisbomen',
-    noMatch: 'Geen beslisboom past bij je zoekopdracht.',
+    noMatch: 'Geen beslisboom past bij je zoekopdracht en filters.',
     newTree: 'Nieuwe boom',
     toOverview: 'Alle beslisbomen',
     needsJavaScript: 'De editor heeft JavaScript nodig. Zet het aan om in te loggen en te bewerken.',
@@ -1100,6 +1114,13 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     labHelp: 'Vraag uw beheerder om uw lab te wijzigen.',
     labNotFound: 'Dit lab bestaat niet.',
     labInactive: 'Dit lab is gearchiveerd en kan niet worden toegewezen.',
+    filterByCreator: 'Maker',
+    filterByLab: 'Lab',
+    filterByLanguage: 'Taal',
+    applyFilters: 'Filters toepassen',
+    clearFilters: 'Alle filters wissen',
+    removeFilter: (label) => `Verwijder filter ${label}`,
+    showingTrees: (shown, total) => `${shown} van ${total} beslisbomen getoond`,
     startTree: 'Start boom',
     startPage: 'Startpagina',
     enableStartPage: 'Startpagina inschakelen',

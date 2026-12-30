@@ -485,9 +485,16 @@ test.describe('the account sweep (39.8)', () => {
     return html.replace(/<script\b(?![^>]*type="application\/ld\+json")[^>]*>[\s\S]*?<\/script>/g, '')
   }
 
-  /** `markup` with the mention's elements taken out: the bar's room and the tile's (39.4, 39.5). */
-  function withoutMentions(markup: string): string {
-    return markup.replace(/<div class="authors-room">[\s\S]*?<\/div>/g, '').replace(/<span class="tile-authors-room">[\s\S]*?<\/span><\/span>/g, '')
+  function withoutMentions(markup: string, isOverview: boolean): string {
+    let stripped = markup
+      .replace(/<div class="authors-room">[\s\S]*?<\/div>/g, '')
+      .replace(/<span class="tile-authors-room">[\s\S]*?<\/span><\/span>/g, '')
+    if (isOverview) {
+      stripped = stripped
+        .replace(/<details[^>]*data-discovery-facet="creator"[^>]*>[\s\S]*?<\/details>/g, '')
+        .replace(/<span[^>]*data-filter-chip="creator"[^>]*>[\s\S]*?<\/span>\s*<\/span>/g, '')
+    }
+    return stripped
   }
 
   test("no public response holds an address or an id, nor a name but an Author's, and that only in its mention", async ({ page, request }) => {
@@ -539,7 +546,8 @@ test.describe('the account sweep (39.8)', () => {
     // three documents, an image and a theme file, Lab image, and the hidden Tree's addresses: the 404.
     const file = JSON.parse(await readFile(path.join(repo, 'trees', TREE, 'tree.json'), 'utf8')) as { root: string; nodes: { id: string }[] }
     const nodes = file.nodes.map(({ id }) => id)
-    const pages = ['/', '/?lang=nl', ...nodes.flatMap((node) => [`/${TREE}/${node}`, `/${TREE}/${node}?lang=nl`])]
+    const overviewPages = ['/', '/?lang=nl', '/?lab=quirinal-lab']
+    const pages = [...overviewPages, ...nodes.flatMap((node) => [`/${TREE}/${node}`, `/${TREE}/${node}?lang=nl`])]
     const others = [
       `/${TREE}`,
       DATASET,
@@ -571,12 +579,12 @@ test.describe('the account sweep (39.8)', () => {
         for (const name of authors) expect(bytes.includes(name), `${route} holds the Author's name ${name}`).toBe(false)
         continue
       }
-      // A Node page or the overview: the names, and in its markup only inside the mention.
       const markup = withoutScripts(body.toString('utf8'))
+      const isOverview = overviewPages.includes(route)
       expect((markup.match(/class="(tile-)?authors-room"/g) ?? []).length, `${route}: one mention, the bar's or the tile's`).toBe(1)
       for (const name of authors) {
         expect(markup.includes(name), `${route} names ${name}`).toBe(true)
-        expect(withoutMentions(markup).includes(name), `${route} holds ${name} outside the mention`).toBe(false)
+        expect(withoutMentions(markup, isOverview).includes(name), `${route} holds ${name} outside allowed public surfaces`).toBe(false)
       }
     }
   })

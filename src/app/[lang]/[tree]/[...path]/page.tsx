@@ -6,24 +6,25 @@ import { Disclaimer } from '../../../../components/Disclaimer.tsx'
 import { NodeChrome } from '../../../../components/NodeChrome.tsx'
 import { NodeViewMain, NodeViewProvider, type ReaderViewMode } from '../../../../components/NodeViewShell.tsx'
 import { ThemeStyle } from '../../../../components/ThemeStyle.tsx'
-import { TreeView } from '../../../../components/TreeView.tsx'
+import { TreeView, type CrossTreeBackTarget } from '../../../../components/TreeView.tsx'
 import { baseUrl, store } from '../../../../config.ts'
 import { graphScript, pageGraph } from '../../../../findability/jsonld.ts'
 import { plainDescription } from '../../../../markdown.ts'
 import { loadPage } from '../../../../neighbourhood.ts'
 import type { Tree } from '../../../../tree/loader.ts'
-import type { NodeId } from '../../../../tree/types.ts'
+import { linksOf, type CrossTreeResolution, type NodeId } from '../../../../tree/types.ts'
 import {
   absolute,
   addressSet,
+  crossTreeNodeHref,
   datasetHref,
-  formatTrailParam,
   graphHref,
   overviewHref,
   parseTrailParam,
   parseUrl,
   REQUEST_PATH_HEADER,
   resolveBackTarget,
+  startPageHref,
   type PageAddress,
 } from '../../../../url.ts'
 
@@ -52,34 +53,58 @@ export default async function NodePage(props: Props) {
   const trailParam = firstParam(search.trail) ?? headerQuery.get('trail') ?? undefined
   const initialView: ReaderViewMode = viewParam === 'graph' ? 'graph' : 'bubble'
 
-  const page = initialView === 'graph' ? null : await loadPage(found.tree, found.address)
-  if (initialView !== 'graph' && !page) notFound()
-  if (initialView === 'graph' && !(await found.tree.getNode(found.address.nodeId))) notFound()
+  const crossTrail = parseTrailParam(trailParam)
+  const address: PageAddress = crossTrail.length > 0 ? { ...found.address, crossTrail } : found.address
 
-  const script = await jsonLd(found.tree, found.address)
+  const page = initialView === 'graph' ? null : await loadPage(found.tree, address)
+  if (initialView !== 'graph' && !page) notFound()
+  if (initialView === 'graph' && !(await found.tree.getNode(address.nodeId))) notFound()
+
   const currentStore = await store()
+  const script = await jsonLd(found.tree, address)
   const authors = currentStore.authors(found.tree.id)
 
-  let crossTreeBack: { href: string; title: string } | undefined
-  if (found.address.trail.length === 0) {
-    const trailEntries = parseTrailParam(trailParam)
-    const resolved = resolveBackTarget(trailEntries, currentStore.resolveCrossTreeTarget)
-    if (resolved) {
-      const backParams = new URLSearchParams()
-      const keepsLang = (resolved.resolution.languages as readonly string[]).includes(found.address.lang)
-      if (keepsLang && found.address.lang !== resolved.resolution.defaultLanguage) {
-        backParams.set('lang', found.address.lang)
+  const externalTargets: Record<string, CrossTreeResolution> = {}
+  let backTarget: CrossTreeBackTarget | null = null
+  if (page) {
+    for (const node of [page.centre.node, ...page.neighbours.placed.map((placed) => placed.node)]) {
+      for (const relation of linksOf(node).relations) {
+        if (relation.target.kind === 'external') {
+          const key = `${relation.target.treeId}:${relation.target.nodeId}`
+          if (!(key in externalTargets)) {
+            externalTargets[key] = currentStore.resolveCrossTreeTarget(relation.target)
+          }
+        }
       }
-      const remaining = formatTrailParam(resolved.remainingTrail)
-      if (remaining) backParams.set('trail', remaining)
-      const query = backParams.toString()
-      const backHref = query
-        ? `/${resolved.target.treeId}/${resolved.target.nodeId}?${query}`
-        : `/${resolved.target.treeId}/${resolved.target.nodeId}`
-      const backTitle =
-        shown(resolved.resolution.nodeTitle, found.address.lang, `${resolved.target.nodeId}.title`).value ||
-        resolved.target.nodeId
-      crossTreeBack = { href: backHref, title: backTitle }
+    }
+
+    if (page.centre.address.trail.length === 0) {
+      const resolved = resolveBackTarget(crossTrail, currentStore.resolveCrossTreeTarget)
+      if (resolved) {
+        const ancestorTitle =
+          shown(resolved.resolution.nodeTitle, address.lang, `${resolved.target.treeId}:${resolved.target.nodeId}.title`).value ||
+          resolved.target.nodeId
+        backTarget = {
+          href: crossTreeNodeHref({
+            treeId: resolved.target.treeId,
+            nodeId: resolved.target.nodeId,
+            targetLanguages: resolved.resolution.languages,
+            targetDefaultLang: resolved.resolution.defaultLanguage,
+            currentLang: address.lang,
+            trail: resolved.remainingTrail,
+          }),
+          title: ancestorTitle,
+        }
+      } else if (page.centre.node.id === found.tree.manifest.root && found.tree.manifest.startPage) {
+        const coverTitle =
+          shown(found.tree.manifest.startPage.title, address.lang, 'startPage.title').value ||
+          shown(found.tree.manifest.title, address.lang, 'tree.title').value ||
+          found.tree.id
+        backTarget = {
+          href: startPageHref(found.tree, address.lang),
+          title: coverTitle,
+        }
+      }
     }
   }
 
@@ -89,30 +114,37 @@ export default async function NodePage(props: Props) {
       <ThemeStyle tree={found.tree} />
       <NodeViewProvider
         treeId={found.tree.id}
-        nodeId={found.address.nodeId as NodeId}
-        lang={found.address.lang}
-        defaultLang={found.address.defaultLang}
-        uiLang={chromeLang(found.address.lang)}
-        loadingLabel={chrome(found.address.lang).graphLoading}
+        nodeId={address.nodeId as NodeId}
+        lang={address.lang}
+        defaultLang={address.defaultLang}
+        uiLang={chromeLang(address.lang)}
+        loadingLabel={chrome(address.lang).graphLoading}
         initialView={initialView}
         hasBubble={page !== null}
         graphUrl={graphHref(found.tree.id)}
       >
         <NodeChrome
           tree={found.tree}
-          address={found.address}
+          address={address}
           authors={authors}
-          overview={overviewHref(chromeLanguage(found.address.lang))}
+          overview={overviewHref(chromeLanguage(address.lang))}
           shareAndEditor
           showViewToggle
         />
         <main>
           <NodeViewMain>
-            {page ? <TreeView page={page} tree={found.tree} crossTreeBack={crossTreeBack} /> : null}
+            {page ? (
+              <TreeView
+                page={page}
+                tree={found.tree}
+                externalTargets={externalTargets}
+                backTarget={backTarget}
+              />
+            ) : null}
           </NodeViewMain>
         </main>
       </NodeViewProvider>
-      <Disclaimer lang={found.address.lang} />
+      <Disclaimer lang={address.lang} />
     </>
   )
 }
