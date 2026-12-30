@@ -6139,7 +6139,12 @@ body:has(.answers--unbounded) .tree-frame {
 .answer--external-editor {
   position: relative;
   cursor: default;
-  gap: 8px;
+  gap: 6px;
+}
+
+.answer--external-editor .branch-label {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .answer--external-editor[data-external-unavailable] {
@@ -6151,9 +6156,10 @@ body:has(.answers--unbounded) .tree-frame {
 .external-editor-target {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 4px;
   max-width: 100%;
+  min-width: 0;
   margin-top: 2px;
   padding: 1px 8px;
   border-radius: 999px;
@@ -6163,6 +6169,10 @@ body:has(.answers--unbounded) .tree-frame {
   font-size: 11px;
   line-height: 15px;
   font-weight: 500;
+}
+
+.external-editor-target span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -6175,6 +6185,7 @@ body:has(.answers--unbounded) .tree-frame {
 .answer--external-editor > .relation-unlink {
   position: relative;
   z-index: 2;
+  margin-inline-end: 2px;
 }
 
 @media (max-width: 639px) {
@@ -6339,6 +6350,27 @@ body:has([data-editor-graph-stage]) main {
   }
 }
 
+@media (max-width: 767px) {
+  .editor-chrome:has(.editor-view-toggle) .logo {
+    max-width: min(14rem, 30vw, 100%);
+  }
+}
+
+@media (max-width: 599px) {
+  .editor-chrome:has(.editor-view-toggle) {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .page-controls {
+    gap: 6px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .logo {
+    max-width: min(10rem, 22vw, 100%);
+  }
+}
+
 @media (max-width: 479px) {
   .editor-chrome:has(.editor-view-toggle) {
     padding: 0 5px;
@@ -6347,6 +6379,10 @@ body:has([data-editor-graph-stage]) main {
 
   .editor-chrome:has(.editor-view-toggle) .page-brand {
     gap: 3px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .logo {
+    max-width: min(18vw - 10px, 100%);
   }
 
   .editor-chrome:has(.editor-view-toggle) .page-controls {

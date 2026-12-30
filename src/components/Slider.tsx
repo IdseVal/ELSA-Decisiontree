@@ -178,6 +178,7 @@ export function Slider({ href, neighbours, children }: { href: string; neighbour
     // reaches a Branch behind the backdrop, so a slide can start with one open; the page it
     // reaches opens with every Sheet closed anyway.
     for (const sheet of layer.current.querySelectorAll<HTMLDetailsElement>('details.sheet[open]')) sheet.open = false
+    window.dispatchEvent(new CustomEvent('elsa:close-sheets'))
 
     // A click during a slide navigates at once; the page it reaches slides in from this one.
     const moves = !slide && !reducedMotion()

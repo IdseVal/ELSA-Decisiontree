@@ -201,6 +201,8 @@ export function RelationChooserSheet({
     setError(null)
     setLocalQuery('')
     setSelectedLocalId(null)
+    setExternalTrees(null)
+    setExternalTreesError(null)
     setExternalTreeQuery('')
     setSelectedExternalTree(null)
     setExternalNodes(null)
@@ -216,6 +218,13 @@ export function RelationChooserSheet({
     },
     [resetState],
   )
+
+  useEffect(() => {
+    if (!open) return
+    const close = () => handleOpenChange(false)
+    window.addEventListener('elsa:close-sheets', close)
+    return () => window.removeEventListener('elsa:close-sheets', close)
+  }, [open, handleOpenChange])
 
   const loadLocalTopology = useCallback(async () => {
     const answer = await graphCalls.draftTopology(api.treeId)

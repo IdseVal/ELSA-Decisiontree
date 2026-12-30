@@ -207,13 +207,11 @@ describe('EditorViewShell (Bubble/Graph toggle, autosave flush, and editable can
       )
     })
 
-    // Queue a debounced unsaved title edit (normally waits 600ms)
     act(() => {
       container.querySelector<HTMLButtonElement>('[data-type-unsaved]')!.click()
     })
     expect(requestLog).toHaveLength(0)
 
-    // Switch to Graph view: must flush pending PATCH BEFORE fetching draft topology!
     const graphToggle = container.querySelector<HTMLAnchorElement>('[data-view-option="graph"]')!
     await act(async () => {
       graphToggle.click()
@@ -237,7 +235,6 @@ describe('EditorViewShell (Bubble/Graph toggle, autosave flush, and editable can
     expect(window.location.search).toBe('?view=graph')
     expect(container.querySelector('[data-mock-graph-canvas]')?.getAttribute('data-editable')).toBe('true')
 
-    // Drag step-2 to { x: 320, y: 180 }: persists through Editor write queue immediately
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[data-mock-drag]')!.click()
       await new Promise((r) => setTimeout(r, 20))
@@ -249,7 +246,6 @@ describe('EditorViewShell (Bubble/Graph toggle, autosave flush, and editable can
       body: { path: 'position', value: { x: 320, y: 180 } },
     })
 
-    // Clicking the active node returns to Bubble view cleanly
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[data-mock-select-active]')!.click()
       await new Promise((r) => setTimeout(r, 20))
