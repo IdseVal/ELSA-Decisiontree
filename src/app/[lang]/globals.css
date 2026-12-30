@@ -6381,6 +6381,12 @@ body:has(.preview-back) [data-graph-search] {
     gap: 6px;
   }
 
+  .node-chrome:has(.view-toggle) .language,
+  .node-chrome:has(.view-toggle) .share,
+  .node-chrome:has(.view-toggle) .to-editor {
+    padding: 3px 8px;
+  }
+
   .view-toggle-label {
     display: none;
   }
@@ -6388,14 +6394,6 @@ body:has(.preview-back) [data-graph-search] {
   .view-toggle-option {
     padding: 3px 6px;
     line-height: 14px;
-  }
-}
-
-@media (max-width: 820px) {
-  .node-chrome:has(.view-toggle) .language,
-  .node-chrome:has(.view-toggle) .share,
-  .node-chrome:has(.view-toggle) .to-editor {
-    padding: 3px 8px;
   }
 }
 
