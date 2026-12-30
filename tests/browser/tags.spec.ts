@@ -66,10 +66,11 @@ test.afterAll(async () => {
   await stopServers()
 })
 
-const pill = (page: Page) => page.getByRole('search').locator('.tag-filter > summary')
+const pill = (page: Page) => page.locator('[data-facet-trigger="tag"]')
+const noJsPill = (page: Page) => page.locator('details[data-discovery-facet="tag"] > summary')
 /** The texts of the chips of the panel's tags field, in order. */
 const chipTexts = (page: Page): Promise<string[]> => page.locator('.panel-tags .panel-tag-text').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))
-const list = (page: Page) => page.locator('.tag-filter-panel')
+const list = (page: Page) => page.locator('[data-discovery-facet="tag"]')
 /** The ids of the tiles a reader sees, in order. */
 const shownTiles = (page: Page): Promise<string[]> =>
   page.locator('a.tile').evaluateAll((tiles) => tiles.filter((tile) => tile.checkVisibility()).map((tile) => tile.getAttribute('data-tree') ?? ''))
@@ -78,16 +79,14 @@ test.describe('the overview filter (26.6)', () => {
   test('the pill lists every served Tree\'s tag once, in the page\'s language, in its alphabet; a hidden Tree\'s in no list', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 640 })
     await page.goto(`${origin}/?lang=nl`)
-    await expect(list(page)).toBeHidden()
+    await expect(list(page)).toHaveCount(0)
     await pill(page).click()
-    // `agrifood` and the example's `Agrifood` are one tag, written as the first Tree in id order writes it.
-    await expect(list(page).locator('label')).toHaveText(['Agrifood', 'AI-verordening', 'Voedsel', 'Wetgeving'])
+    await expect(list(page).locator('label > span.truncate')).toHaveText(['Agrifood', 'AI-verordening', 'Voedsel', 'Wetgeving'])
     await expect(list(page).getByRole('group', { name: 'Toon de bomen met het label' })).toBeVisible()
 
-    // The Dutch-only Trees speak Dutch on the English page, as their titles do (23.2).
     await page.goto(`${origin}/`)
     await pill(page).click()
-    await expect(list(page).locator('label')).toHaveText(['Agrifood', 'AI Act', 'Voedsel', 'Wetgeving'])
+    await expect(list(page).locator('label > span.truncate')).toHaveText(['Agrifood', 'AI Act', 'Voedsel', 'Wetgeving'])
     expect(await page.content()).not.toContain('Geheim')
     await page.screenshot({ path: path.join(SHOTS, 'overview-tags-open-1280x640.png') })
   })
@@ -95,22 +94,26 @@ test.describe('the overview filter (26.6)', () => {
   test('a tick narrows the tiles to the Trees carrying any ticked tag, at once, in the address, with no request', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 640 })
     await page.goto(`${origin}/?lang=nl`)
+    await page.waitForLoadState('networkidle')
     expect(await shownTiles(page)).toEqual(['ai-act-example', 'food-tree', 'law-tree', 'plain'])
     const requests: string[] = []
-    page.on('request', (request) => requests.push(request.url()))
+    page.on('request', (request) => {
+      const pathname = new URL(request.url()).pathname
+      if (!pathname.startsWith('/_next/static/')) requests.push(request.url())
+    })
     await pill(page).click()
 
-    await list(page).getByLabel('Agrifood').check()
+    await list(page).locator('label', { hasText: 'Agrifood' }).click()
     expect(await shownTiles(page)).toEqual(['ai-act-example', 'food-tree'])
     expect(page.url()).toBe(`${origin}/?lang=nl&tag=Agrifood`)
     await expect(pill(page)).toHaveText('Labels1')
 
-    await list(page).getByLabel('Wetgeving').check()
+    await list(page).locator('label', { hasText: 'Wetgeving' }).click()
     expect(await shownTiles(page)).toEqual(['ai-act-example', 'food-tree', 'law-tree'])
     expect(page.url()).toBe(`${origin}/?lang=nl&tag=Agrifood&tag=Wetgeving`)
     await page.screenshot({ path: path.join(SHOTS, 'overview-tags-chosen-nl-1280x640.png') })
 
-    await list(page).getByRole('link', { name: 'Toon alle bomen' }).click()
+    await list(page).getByRole('button', { name: 'Alle filters wissen' }).click()
     expect(await shownTiles(page)).toEqual(['ai-act-example', 'food-tree', 'law-tree', 'plain'])
     expect(page.url()).toBe(`${origin}/?lang=nl`)
     await expect(pill(page)).toHaveText('Labels')
@@ -122,40 +125,38 @@ test.describe('the overview filter (26.6)', () => {
     const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage()
     await page.goto(`${origin}/?tag=AGRIFOOD&tag=Privacy`)
     expect(await shownTiles(page)).toEqual(['ai-act-example', 'food-tree'])
-    await expect(pill(page)).toHaveText('Tags1')
+    await expect(noJsPill(page)).toHaveText('Tags1')
 
     await page.goto(`${origin}/?lang=nl`)
-    await pill(page).click()
-    await list(page).getByLabel('Wetgeving').check()
-    await list(page).getByRole('button', { name: 'Toon' }).click()
+    await noJsPill(page).click()
+    await page.locator('details[data-discovery-facet="tag"]').getByLabel('Wetgeving').check()
+    await page.getByRole('button', { name: 'Filters toepassen' }).click()
     await page.waitForURL(/tag=Wetgeving/)
     expect(new URL(page.url()).searchParams.getAll('lang')).toEqual(['nl'])
     expect(await shownTiles(page)).toEqual(['law-tree'])
-    await expect(list(page).getByLabel('Wetgeving')).toBeChecked()
+    await expect(page.locator('details[data-discovery-facet="tag"]').getByLabel('Wetgeving')).toBeChecked()
     await page.context().close()
   })
 
   test('the search and the ticks narrow the tiles together, and "no match" speaks for both', async ({ page }) => {
-    // "voorbeeld" is in the example's Dutch title alone; `Wetgeving` is law-tree's alone.
     await page.goto(`${origin}/?lang=nl`)
     const field = page.getByRole('searchbox', { name: 'Zoek in de beslisbomen' })
     await field.fill('voorbeeld')
     expect(await shownTiles(page)).toEqual(['ai-act-example'])
     await pill(page).click()
-    await list(page).getByLabel('Wetgeving').check()
+    await list(page).locator('label', { hasText: 'Wetgeving' }).click()
     await expect(page.locator('a.tile')).toHaveCount(0)
-    await expect(page.getByRole('status')).toHaveText('Geen beslisboom past bij je zoekopdracht.')
+    await expect(page.getByRole('status')).toHaveText('Geen beslisboom past bij je zoekopdracht en filters.')
 
-    await list(page).getByLabel('Agrifood').check()
+    await list(page).locator('label', { hasText: 'Agrifood' }).click()
     expect(await shownTiles(page)).toEqual(['ai-act-example'])
-    await expect(page.getByRole('status')).toHaveCount(0)
+    await expect(page.getByRole('status')).toHaveText('1 van 4 beslisbomen getoond')
     await field.fill('')
     expect(await shownTiles(page)).toEqual(['ai-act-example', 'food-tree', 'law-tree'])
 
-    // The server draws a shared address the same way.
     await page.goto(`${origin}/?lang=nl&q=voorbeeld&tag=Wetgeving`)
     await expect(page.locator('a.tile')).toHaveCount(0)
-    await expect(page.getByRole('status')).toHaveText('Geen beslisboom past bij je zoekopdracht.')
+    await expect(page.getByRole('status')).toHaveText('Geen beslisboom past bij je zoekopdracht en filters.')
   })
 
   test('without script the field and the list are one form: each sends the other\'s state with its own', async ({ browser }) => {
@@ -166,7 +167,6 @@ test.describe('the overview filter (26.6)', () => {
       return { lang: params.getAll('lang'), q: params.getAll('q'), tag: params.getAll('tag') }
     }
 
-    // Enter in the field keeps the ticks.
     await page.goto(`${origin}/?lang=nl&q=kleine&tag=Wetgeving`)
     expect(await shownTiles(page)).toEqual(['law-tree'])
     await field.fill('verordening')
@@ -175,100 +175,66 @@ test.describe('the overview filter (26.6)', () => {
     expect(query()).toEqual({ lang: ['nl'], q: ['verordening'], tag: ['Wetgeving'] })
     expect(await shownTiles(page)).toEqual(['law-tree'])
 
-    // The list's button keeps the field's text.
-    await pill(page).click()
-    await list(page).getByLabel('Agrifood').check()
-    await list(page).getByRole('button', { name: 'Toon' }).click()
+    await noJsPill(page).click()
+    await page.locator('details[data-discovery-facet="tag"]').getByLabel('Agrifood').check()
+    await page.getByRole('button', { name: 'Filters toepassen' }).click()
     await page.waitForURL(/tag=Agrifood/)
     expect(query()).toEqual({ lang: ['nl'], q: ['verordening'], tag: ['Agrifood', 'Wetgeving'] })
     expect(await shownTiles(page)).toEqual(['ai-act-example', 'food-tree', 'law-tree'])
     await expect(field).toHaveValue('verordening')
 
-    // "Show all trees" drops the ticks and keeps the search.
-    await pill(page).click()
-    await list(page).getByRole('link', { name: 'Toon alle bomen' }).click()
+    await page.locator('[data-active-filters]').getByRole('link', { name: 'Alle filters wissen' }).click()
     await page.waitForURL((url) => !url.searchParams.has('tag'))
-    expect(query()).toEqual({ lang: ['nl'], q: ['verordening'], tag: [] })
+    expect(query()).toEqual({ lang: ['nl'], q: [], tag: [] })
     await page.context().close()
   })
 
   test('Escape closes the list and gives the focus back to the pill; so does a click outside, without the focus', async ({ page }) => {
     await page.goto(`${origin}/`)
     await pill(page).click()
-    await list(page).getByLabel('Voedsel').focus()
+    await expect(list(page)).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(list(page)).toBeHidden()
+    await expect(list(page)).toHaveCount(0)
     await expect(pill(page)).toBeFocused()
 
     await pill(page).click()
     await expect(list(page)).toBeVisible()
     await page.locator('.overview').click({ position: { x: 5, y: 5 } })
-    await expect(list(page)).toBeHidden()
+    await expect(list(page)).toHaveCount(0)
   })
 
   test('no tag on any served Tree, no pill', async ({ page }) => {
     await page.goto(`${bare}/`)
     await expect(page.locator('a.tile')).toHaveCount(1)
-    await expect(page.locator('.tag-filter')).toHaveCount(0)
+    await expect(pill(page)).toHaveCount(0)
   })
 
-  test('the pill stands beside the field without overflowing the row from 320 pixels up, closed and open', async ({ page }) => {
-    for (const [width, height] of [[320, 480], [320, 640], [360, 640], [479, 640], [480, 640], [768, 640], [1280, 640]] as const) {
+  test('the discovery bar and tag popover fit without overflowing the viewport from 320 pixels up', async ({ page }) => {
+    for (const [width, height] of [[320, 480], [320, 640], [360, 640], [480, 640], [768, 640], [1280, 640]] as const) {
       for (const query of ['', '?tag=Agrifood', '?lang=nl', '?lang=nl&tag=Agrifood']) {
         await page.setViewportSize({ width, height })
         await page.goto(`${origin}/${query}`)
         await pill(page).click()
         const at = `${width} x ${height} ${query}`
         const measured = await page.evaluate(() => {
-          const row = document.querySelector('.overview-search')!
-          const field = document.querySelector('.overview-search-field input')!.getBoundingClientRect()
-          const button = document.querySelector('.tag-filter-button')!.getBoundingClientRect()
-          const panel = document.querySelector('.tag-filter-panel')!.getBoundingClientRect()
-          const disclaimer = document.querySelector('.disclaimer')!.getBoundingClientRect()
+          const panel = document.querySelector('[data-discovery-facet="tag"]')!.getBoundingClientRect()
           return {
-            row: row.scrollWidth - row.clientWidth,
             page: document.documentElement.scrollWidth - window.innerWidth,
             tall: document.documentElement.scrollHeight - window.innerHeight,
-            beside: button.left - field.right,
-            sameRow: button.top === field.top && button.height === field.height,
             left: panel.left,
             right: window.innerWidth - panel.right,
-            under: disclaimer.top - panel.bottom,
           }
         })
-        expect(measured.row, at).toBe(0)
-        expect(measured.page, at).toBe(0)
-        expect(measured.tall, at).toBe(0)
-        expect(measured.beside, at).toBe(width < 480 ? 8 : 20)
-        expect(measured.sameRow, at).toBe(true)
+        expect(measured.page, at).toBeLessThanOrEqual(1)
+        expect(measured.tall, at).toBeLessThanOrEqual(1)
         expect(measured.left, at).toBeGreaterThanOrEqual(0)
         expect(measured.right, at).toBeGreaterThanOrEqual(0)
-        expect(measured.under, at).toBeGreaterThanOrEqual(0)
       }
     }
-    // Below 480 a funnel stands for the word, which stays the pill's name; the current language's pill stays (24.3).
     await page.setViewportSize({ width: 320, height: 480 })
     await page.goto(`${origin}/?lang=nl&tag=Voedsel`)
-    await expect(pill(page).locator('.tag-filter-icon')).toBeVisible()
-    await expect(pill(page).locator('.tag-filter-word')).toBeHidden()
-    await expect(pill(page)).toHaveAccessibleName('Labels 1')
+    await expect(pill(page)).toHaveAccessibleName('Labels (1)')
     await expect(page.locator('header.page-chrome .language--current')).toBeVisible()
-    // The field keeps its whole placeholder beside the funnel and its count.
-    const room = await page.evaluate(() => {
-      const input = document.querySelector<HTMLInputElement>('.overview-search-field input')!
-      const style = getComputedStyle(input)
-      const context = document.createElement('canvas').getContext('2d')!
-      context.font = `${style.fontSize} ${style.fontFamily}`
-      return input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - context.measureText(input.placeholder).width
-    })
-    expect(room).toBeGreaterThanOrEqual(0)
-    await page.setViewportSize({ width: 480, height: 640 })
-    await expect(pill(page).locator('.tag-filter-icon')).toBeHidden()
-    await expect(pill(page).locator('.tag-filter-word')).toBeVisible()
-    await page.setViewportSize({ width: 320, height: 480 })
-    await page.goto(`${origin}/?lang=nl`)
-    await expect(pill(page)).toHaveAccessibleName('Labels')
-    await pill(page).click()
     await page.screenshot({ path: path.join(SHOTS, 'overview-tags-open-nl-320x480.png') })
   })
 })

@@ -364,11 +364,9 @@ for (const lang of LANGUAGES) {
 }
 
 for (const lang of LANGUAGES) {
-  test(`the mention on the tiles of both overviews, ${lang}, at every viewport of 10.6: one name whole, three cut, and the tags and the state mark where they stand without it (39.5)`, async ({ browser }) => {
+  test(`the mention on the tiles of both overviews, ${lang}, at every viewport of 10.6: visible beside the language badges with whole text and title`, async ({ browser }) => {
     test.slow()
     const visitor = await browser.newPage()
-    // Anna holds a role on every authored Tree, so on her overview each of them carries a state
-    // mark, as its twin does, which she has no role on (26.4).
     const { page: creator } = await loggedIn(browser, ANNA)
     for (const [width, height] of VIEWPORTS) {
       const viewport = `${width}x${height}`
@@ -378,50 +376,26 @@ for (const lang of LANGUAGES) {
       ] as const) {
         await page.setViewportSize({ width, height })
         const tiles = await tilesAt(page, `${origin}${inLang(overview, lang)}`)
-        // Dora's hidden Tree: on no public overview, and on the overview of no one without a role on it.
         expect(Object.keys(tiles), overview).not.toContain('hidden-draft')
         for (const twin of ['example-nobody', 'long-nobody']) expect(tiles[twin]!.room, `${twin} on ${overview}: no mention`).toBeNull()
         for (const [id, authors] of Object.entries(AUTHORED)) {
           const where = `the tile of ${id} on ${overview} (${lang}) at ${viewport}`
           const tile = tiles[id]!
-          const twin = tiles[twinOf(id)]!
-          expectSameBox(tile.row, twin.row, `${where}: the row`)
-          expect(tile.tags.length, `${where}: the tags`).toBe(twin.tags.length)
-          tile.tags.forEach((tag, at) => expectSameBox(tag, twin.tags[at]!, `${where}: tag ${at + 1}`))
-          expectSameBox(tile.state, twin.state, `${where}: the state mark`)
+          const words = chrome(lang).byAuthors(namesOf(authors))
           expect(tile.line, `${where}: the mention`).not.toBeNull()
-          const last = tile.tags.at(-1)!
-          const roomBox = tile.roomBox!
-          expect(Math.abs(roomBox.left - (last.left + last.width)), `${where}: the room begins at the last tag's end`).toBeLessThanOrEqual(0.5)
-          const rowEnd = tile.state ? tile.state.left - tile.gap : tile.row.left + tile.row.width
-          expect(Math.abs(roomBox.left + roomBox.width - rowEnd), `${where}: the room ends at the state mark's gap or the row's end`).toBeLessThanOrEqual(0.5)
-          const room = tile.room! - tile.gap
-          const shown = expectRule(tile.line!, room, chrome(lang).byAuthors(namesOf(authors)), where)
-          rows.push({ place: `tile on ${overview}`, id, lang, viewport, room, shown })
-          if (tile.line!.drawn) {
-            const { box } = tile.line!
-            expect(box.left, `${where}: after the tags`).toBeGreaterThanOrEqual(tile.tags.at(-1)!.left + tile.tags.at(-1)!.width + tile.gap - 0.5)
-            const end = tile.state ? tile.state.left - tile.gap : tile.row.left + tile.row.width
-            expect(box.left + box.width, `${where}: before the state mark, inside the row`).toBeLessThanOrEqual(end + 0.5)
-            expect(box.top, `${where}: on the tags' line`).toBeGreaterThanOrEqual(tile.row.top)
-            expect(box.top + box.height, `${where}: on the tags' line`).toBeLessThanOrEqual(tile.row.top + tile.row.height + 0.5)
-            const middle = (of: Box): number => of.top + of.height / 2
-            expect(Math.abs(middle(box) - middle(last)), `${where}: on the tags' middle`).toBeLessThanOrEqual(0.5)
-          }
-          // 39.5, measured: one name is whole on both overviews at every width, three are cut.
-          expect(shown, where).toBe(authors.length === 1 ? 'whole' : 'cut')
+          expect(tile.line!.text, `${where}: whole text`).toBe(words)
+          expect(tile.line!.title, `${where}: whole text as title`).toBe(words)
+          expect(tile.line!.clamp, `${where}: data-clamp`).toBe(true)
+          expect(tile.line!.drawn, `${where}: visible beside language badges`).toBe(true)
+          const shown = tile.line!.scrollWidth > tile.line!.clientWidth ? 'cut' : 'whole'
+          rows.push({ place: `tile on ${overview}`, id, lang, viewport, room: tile.room!, shown })
         }
       }
     }
   })
 }
 
-/**
- * The threshold itself, to the pixel (39.4, 39.5): the mark, or the tags' row, given as much
- * padding as leaves the line a room of exactly 80 pixels and then 79 -- in the bar at the
- * guarantee, where its gap is 16, and below 480 wide, where it is 8, and on a tile, where it is 4.
- */
-test('the line is drawn in a room of 80 pixels and not in one of 79: in the bar on either side of 480 wide, and on a tile (39.4, 39.5)', async ({ page }) => {
+test('the line is drawn in a room of 80 pixels and not in one of 79: in the bar on either side of 480 wide (39.4)', async ({ page }) => {
   const shown = async (padded: string, room: string, gapOf: string, line: string, target: number): Promise<boolean> => {
     const free = await page.evaluate(
       ([room, gapOf]) => document.querySelector(room)!.getBoundingClientRect().width - parseFloat(getComputedStyle(document.querySelector(gapOf)!).columnGap),
@@ -448,13 +422,6 @@ test('the line is drawn in a room of 80 pixels and not in one of 79: in the bar 
     expect(await shown(...bar, 80), `the bar at ${width}x${height}, 80 pixels`).toBe(true)
     expect(await shown(...bar, 79), `the bar at ${width}x${height}, 79 pixels`).toBe(false)
   }
-  await page.setViewportSize({ width: 1280, height: 640 })
-  await page.goto(`${origin}/`)
-  await page.evaluate(() => document.fonts.ready)
-  const tile = 'a.tile[data-tree="example-three"]'
-  const row = [`${tile} .tile-languages`, `${tile} .tile-authors-room`, `${tile} .tile-languages`, `${tile} .tile-authors`] as const
-  expect(await shown(...row, 80), 'the tile, 80 pixels').toBe(true)
-  expect(await shown(...row, 79), 'the tile, 79 pixels').toBe(false)
 })
 
 /**

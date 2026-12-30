@@ -112,7 +112,9 @@ test.describe('which Trees, in what order, leading where (26.4)', () => {
     await expect(own.locator('.tile-authors')).toHaveAttribute('title', 'By Anna')
     const mention = (await own.locator('.tile-authors').boundingBox())!
     const mark = (await own.locator('.tile-state').boundingBox())!
-    expect(mention.x + mention.width).toBeLessThanOrEqual(mark.x)
+    const language = (await own.locator('.tile-language').first().boundingBox())!
+    expect(mark.y + mark.height).toBeLessThanOrEqual(mention.y)
+    expect(Math.abs(mention.y - language.y)).toBeLessThan(28)
     // The example Tree's only role holder is the administrator: no element, the row as before.
     await expect(anna.locator('.tile[data-tree="ai-act-example"] .tile-authors-room')).toHaveCount(0)
 
