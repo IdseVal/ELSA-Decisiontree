@@ -517,7 +517,7 @@ test.describe('40.5: the two buttons', () => {
     }
   })
 
-  test('the tab order: logout, the preview button, the to-do control, settings in the editor; the switch’s last link, the way back, the tree view in the preview', async ({ browser }) => {
+  test('the tab order: logout, the preview button, the to-do control, settings in the editor; the switch’s last link, the view toggle, the way back, the tree view in the preview', async ({ browser }) => {
     const { page } = await loggedIn(browser, ANNA)
     await page.goto(`${origin}${editor('hidden-draft', [top, 'full'])}`)
     await page.locator('header').getByRole('button', { name: 'Log out' }).focus()
@@ -530,6 +530,10 @@ test.describe('40.5: the two buttons', () => {
 
     await page.goto(`${origin}${preview('hidden-draft', [top, 'full'])}`)
     await page.locator('header .language-switch a[href]').last().focus()
+    await page.keyboard.press('Tab')
+    await expect(page.locator('header [data-view-option="bubble"]')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.locator('header [data-view-option="graph"]')).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.locator('.preview-back')).toBeFocused()
     await page.keyboard.press('Tab')
