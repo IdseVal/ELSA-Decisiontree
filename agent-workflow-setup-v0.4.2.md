@@ -6488,6 +6488,7 @@ After=network-online.target
 
 [Service]
 Type=simple
+KillMode=process
 WorkingDirectory=${REPO_ROOT}
 Environment=ORCA_MACHINE_ID=${MACHINE_ID}
 Environment=PATH=${HOME}/.local/bin:${HOME}/.antigravity/bin:/usr/local/bin:/usr/bin:/bin
