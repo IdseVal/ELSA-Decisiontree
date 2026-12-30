@@ -1964,142 +1964,52 @@ a.language:hover,
  * the column's one item.
  */
 .overview-page {
+  --overview-inset: 16px;
   display: flex;
   flex-direction: column;
+  min-height: 0;
   padding: 0;
 }
 
-/*
- * The box between the chrome bar and the disclaimer: it scrolls inside its own bounds and
- * the document never does -- the second exemption of 10.6, after the Carousel strip (26.3).
- * At 1280 x 640 it holds four columns and three rows: 4 x 280 + 3 x 20 = 1180 of 1232, and
- * 3 x 160 + 2 x 20 = 520 of 520.
- */
 .overview {
-  height: 100%;
-  padding: 24px;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 20px var(--overview-inset) 28px;
   overflow-x: hidden;
   overflow-y: auto;
 }
 
-/*
- * **[#272]** The search bar (26.5): a row of its own above the box and out of its scroll, so the
- * field stays in view while the tiles scroll, and the box -- a scroll container in a column --
- * shrinks by the row. The field is one column wide at the grid's inset, so the tag filter (#273)
- * can take the next column beside it. The chrome bar's pill (24.3), at the body's 16 pixels: below
- * 16 a phone's browser zooms the page into a field it focuses.
- */
-.overview-search {
-  flex: none;
-  display: flex;
-  gap: 20px;
-  padding: 16px 24px 0;
+@media (min-width: 640px) {
+  .overview-page {
+    --overview-inset: 24px;
+  }
+
+  .overview {
+    padding: 24px var(--overview-inset) 32px;
+  }
 }
 
-.overview-search-field {
-  position: relative;
-  display: block;
-  width: min(280px, 100%);
-  min-width: 0;
+@media (min-width: 1024px) {
+  .overview-page {
+    --overview-inset: 32px;
+  }
+
+  .overview {
+    padding: 24px var(--overview-inset) 36px;
+  }
 }
 
-.overview-search-field svg {
-  position: absolute;
-  top: 10px;
-  left: 13px;
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: var(--elsa-text-muted);
-  stroke-width: 2.25;
-  stroke-linecap: round;
-  pointer-events: none;
-}
-
-.overview-search-field input {
-  display: block;
-  width: 100%;
-  height: 36px;
-  padding: 0 14px 0 37px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--elsa-surface);
-  color: var(--elsa-text);
-  font: inherit;
-  font-size: var(--body);
-  transition: border-color 160ms var(--ease);
-}
-
-.overview-search-field input::placeholder {
-  color: var(--elsa-text-muted);
-  opacity: 1;
-}
-
-.overview-search-field input:hover {
-  border-color: var(--accent-secondary-read);
-}
-
-/* The field 16 from the tiles, as it is from the chrome bar. */
-.overview-search + .overview {
+.overview-discovery + .overview {
   padding-top: 16px;
 }
 
-/* **[#213]** The sentence at the box's inset, in line with the tiles. */
 .overview-page .admin-note {
-  padding: 24px 24px 0;
+  width: 100%;
+  max-width: calc(1440px + 2 * var(--overview-inset));
+  margin-inline: auto;
+  padding: 16px var(--overview-inset) 0;
 }
 
-.tiles {
-  display: grid;
-  /* 280 wide, as many as fit; a box narrower than one column -- a phone with a scrollbar --
-     gets one column of its own width rather than a row wider than itself. */
-  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 280px));
-  gap: 20px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/*
- * One Tree (26.1): the Option button's look at a larger size -- `surface`, outlined in the
- * rule shade, a wash of `accent` on hover. Its 160 pixels hold, top to bottom, the logo,
- * two lines of title, the description and the language tags: 12 + 48 + 4 + 60 + 4 + 18 + 12
- * and the outline without a logo; with one, the 32-pixel logo and its gap take two of the
- * description's three lines.
- */
-.tile {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  height: 160px;
-  padding: 12px 15px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  color: var(--elsa-text);
-  background: var(--elsa-surface);
-  text-decoration: none;
-  transition: border-color 160ms var(--ease), background-color 160ms var(--ease);
-}
-
-.tile:hover {
-  border-color: var(--accent-read);
-  background: var(--wash);
-}
-
-.tile-logo {
-  flex: none;
-  display: block;
-  height: 32px;
-  width: auto;
-  max-width: 100%;
-  object-fit: contain;
-  object-position: left center;
-}
-
-/*
- * The two cut texts of 26.1: a clamp, with an ellipsis, is the design and not an overflow,
- * so `data-clamp` is what the no-scroll walk reads them by (10.6).
- */
 .tile-title,
 .tile-description {
   display: -webkit-box;
@@ -2109,181 +2019,69 @@ a.language:hover,
 }
 
 .tile-title {
-  flex: none;
-  font-family: var(--elsa-font-heading);
-  font-size: 18px;
-  line-height: 24px;
-  font-weight: 700;
   -webkit-line-clamp: 2;
 }
 
 .tile-description {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--elsa-text-muted);
   -webkit-line-clamp: 3;
 }
 
-.tile-logo ~ .tile-description {
-  -webkit-line-clamp: 1;
-}
-
-.tile-languages {
-  display: flex;
-  gap: 4px;
-  margin-top: auto;
-}
-
-.tile-language {
-  padding: 0 5px;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  font-size: 11px;
-  line-height: 16px;
-  letter-spacing: 0.04em;
-  color: var(--elsa-text-muted);
-}
-
-/*
- * **[#197]** The mention of the Tree's Authors on its tile (39.5): after the tags and before the
- * creators' state mark, at the tags' type, on their line. Its room takes the row's free space and
- * cancels the row's gap, so the tags and the mark stand where they stand without it; the line is
- * cut where the room ends and not drawn under 80 pixels, the gap of 4 included in the query.
- */
 .tile-authors-room {
-  flex: 1 1 0;
-  align-self: center;
+  flex: 1 1 80px;
   min-width: 0;
-  margin-left: -4px;
-  container-type: inline-size;
 }
 
 .tile-authors {
   display: block;
-  margin-left: 4px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--elsa-text-muted);
 }
 
-@container (width < 84px) {
-  .tile-authors {
-    display: none;
-  }
-}
-
-/* No Tree is served: one sentence, in the chrome language (26, ADR-133-overview-tiles 6). */
-.overview-empty {
-  margin: 40px auto;
-  max-width: var(--bubble-width);
-  text-align: center;
-  color: var(--elsa-text-muted);
-}
-
-/*
- * **[#273]** The overview's tag filter (26.6): a pill in the search bar's row, in the column after
- * the field (26.5), as tall and as round as the field. Its list drops from the pill's right end
- * over the grid -- from the right, since the pill stands right of a 280-pixel field and a list
- * hung from its left end would leave a narrow window -- and scrolls inside its own bounds when the
- * tags outnumber the window. It is shut until asked for.
- */
-.tag-filter {
+.discovery-noscript-facet {
   position: relative;
-  flex: none;
 }
 
-.tag-filter-button {
-  display: flex;
-  align-items: center;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--elsa-surface);
-  color: var(--elsa-text);
-  font-size: var(--body);
+.discovery-noscript-facet > summary {
   list-style: none;
-  cursor: pointer;
-  transition: border-color 160ms var(--ease);
 }
 
-.tag-filter-button:hover,
-.tag-filter[open] > .tag-filter-button {
-  border-color: var(--accent-secondary-read);
-}
-
-.tag-filter-button::-webkit-details-marker {
+.discovery-noscript-facet > summary::-webkit-details-marker {
   display: none;
 }
 
-/* The funnel is the pill's below 480 pixels wide only, where it stands for the word. */
-.tag-filter-icon {
-  display: none;
-  width: 12px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-
-/* How many tags are ticked, after the word, in the colours of the + tile's `accent-secondary`. */
-.tag-filter-count {
-  display: inline-block;
-  min-width: 16px;
-  margin-left: 6px;
-  padding: 0 4px;
-  border-radius: 999px;
-  font-size: 11px;
-  line-height: 16px;
-  text-align: center;
-  color: var(--elsa-on-accent-secondary);
-  background: var(--elsa-accent-secondary);
-}
-
-/*
- * Shut, out of layout: Chromium lays a closed <details>' content out in a contained slot, which
- * would be the list's containing block and put it beside the pill, where the page's measures
- * (10.6) find it.
- */
-.tag-filter:not([open]) > .tag-filter-panel {
+.discovery-noscript-facet:not([open]) > .discovery-noscript-panel {
   display: none;
 }
 
-/*
- * At most the window less the 16-pixel inset on each side, so that from the pill's right end it
- * never passes the left edge; at most as tall as the window under the field less 140 pixels, the
- * row above the pill and a three-line disclaimer under the grid at 320 pixels wide.
- */
-.tag-filter-panel {
+.discovery-noscript-panel {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
-  z-index: 3;
-  width: max-content;
+  left: 0;
+  z-index: 40;
   min-width: 200px;
-  max-width: min(320px, calc(100vw - 32px));
-  max-height: calc(100dvh - var(--chrome-row) - 140px);
+  max-width: min(300px, calc(100vw - 32px));
+  max-height: calc(100dvh - var(--chrome-row) - 160px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px 16px;
+  padding: 12px 14px;
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: 14px;
   background: var(--elsa-surface);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--elsa-text) 14%, transparent);
+  box-shadow: var(--elevation-soft);
 }
 
-.tag-filter-panel fieldset {
+.discovery-noscript-panel fieldset {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.tag-filter-panel legend {
+.discovery-noscript-panel legend {
   margin-bottom: 8px;
   padding: 0;
   font-size: var(--small);
@@ -2291,16 +2089,16 @@ a.language:hover,
   color: var(--elsa-text-muted);
 }
 
-.tag-filter-panel ul {
+.discovery-noscript-panel ul {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.tag-filter-panel label {
+.discovery-noscript-panel label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2311,38 +2109,12 @@ a.language:hover,
   cursor: pointer;
 }
 
-.tag-filter-panel input[type='checkbox'] {
+.discovery-noscript-panel input[type='checkbox'] {
   flex: none;
   width: 16px;
   height: 16px;
   margin: 0;
   accent-color: var(--elsa-accent-secondary);
-}
-
-.tag-filter-actions:has(.tag-filter-all, .tag-filter-apply) {
-  display: flex;
-  gap: 12px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--rule-soft);
-}
-
-.tag-filter-all {
-  font-size: var(--small);
-  line-height: var(--small-line);
-  color: var(--elsa-text);
-}
-
-/* The narrowest phones: a 280-pixel column still fits in the box, padded 16 instead of 24. */
-@media (max-width: 359px) {
-  .overview {
-    padding: 16px;
-  }
-
-  .overview-page .admin-note,
-  .overview-search {
-    padding: 16px 16px 0;
-  }
 }
 
 /* --- the admin area's Tree-less pages (24.3, 25) ----------------------------------- */
@@ -2704,41 +2476,6 @@ fieldset:disabled .admin-submit {
 }
 
 /* --- the creators' overview and the new-Tree form (26.4, 27) ----------------------- */
-
-/* The + tile (26.4): the tile's box outlined dashed, a 48-pixel `+`, the words under it. */
-.tile--new {
-  align-items: center;
-  justify-content: center;
-  border-style: dashed;
-  font-family: var(--elsa-font-heading);
-  font-weight: 700;
-}
-
-/* A 48-pixel glyph on the font's own line: the heading stack's ascent and descent take 56. */
-.tile-plus {
-  font-size: 48px;
-  line-height: normal;
-  font-weight: 400;
-  color: var(--accent-secondary-read);
-}
-
-/* The state mark in the bottom right corner (26.4): a dot and one word. */
-.tile-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  font-size: 11px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.tile-state-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
 
 .tile-state--published {
   color: var(--accent-secondary-read);
@@ -3583,27 +3320,6 @@ fieldset:disabled .admin-submit {
   .page-chrome {
     padding: 0 8px;
     gap: 8px;
-  }
-
-  /*
-   * **[#273]** Below 480 the tag pill draws a funnel for its word, which stays its name for a
-   * screen reader (its `aria-label`), and stands 8 pixels from the field: the field keeps the room
-   * for its placeholder (26.5).
-   */
-  .overview-search {
-    gap: 8px;
-  }
-
-  .tag-filter-button {
-    padding: 0 12px;
-  }
-
-  .tag-filter-icon {
-    display: inline-block;
-  }
-
-  .tag-filter-word {
-    display: none;
   }
 
   .share-said {

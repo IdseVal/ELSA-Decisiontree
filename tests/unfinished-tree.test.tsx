@@ -213,7 +213,7 @@ describe('V-L10N: a text the Tree lacks in the language on screen is read in the
     const tree = await served('untitled', 'must NOT have fewer than 1 characters', (raw) => {
       raw.title = both('', '')
     })
-    expect(renderToStaticMarkup(<Tile tree={tree} lang="en" />)).toContain('<span class="tile-title" data-clamp="">untitled</span>')
+    expect(renderToStaticMarkup(<Tile tree={tree} lang="en" />)).toMatch(/<span class="tile-title[^"]*" data-clamp="">untitled<\/span>/)
     expect(renderToStaticMarkup(<Logo treeId="untitled" theme={undefined} title={tree.manifest.title} lang="en" />)).toBe('<span class="tree-title" data-clamp="" title=""></span>')
     expect(JSON.stringify(await pageGraph(tree, (await tree.getNode('start'))!, 'en', BASE))).toContain('"@type":"Dataset","@id":"https://example.org/untitled#dataset","name":"untitled"')
     expect(llmsTxt([{ tree, rootDescription: '' }], BASE)).toContain('- [untitled](https://example.org/untitled/start)')
@@ -223,8 +223,8 @@ describe('V-L10N: a text the Tree lacks in the language on screen is read in the
     const tree = await served('half-titled', 'must NOT have fewer than 1 characters', (raw) => {
       raw.title.nl = ''
     })
-    expect(renderToStaticMarkup(<Tile tree={tree} lang="nl" />)).toContain('<span class="tile-title" data-clamp="" lang="en">A small Tree</span>')
-    expect(renderToStaticMarkup(<Tile tree={tree} lang="en" />)).toContain('<span class="tile-title" data-clamp="">A small Tree</span>')
+    expect(renderToStaticMarkup(<Tile tree={tree} lang="nl" />)).toMatch(/<span class="tile-title[^"]*" data-clamp="" lang="en">A small Tree<\/span>/)
+    expect(renderToStaticMarkup(<Tile tree={tree} lang="en" />)).toMatch(/<span class="tile-title[^"]*" data-clamp="">A small Tree<\/span>/)
   })
 })
 

@@ -103,6 +103,31 @@ describe('the chrome strings', () => {
     expect([chrome('nl').preview, chrome('nl').backToEditor]).toEqual(['Voorbeeld', 'Terug naar de editor'])
   })
 
+  test('multi-facet overview discovery chrome keys match frozen spec in both languages', () => {
+    const en = chrome('en')
+    const nl = chrome('nl')
+    expect([en.filterByCreator, en.filterByLab, en.filterByLanguage, en.applyFilters, en.clearFilters]).toEqual([
+      'Creator',
+      'Lab',
+      'Language',
+      'Apply filters',
+      'Clear all filters',
+    ])
+    expect([nl.filterByCreator, nl.filterByLab, nl.filterByLanguage, nl.applyFilters, nl.clearFilters]).toEqual([
+      'Maker',
+      'Lab',
+      'Taal',
+      'Filters toepassen',
+      'Alle filters wissen',
+    ])
+    expect(en.removeFilter('Agrifood')).toBe('Remove filter Agrifood')
+    expect(nl.removeFilter('Agrifood')).toBe('Verwijder filter Agrifood')
+    expect(en.showingTrees(2, 5)).toBe('Showing 2 of 5 decision trees')
+    expect(nl.showingTrees(2, 5)).toBe('2 van 5 beslisbomen getoond')
+    expect(en.noMatch).toBe('No decision tree matches your search and filters.')
+    expect(nl.noMatch).toBe('Geen beslisboom past bij je zoekopdracht en filters.')
+  })
+
   test('bubbleShape chrome strings match application.md 3.2 in en and nl (#286)', () => {
     const en = chrome('en')
     const nl = chrome('nl')

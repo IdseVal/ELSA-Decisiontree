@@ -125,9 +125,10 @@ test('**[#279]** the demo server\'s case: a tag written in English alone on a pu
 
   for (const query of ['', '?lang=nl']) {
     await page.goto(`${origin}/${query}`)
-    await page.locator('.tag-filter > summary').click()
-    await expect(page.locator('.tag-filter-panel').getByRole('checkbox', { name: 'Test' })).toBeVisible()
-    await page.locator('.tag-filter-panel').getByRole('checkbox', { name: 'Test' }).check()
+    await page.locator('[data-facet-trigger="tag"]').click()
+    const option = page.locator('[data-discovery-facet="tag"] label', { hasText: 'Test' })
+    await expect(option).toBeVisible()
+    await option.click()
     await expect(page.locator('a.tile:visible')).toHaveCount(1)
     await expect(page.locator('a.tile:visible')).toHaveAttribute('data-tree', 'demo-tags')
   }
