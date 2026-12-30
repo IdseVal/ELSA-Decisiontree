@@ -26,6 +26,7 @@ export async function POST(request: Request): Promise<Response> {
       body.name as string,
       body.email as string,
       body.password as string,
+      body.labId === undefined ? null : (body.labId as string | null),
     )
     return json(publicOf(account), 201)
   } catch (error) {

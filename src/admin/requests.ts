@@ -87,6 +87,25 @@ export async function uploadedFile(request: Request): Promise<{ bytes: Uint8Arra
   return { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name }
 }
 
+/** Parses a multipart logo upload (`file` + optional `alt` string) under the 5 MiB byte cap. */
+export async function uploadedLogo(request: Request): Promise<{ bytes: Uint8Array; name: string; alt: string | undefined } | Response> {
+  const body = await readCapped(request, MAX_IMAGE_BYTES + MULTIPART_OVERHEAD)
+  if (body === null) return refuse(413, 'too-large', 'file')
+  let form: FormData
+  try {
+    form = await new Response(new Blob([body as Uint8Array<ArrayBuffer>]), {
+      headers: { 'Content-Type': request.headers.get('content-type') ?? '' },
+    }).formData()
+  } catch {
+    return refuse(422, 'malformed', 'file')
+  }
+  const file = [...form.values()].find((value): value is File => typeof value !== 'string') ?? null
+  if (!file) return refuse(422, 'malformed', 'file')
+  const rawAlt = form.get('alt')
+  const alt = typeof rawAlt === 'string' ? rawAlt : undefined
+  return { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name, alt }
+}
+
 /**
  * The JSON object a write carries, or its refusal: 413 above `MAX_BODY_BYTES`, 422 for a body
  * that is not one JSON object or holds a string longer than `MAX_STRING` code points.

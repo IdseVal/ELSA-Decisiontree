@@ -417,6 +417,33 @@ export interface Chrome {
   byAuthors: (names: string[]) => string
   /** **[#197]** The account page's notice under the name field, on every page but the administrator's (39.8). */
   nameShownPublicly: string
+  labs: string
+  newLab: string
+  labName: string
+  labNameLength: string
+  labNameTaken: string
+  labLogo: string
+  uploadLabLogo: string
+  replaceLabLogo: string
+  removeLabLogo: string
+  labLogoTypeRefused: string
+  labLogoDimensionsRefused: string
+  renameLab: string
+  archiveLab: string
+  reactivateLab: string
+  archived: string
+  deleteLab: string
+  confirmDeleteLab: (name: string) => string
+  labInUse: string
+  noLabs: string
+  lab: string
+  noLab: string
+  setLab: string
+  yourLab: (name: string) => string
+  yourLabNone: string
+  labHelp: string
+  labNotFound: string
+  labInactive: string
 }
 
 /** **[#197]** `names` as one list, a comma between all but the last two, which `and` joins (39.4). */
@@ -677,7 +704,34 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     removeTag: 'Remove tag',
     tagTaken: 'This tree has that tag already.',
     byAuthors: (names) => `By ${listed(names, 'and')}`,
-    nameShownPublicly: 'Shown on the public pages of the trees you create or collaborate on.',
+    nameShownPublicly: 'Your name and associated lab are shown on the public pages of the trees you create or collaborate on.',
+    labs: 'Labs',
+    newLab: 'New lab',
+    labName: 'Lab name',
+    labNameLength: 'A lab name is 1 to 80 characters.',
+    labNameTaken: 'Another lab has this name.',
+    labLogo: 'Lab logo',
+    uploadLabLogo: 'Upload logo',
+    replaceLabLogo: 'Replace logo',
+    removeLabLogo: 'Remove logo',
+    labLogoTypeRefused: 'This file type is refused: PNG, JPEG or WebP.',
+    labLogoDimensionsRefused: 'This image is too large in pixels: at most 4096 × 4096.',
+    renameLab: 'Rename',
+    archiveLab: 'Archive',
+    reactivateLab: 'Reactivate',
+    archived: 'Archived',
+    deleteLab: 'Delete lab',
+    confirmDeleteLab: (name) => `Delete "${name}" and its logo? This cannot be undone.`,
+    labInUse: 'This lab is still linked to accounts or trees. Archive it or unlink them first.',
+    noLabs: 'No labs created yet.',
+    lab: 'Lab',
+    noLab: 'No lab',
+    setLab: 'Set lab',
+    yourLab: (name) => `Associated lab: ${name}.`,
+    yourLabNone: 'Not associated with a lab.',
+    labHelp: 'Ask your administrator to change your lab.',
+    labNotFound: 'This lab does not exist.',
+    labInactive: 'This lab is archived and cannot be assigned.',
   },
   nl: {
     options: 'Wat hieronder valt',
@@ -931,7 +985,34 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     removeTag: 'Label verwijderen',
     tagTaken: 'Deze boom heeft dat label al.',
     byAuthors: (names) => `Door ${listed(names, 'en')}`,
-    nameShownPublicly: "Wordt getoond op de openbare pagina's van de bomen die u maakt of waaraan u meewerkt.",
+    nameShownPublicly: "Uw naam en gekoppelde lab worden getoond op de openbare pagina's van de bomen die u maakt of waaraan u meewerkt.",
+    labs: 'Labs',
+    newLab: 'Nieuw lab',
+    labName: 'Naam van het lab',
+    labNameLength: 'Een labnaam is 1 tot 80 tekens.',
+    labNameTaken: 'Een ander lab heeft deze naam.',
+    labLogo: 'Lablogo',
+    uploadLabLogo: 'Logo uploaden',
+    replaceLabLogo: 'Logo vervangen',
+    removeLabLogo: 'Logo verwijderen',
+    labLogoTypeRefused: 'Dit bestandstype wordt geweigerd: PNG, JPEG of WebP.',
+    labLogoDimensionsRefused: 'Deze afbeelding heeft te veel pixels: maximaal 4096 × 4096.',
+    renameLab: 'Hernoemen',
+    archiveLab: 'Archiveren',
+    reactivateLab: 'Heractiveren',
+    archived: 'Gearchiveerd',
+    deleteLab: 'Lab verwijderen',
+    confirmDeleteLab: (name) => `"${name}" en het bijbehorende logo verwijderen? Dit kan niet ongedaan worden gemaakt.`,
+    labInUse: 'Dit lab is nog gekoppeld aan accounts of bomen. Archiveer het of ontkoppel ze eerst.',
+    noLabs: 'Nog geen labs aangemaakt.',
+    lab: 'Lab',
+    noLab: 'Geen lab',
+    setLab: 'Lab instellen',
+    yourLab: (name) => `Gekoppeld lab: ${name}.`,
+    yourLabNone: 'Niet gekoppeld aan een lab.',
+    labHelp: 'Vraag uw beheerder om uw lab te wijzigen.',
+    labNotFound: 'Dit lab bestaat niet.',
+    labInactive: 'Dit lab is gearchiveerd en kan niet worden toegewezen.',
   },
 }
 

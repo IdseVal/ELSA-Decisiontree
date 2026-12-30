@@ -24,9 +24,10 @@ import { ThemePanel, type ThemeWords } from '../../../../../../editor/ThemePanel
 import { TagsField } from '../../../../../../editor/TagsField.tsx'
 import { FONT_LIBRARY, FONT_LICENCES, libraryEntry } from '../../../../../../fonts.ts'
 import { Todo, TodoButton, type TodoWords } from '../../../../../../editor/Todo.tsx'
-import type { Account } from '../../../../../../store/accounts.ts'
+import type { Account, ActiveAccountSummary } from '../../../../../../store/accounts.ts'
 import type { TreeEntry } from '../../../../../../store/drafts.ts'
 import { isStoreError } from '../../../../../../store/errors.ts'
+import type { Labs } from '../../../../../../store/labs.ts'
 import { DEFAULT_COLOURS } from '../../../../../../theme.ts'
 import type { Draft } from '../../../../../../tree/loader.ts'
 import { adminHref, adminThemeHref, parseUrl, rootHref, type PageAddress } from '../../../../../../url.ts'
@@ -54,7 +55,7 @@ export default async function EditorPage({ params }: Props) {
   const { lang: segment, tree: treeId, path } = await params
   const session = await pageSession()
   if (!session) return <LoginPage lang={chromeLanguage(segment)} />
-  const { drafts, accounts } = await store()
+  const { drafts, accounts, labs } = await store()
   let draft: Draft
   try {
     drafts.permitted(session.account, treeId, 'read')
@@ -132,7 +133,7 @@ export default async function EditorPage({ params }: Props) {
       {/* **[#176]** Out of the bar, over the page under its top right corner, and next after it in the tab order (33.1). */}
       <div className="editor-float" data-editor-ui="">
         <TodoSheet entry={entry} draft={draft} address={address} role={role} ui={ui} />
-        <TopPanel entry={entry} draft={draft} address={address} role={role} accounts={accounts} ui={ui} />
+        <TopPanel entry={entry} draft={draft} address={address} role={role} accounts={accounts} labs={labs} ui={ui} />
       </div>
       <main>
         <noscript>
@@ -157,17 +158,25 @@ function TopPanel({
   address,
   role,
   accounts,
+  labs,
   ui,
 }: {
   entry: TreeEntry
   draft: Draft
   address: PageAddress
   role: PanelRole
-  accounts: { get(id: string): Account | null; all(): Account[]; listActive(): Pick<Account, 'id' | 'name'>[] }
+  accounts: { get(id: string): Account | null; all(): Account[]; listActive(): ActiveAccountSummary[] }
+  labs: Pick<Labs, 'get'>
   ui: Chrome
 }) {
   const people = [entry.meta.creator, ...entry.meta.collaborators]
   const names = Object.fromEntries(people.map((id) => [id, accounts.get(id)?.name ?? id]))
+  const labNames = Object.fromEntries(
+    people.map((id) => {
+      const labId = accounts.get(id)?.labId ?? null
+      return [id, labId ? (labs.get(labId)?.name ?? null) : null]
+    }),
+  )
   const words = panelWords(ui)
   const uiLang = chromeLang(address.lang)
   return (
@@ -189,6 +198,7 @@ function TopPanel({
             publishedAt={entry.meta.publishedAt ?? null}
             accounts={accounts.listActive()}
             names={names}
+            labNames={labNames}
             publicHref={rootHref(draft, address.lang)}
             languages={draft.manifest.languages}
             lang={address.lang}

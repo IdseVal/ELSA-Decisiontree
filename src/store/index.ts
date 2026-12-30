@@ -18,13 +18,16 @@ import type {
 } from '../tree/types.ts'
 import { isMapping } from '../tree/validate.ts'
 import { openAccounts, type Account, type Accounts } from './accounts.ts'
-import { authorsOf } from './authors.ts'
+import { publicAuthorsOf, type PublicAuthor } from './authors.ts'
 import { isReservedTreeId, openDrafts, RESERVED_TREE_IDS, type Drafts } from './drafts.ts'
+import { openLabs, type LabReferences, type Labs, type PublicLab } from './labs.ts'
 import { loginLimit, type LoginLimit } from './login-limit.ts'
+import { labsOf, normalizePanelLogo, panelLogoFilePath, resolvePanelLogo, themeLogoOf, type ResolvedPanelLogo } from './panel-logo.ts'
 import { openSessions, type Sessions } from './sessions.ts'
 import { writeAtomic } from './write.ts'
 
 export { RESERVED_TREE_IDS }
+export type { PublicAuthor, PublicLab, ResolvedPanelLogo }
 
 const RETIRED: Readonly<Record<string, string>> = {
   ELSA_TREE:
@@ -40,17 +43,27 @@ export interface Refused {
   reason: string
 }
 
-export interface Store {
+export interface PublicStoreSurface {
   published(id: string): Tree | null
   publishedIds(): TreeId[]
+  publicLab(id: string): PublicLab | null
+  authorsOfTree(id: string): PublicAuthor[]
   authors(id: string): string[]
+  labsOfTree(id: string): PublicLab[]
+  panelLogoOfTree(id: string): ResolvedPanelLogo | null
+  labImagePath(labId: string, file: string): string | null
+  panelLogoImagePath(treeId: string, file: string): string | null
   resolveCrossTreeTarget(ref: { treeId: TreeId; nodeId: NodeId }): CrossTreeResolution
   graphTopology(id: string): GraphTopology | null
+}
+
+export interface Store extends PublicStoreSurface {
   draftGraphTopology(by: Account, id: string): GraphTopology
   externalTargetTrees(excludeTreeId?: string): ExternalTargetTree[]
   externalTargetNodes(treeId: string): ExternalTargetNodesResponse | null
   refused(): Refused[]
   swap(id: string, tree: Tree | null): void
+  labs: Labs
   accounts: Accounts
   sessions: Sessions
   loginLimit: LoginLimit
@@ -64,7 +77,17 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
   await takeLock(root)
   const treesDir = path.join(/* turbopackIgnore: true */ root, 'trees')
   await removeTemporaries(root, treesDir)
-  const accounts = await openAccounts(root, env)
+  let boundRefs: LabReferences = {
+    countAccounts: () => 0,
+    countActiveTrees: () => 0,
+    clearStaleTreeReferences: async () => undefined,
+  }
+  const labs = await openLabs(root, {
+    countAccounts: (labId) => boundRefs.countAccounts(labId),
+    countActiveTrees: (labId) => boundRefs.countActiveTrees(labId),
+    clearStaleTreeReferences: (labId) => boundRefs.clearStaleTreeReferences(labId),
+  })
+  const accounts = await openAccounts(root, env, labs)
   const admin = accounts.all().find((account) => account.administrator)!
   const sessions = await openSessions(root, accounts)
   if (accounts.adminPasswordReplaced) await sessions.endAll(admin.id)
@@ -95,13 +118,45 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
     const at = refused.findIndex((entry) => entry.id === id)
     if (at >= 0) refused.splice(at, 1)
   }
-  const { drafts, roles } = await openDrafts(treesDir, accounts, swap, (id) => served.has(id as TreeId))
+  const { drafts, roles, panelLogoContext, countActiveLabTrees, clearStaleLabReferences } = await openDrafts(
+    treesDir,
+    accounts,
+    swap,
+    (id) => served.has(id as TreeId),
+    labs,
+  )
+  boundRefs = {
+    countAccounts: (labId) => accounts.all().filter((account) => account.labId === labId).length,
+    countActiveTrees: countActiveLabTrees,
+    clearStaleTreeReferences: clearStaleLabReferences,
+  }
 
   const publishedIds = (): TreeId[] => [...served.keys()].sort()
 
-  const authors = (id: string): string[] => {
+  const authorsOfTree = (id: string): PublicAuthor[] => {
     const held = served.has(id as TreeId) ? roles(id) : null
-    return held ? authorsOf(held, accounts) : []
+    return held ? publicAuthorsOf(held, accounts, labs) : []
+  }
+
+  const authors = (id: string): string[] => authorsOfTree(id).map((author) => author.name)
+
+  const labsOfTree = (id: string): PublicLab[] => {
+    const held = served.has(id as TreeId) ? roles(id) : null
+    return held ? labsOf(held, accounts, labs) : []
+  }
+
+  const panelLogoOfTree = (id: string): ResolvedPanelLogo | null => {
+    const tree = served.get(id as TreeId)
+    const ctx = tree ? panelLogoContext(id) : null
+    if (!tree || !ctx) return null
+    return resolvePanelLogo({
+      treeId: id,
+      participatingLabs: labsOf(ctx.meta, accounts, labs),
+      choice: normalizePanelLogo(ctx.meta.panelLogo),
+      hasCustomFile: (file) => ctx.panelLogoFiles.has(file),
+      themeLogo: themeLogoOf(id, tree.manifest, 'public'),
+      hrefMode: 'public',
+    })
   }
 
   const resolveCrossTreeTarget = ({ treeId, nodeId }: { treeId: TreeId; nodeId: NodeId }): CrossTreeResolution => {
@@ -152,7 +207,7 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
         languages: tree.manifest.languages,
         defaultLanguage: tree.manifest.defaultLanguage,
         authors: authors(tree.id),
-        labs: [],
+        labs: labsOfTree(tree.id).map(({ id: labId, name }) => ({ id: labId, name })),
         nodeCount,
       })
     }
@@ -182,7 +237,18 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
   return {
     published: (id) => served.get(id as TreeId) ?? null,
     publishedIds,
+    publicLab: (id) => labs.publicLab(id),
+    authorsOfTree,
     authors,
+    labsOfTree,
+    panelLogoOfTree,
+    labImagePath: (labId, file) => labs.imagePath(labId, file),
+    panelLogoImagePath: (treeId, file) => {
+      if (!served.has(treeId as TreeId)) return null
+      const ctx = panelLogoContext(treeId)
+      if (!ctx) return null
+      return panelLogoFilePath(ctx.dir, normalizePanelLogo(ctx.meta.panelLogo), file, ctx.panelLogoFiles)
+    },
     resolveCrossTreeTarget,
     graphTopology,
     draftGraphTopology,
@@ -190,6 +256,7 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
     externalTargetNodes,
     refused: () => [...refused],
     swap,
+    labs,
     accounts,
     sessions,
     loginLimit: loginLimit(),
@@ -279,7 +346,17 @@ function isAlive(pid: number): boolean {
 }
 
 async function removeTemporaries(root: string, treesDir: string): Promise<void> {
-  const folders = [root, treesDir, ...(await listFolders(treesDir)).map((id) => path.join(/* turbopackIgnore: true */ treesDir, id))]
+  const labsDir = path.join(/* turbopackIgnore: true */ root, 'labs')
+  const treeIds = await listFolders(treesDir)
+  const labIds = await listFolders(labsDir)
+  const folders = [
+    root,
+    labsDir,
+    ...labIds.map((id) => path.join(/* turbopackIgnore: true */ labsDir, id)),
+    treesDir,
+    ...treeIds.map((id) => path.join(/* turbopackIgnore: true */ treesDir, id)),
+    ...treeIds.map((id) => path.join(/* turbopackIgnore: true */ treesDir, id, 'panel-logo')),
+  ]
   for (const folder of folders) {
     for (const name of await listNames(folder)) {
       if (name.endsWith('.tmp')) await rm(path.join(/* turbopackIgnore: true */ folder, name), { recursive: true, force: true })

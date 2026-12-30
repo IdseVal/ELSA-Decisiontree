@@ -27,6 +27,13 @@ export const IMAGE_TYPES: Record<string, string> = {
   svg: 'image/svg+xml',
 }
 
+/** Raster-only MIME types served for Lab logos and custom collaboration logos. */
+export const LOGO_TYPES: Readonly<Record<'png' | 'jpg' | 'webp', string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  webp: 'image/webp',
+}
+
 /** The types the theme route serves: a logo or icon, the one font format, **[#274]** and a background picture (3.6). */
 export const THEME_TYPES: Record<string, string> = {
   svg: 'image/svg+xml',

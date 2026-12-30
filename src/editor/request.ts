@@ -1,18 +1,31 @@
-/**
- * How the admin screens talk to the editor's API (docs/specs/application.md 20.6, 22.1): a
- * JSON body sent as `application/json` -- the type layer 2 of the CSRF check wants and no
- * HTML form can send -- from this origin, so the browser marks it `same-origin`.
- */
-
-/** The API's answer: its status and its JSON body, if it had one; null when the request never got one. */
 export interface Answer {
   status: number
-  /** `field` names where the accounts routes refuse; `violations` where the Tree routes do (22.3). */
-  body: { error?: string; field?: string | null; violations?: { keyPath: string }[] } | null
+  body: {
+    id?: string
+    error?: string
+    field?: string | null
+    violations?: { keyPath: string }[]
+    accounts?: number
+    trees?: number
+  } | null
 }
 
-/** Sends `body` to `url` with `method`; resolves null on a network failure, never rejects. */
-export async function send(method: 'GET' | 'POST' | 'PATCH', url: string, body?: unknown): Promise<Answer | null> {
+async function parseAnswer(response: Response): Promise<Answer> {
+  const text = await response.text()
+  let parsed: Answer['body'] = null
+  try {
+    parsed = text ? (JSON.parse(text) as Answer['body']) : null
+  } catch {
+    parsed = null
+  }
+  return { status: response.status, body: parsed }
+}
+
+export async function send(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  url: string,
+  body?: unknown,
+): Promise<Answer | null> {
   try {
     const response = await fetch(url, {
       method,
@@ -20,14 +33,22 @@ export async function send(method: 'GET' | 'POST' | 'PATCH', url: string, body?:
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
     })
-    const text = await response.text()
-    let parsed: Answer['body'] = null
-    try {
-      parsed = text ? (JSON.parse(text) as Answer['body']) : null
-    } catch {
-      parsed = null
-    }
-    return { status: response.status, body: parsed }
+    return await parseAnswer(response)
+  } catch {
+    return null
+  }
+}
+
+export async function upload(url: string, file: File): Promise<Answer | null> {
+  try {
+    const form = new FormData()
+    form.append('file', file)
+    const response = await fetch(url, {
+      method: 'POST',
+      body: form,
+      credentials: 'same-origin',
+    })
+    return await parseAnswer(response)
   } catch {
     return null
   }
