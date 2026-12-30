@@ -38,11 +38,14 @@ describe('the editor’s client components (34.4)', () => {
     const allowed = new Set([
       'tree/measure.ts',
       'tree/grammar.ts',
+      'tree/bubble-shape.ts',
       'markdown.ts',
       'contrast.ts',
       'lib/cn.ts',
       'components/Explainer.tsx',
       'components/slide-gate.ts',
+      'components/bubble-shape-context.ts',
+      'components/BubbleShape.tsx',
     ])
     for (const file of await files(path.join(src, 'editor'))) {
       const text = await readFile(file, 'utf8')
@@ -75,12 +78,17 @@ describe('the editor’s client components (34.4)', () => {
     expect(runtimeImports(await readFile(path.join(src, 'editor', 'Editor.tsx'), 'utf8'))).toContain('../components/slide-gate.ts')
   })
 
-  test('the four modules they import are pure: no node: module, no ajv, no schema', async () => {
-    for (const name of ['tree/measure.ts', 'tree/grammar.ts', 'markdown.ts', 'contrast.ts']) {
+  test('bubble-shape-context.ts imports nothing but React, and Editor.tsx fills it (#286)', async () => {
+    expect(runtimeImports(await readFile(path.join(src, 'components', 'bubble-shape-context.ts'), 'utf8'))).toEqual(['react'])
+    expect(runtimeImports(await readFile(path.join(src, 'editor', 'Editor.tsx'), 'utf8'))).toContain('../components/bubble-shape-context.ts')
+  })
+
+  test('the pure modules they import are pure: no node: module, no ajv, no schema', async () => {
+    for (const name of ['tree/measure.ts', 'tree/grammar.ts', 'tree/bubble-shape.ts', 'markdown.ts', 'contrast.ts']) {
       const imports = runtimeImports(await readFile(path.join(src, name), 'utf8'))
       expect(imports.filter((i) => i.startsWith('node:') || i.includes('ajv') || i.includes('schemas/')), name).toEqual([])
       for (const relative of imports.filter((i) => i.startsWith('.'))) {
-        expect(['tree/measure.ts', 'tree/grammar.ts'], `${name} imports ${relative}`).toContain(resolved(path.join(src, name), relative))
+        expect(['tree/measure.ts', 'tree/grammar.ts', 'tree/bubble-shape.ts'], `${name} imports ${relative}`).toContain(resolved(path.join(src, name), relative))
       }
     }
   })
