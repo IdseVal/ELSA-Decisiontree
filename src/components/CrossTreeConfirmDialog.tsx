@@ -26,6 +26,7 @@ export interface CrossTreeDialogWords {
 export interface CrossTreeConfirmDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  editorUi?: boolean
   words: CrossTreeDialogWords
   uiLang?: string
   verifying?: boolean
@@ -67,6 +68,7 @@ export async function verifyExternalTarget(
 export function CrossTreeConfirmDialog({
   open,
   onOpenChange,
+  editorUi = false,
   words,
   uiLang,
   verifying = false,
@@ -77,6 +79,7 @@ export function CrossTreeConfirmDialog({
     <MotionProvider>
       <AlertDialog open={open} onOpenChange={onOpenChange}>
         <AlertDialogContent
+          editorUi={editorUi}
           lang={uiLang}
           data-cross-tree-dialog=""
           className="w-[min(92vw,28rem)]"

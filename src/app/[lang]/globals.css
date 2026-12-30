@@ -6317,6 +6317,70 @@ body:has(.preview-back) [data-graph-search] {
   right: 12px;
 }
 
+[data-editor-graph-stage] [data-graph-search] {
+  top: 56px;
+  left: 12px;
+}
+
+body:has([data-editor-graph-stage]) main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 1279px) {
+  .editor-chrome .view-toggle-label {
+    display: none;
+  }
+
+  .editor-chrome .view-toggle-option {
+    padding: 3px 6px;
+    line-height: 14px;
+  }
+}
+
+@media (max-width: 479px) {
+  .editor-chrome:has(.editor-view-toggle) {
+    padding: 0 5px;
+    gap: 4px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .page-brand {
+    gap: 3px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .page-controls {
+    gap: 3px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .admin-nav {
+    gap: 3px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .language-switch ul {
+    gap: 2px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .editor-view-toggle {
+    padding: 1px;
+    gap: 1px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .view-toggle-option {
+    padding: 2px 3px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .language {
+    padding: 2px;
+    font-size: 10px;
+  }
+
+  .editor-chrome:has(.editor-view-toggle) .admin-link {
+    padding: 2px 3px;
+    font-size: 10px;
+  }
+}
+
 .view-toggle {
   display: inline-flex;
   align-items: center;
