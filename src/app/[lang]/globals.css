@@ -722,6 +722,105 @@ a.language:hover,
   background: var(--elsa-surface);
 }
 
+.bubble--shaped {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.bubble-shape-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 28px color-mix(in srgb, var(--elsa-scrim) 12%, transparent))
+    drop-shadow(0 3px 8px color-mix(in srgb, var(--elsa-scrim) 7%, transparent));
+}
+
+.bubble-shape-path {
+  fill: var(--elsa-surface);
+  stroke: var(--elsa-accent);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+
+.bubble--terminal .bubble-shape-path {
+  stroke: var(--accent-read);
+}
+
+.bubble-shape-content {
+  position: absolute;
+  top: var(--bubble-safe-top);
+  right: var(--bubble-safe-right);
+  bottom: var(--bubble-safe-bottom);
+  left: var(--bubble-safe-left);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bubble--shaped .bubble-text {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.bubble--shaped .bubble-text::after {
+  display: none;
+}
+
+.bubble-miniature {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.bubble-miniature-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--elsa-scrim) 10%, transparent));
+}
+
+.bubble-miniature-path {
+  fill: var(--elsa-surface);
+  stroke: var(--elsa-accent);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+
+.bubble-miniature[data-terminal="true"] .bubble-miniature-path {
+  stroke: var(--accent-read);
+}
+
+.bubble-miniature[data-active="true"] .bubble-miniature-path {
+  stroke: var(--elsa-accent-secondary);
+  stroke-width: 2.5px;
+}
+
+.bubble-miniature-content {
+  position: absolute;
+  inset: 14% 16%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  text-align: center;
+}
+
 /* From the top, not centred: the main image and the title sit at the same height on every Node (10.3). */
 .bubble-text {
   /* The containing block of an explainer panel, which never leaves the text area (10.8). */

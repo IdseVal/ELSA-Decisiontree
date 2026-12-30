@@ -36,8 +36,9 @@ import type { ReactNode } from 'react'
 import { shown, type Chrome, type ChromeString, type Shown } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
 import { richTextToHtml } from '../markdown.ts'
-import { linksOf, type DraftNode, type Node, type NodeContent, type Source } from '../tree/types.ts'
+import { linksOf, type BubbleShapeConfig, type DraftNode, type Node, type NodeContent, type Source } from '../tree/types.ts'
 import { PUBLIC_LINKS } from '../url.ts'
+import { BubbleShape } from './BubbleShape.tsx'
 import { Explainer } from './Explainer.tsx'
 import { Sheet, type SheetWords } from './Sheet.tsx'
 
@@ -71,6 +72,7 @@ export function Bubble({
   idPrefix = '',
   pictures = true,
   up,
+  bubbleShape,
   edit,
 }: {
   node: Node | DraftNode
@@ -90,19 +92,17 @@ export function Bubble({
    * arrow placed from the row floating above it.
    */
   up: ReactNode
+  bubbleShape?: BubbleShapeConfig
   /** Edit mode (34.1); absent on every public page. */
   edit?: EditMode
 }) {
   const links = linksOf(node)
   // **[#279]** An ending without words in any language draws no badge (19.4).
   const ending = links.terminal === undefined ? null : shown(links.terminal, lang, `${node.id}.terminal.label`, edit !== undefined)
-  return (
-    // `data-node` names the Node a Bubble draws, so a response can be counted in Nodes (11.5).
-    <article className={`bubble bubble--${node.kind}`} lang={lang} data-node={node.id}>
+  const rim = (
+    <>
       {up}
       {edit?.slots.stepButtons?.(node)}
-      {/* **[#179]** The ending's own words, Tree content in the page's language (36.1); the class
-          is still `outcome`, one class for every ending. */}
       {links.terminal !== undefined &&
         (edit?.slots.field?.(node, 'terminal.label', links.terminal[lang] ?? '', LIMIT.terminalLabel) ??
           (ending!.value !== '' && (
@@ -110,11 +110,12 @@ export function Bubble({
               {ending!.value}
             </p>
           )))}
-
-      <div className="bubble-text">
-        <Interior node={node} treeId={treeId} lang={lang} ui={ui} uiLang={uiLang} idPrefix={idPrefix} pictures={pictures} edit={edit} />
-      </div>
-    </article>
+    </>
+  )
+  return (
+    <BubbleShape shape={bubbleShape} className={`bubble bubble--${node.kind}`} lang={lang} nodeId={node.id} rim={rim}>
+      <Interior node={node} treeId={treeId} lang={lang} ui={ui} uiLang={uiLang} idPrefix={idPrefix} pictures={pictures} edit={edit} />
+    </BubbleShape>
   )
 }
 
