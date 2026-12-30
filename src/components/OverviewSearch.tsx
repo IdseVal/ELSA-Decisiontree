@@ -212,7 +212,7 @@ export function OverviewSearch({
                   <button
                     type="button"
                     onClick={() => setText('')}
-                    aria-label={ui.removeFilter(query.q.trim() || ui.searchTrees)}
+                    aria-label={ui.removeFilter(ui.searchTrees)}
                     className="absolute right-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-elsa-text-muted transition-colors duration-200 ease-elsa-tactile hover:bg-elsa-wash-secondary hover:text-elsa-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-elsa-accent-secondary-read"
                   >
                     <X size={13} weight="light" aria-hidden="true" />
