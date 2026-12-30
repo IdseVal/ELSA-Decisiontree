@@ -556,8 +556,10 @@ export function ThemePanel({
                     className="h-9 text-xs tabular-nums"
                   />
                   <Button variant="outline" size="sm" onClick={randomizeSeed} disabled={disabled} className="shrink-0">
-                    <Shuffle weight="light" className="size-4" aria-hidden="true" />
-                    {words.bubbleShapeRandomize}
+                    <span className="inline-flex items-center gap-1.5">
+                      <Shuffle weight="light" className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>{words.bubbleShapeRandomize}</span>
+                    </span>
                   </Button>
                 </div>
               </div>
