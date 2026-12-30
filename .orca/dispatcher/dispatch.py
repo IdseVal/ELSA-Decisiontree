@@ -251,6 +251,7 @@ LABEL_ESCALATED = "escalated"
 LABEL_NEEDS_HUMAN = "needs-human"
 LABEL_TESTED = "state:tested"
 LABEL_BLOCKED = "state:blocked"
+LABEL_WAITING = "state:waiting"   # v0.4.2: waiting on sibling PR or base branch advance; auto-wakes
 LABEL_TRIVIAL = "trivial"
 LABEL_COMPLEX = "complex"     # default name; `models.complex_label` may rename it
 HOST_LABEL_PREFIX = "host:"       # v0.4.1: explicit machine routing (`host:workstation`, `host:drecserver`)
@@ -259,6 +260,7 @@ HEARTBEAT_REF_PREFIX = "refs/orca/heartbeats/"
 REMOTE_HB_PREFIX = "refs/orca/remote-heartbeats/"
 _CLAIM_MARKER_RE = re.compile(r"<!--\s*orca:claim\s+host=([a-z0-9._-]+)\s+expires=(\d+)\s*-->")
 _CYCLE_MARKER_RE = re.compile(r"<!--\s*orca:(cycle=(\d+)|breaker-reset)\s*-->")
+_WAIT_MARKER_RE = re.compile(r"<!--\s*orca:wait-for-(?:pr=([0-9,\s]+)|dev=([0-9a-fA-F]{6,40}))\s*-->")
 
 # Every label the workflow uses. `doctor --fix` creates the missing ones.
 REQUIRED_LABELS: dict[str, tuple[str, str]] = {
@@ -268,6 +270,7 @@ REQUIRED_LABELS: dict[str, tuple[str, str]] = {
     LABEL_NEEDS_HUMAN: ("An agent needs the human: answer in the comments, then remove this label", "D93F0B"),
     LABEL_TESTED: ("Verifier passed (or docs-only/trivial); informational", "0E8A16"),
     LABEL_BLOCKED: ("Verifier or Reviewer sent the PR back; a fix run is dispatched", "D93F0B"),
+    LABEL_WAITING: ("Waiting on a sibling PR or base branch advance; auto-wakes with no human action", "1D76DB"),
     LABEL_TRIVIAL: ("Skips the Verifier, never the Reviewer", "C5DEF5"),
     "research": ("Issue type: routed to the Planner; facts + evidence as the deliverable", "5319E7"),
     "architecture": ("Issue type: routed to the Architect; contracts and ADRs", "5319E7"),
@@ -3308,6 +3311,56 @@ def _live_pr_verdict(pr_number: int) -> Optional[tuple[str, set[str]]]:
     return str(raw.get("state") or "OPEN").upper(), {l["name"] for l in raw.get("labels", [])}
 
 
+def parse_wait_markers(comments_text: str) -> tuple[list[int], str | None]:
+    """Return the latest `(wait_pr_numbers, wait_dev_sha)` declared in PR comments (v0.4.2).
+
+    Agents post `<!-- orca:wait-for-pr=298 -->` (or comma-separated PR numbers) or
+    `<!-- orca:wait-for-dev=f8d41f3 -->` alongside `state:waiting` so the dispatcher
+    auto-wakes the PR when the blocker lands instead of paging a human.
+    """
+    matches = list(_WAIT_MARKER_RE.finditer(comments_text or ""))
+    if not matches:
+        return [], None
+    last = matches[-1]
+    if last.group(1):
+        prs = sorted({int(tok.strip()) for tok in last.group(1).split(",") if tok.strip().isdigit()})
+        return prs, None
+    if last.group(2):
+        return [], last.group(2).lower()
+    return [], None
+
+
+def should_wake_waiting_pr(
+    wait_prs: list[int],
+    wait_dev_sha: str | None,
+    open_pr_numbers: set[int],
+    current_dev_sha: str,
+) -> tuple[bool, str]:
+    """Pure wake predicate for `state:waiting` PRs (v0.4.2); formally verified in CI.
+
+    Safety valve: a `state:waiting` PR with no valid marker wakes immediately so no PR
+    can ever deadlock waiting on nothing.
+    """
+    if wait_prs:
+        still_open = [n for n in wait_prs if n in open_pr_numbers]
+        if not still_open:
+            joined = ", ".join(f"#{n}" for n in wait_prs)
+            return True, f"dependency PR(s) {joined} closed/merged"
+        return False, f"waiting on open PR(s) {', '.join(f'#{n}' for n in still_open)}"
+    if wait_dev_sha:
+        cur = (current_dev_sha or "").strip().lower()
+        if cur and not cur.startswith(wait_dev_sha) and not wait_dev_sha.startswith(cur):
+            return True, f"base branch advanced past `{wait_dev_sha[:7]}` to `{cur[:7]}`"
+        return False, f"waiting for base branch to advance past `{wait_dev_sha[:7]}`"
+    return True, "no active wait marker found"
+
+
+def _origin_base_sha(base: str) -> str:
+    run(["git", "-C", str(REPO_ROOT), "fetch", "-q", "origin", base], timeout=60)
+    ok, out, _ = run(["git", "-C", str(REPO_ROOT), "rev-parse", f"origin/{base}"], timeout=15)
+    return out.strip().lower() if ok else ""
+
+
 def _reap_local_review_run(pr: PR, s: dict[str, Any], issue: Optional[Issue], cfg: dict[str, Any],
                            state: State, key: str) -> bool:
     """Monitor or reap an in-flight local `verify` or `review` run. Returns True if this PR
@@ -3516,6 +3569,33 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
             reset_breaker(state, issue.number, f"PR #{pr.number}: `escalated` removed from issue #{issue.number}")
             state.save()
 
+        # --- `state:waiting` auto-wake on sibling PR merge / base branch advance (v0.4.2) ---
+        if LABEL_WAITING in pr.labels:
+            fix = s.get("fix")
+            if fix and run_alive(int(fix.get("pid", 0))):
+                log.debug("PR #%s: waiting, letting the run that set state:waiting exit first", pr.number)
+                continue
+            comments = gh_recent_comments(pr.number, limit=15)
+            wait_prs, wait_dev_sha = parse_wait_markers(comments)
+            open_pr_nums = {p.number for p in obs.prs if p.number != pr.number}
+            base = cfg["branches"]["base"]
+            base_sha = _origin_base_sha(base) if wait_dev_sha else ""
+            wake, reason = should_wake_waiting_pr(wait_prs, wait_dev_sha, open_pr_nums, base_sha)
+            if not wake:
+                log.debug("PR #%s: state:waiting (%s)", pr.number, reason)
+                continue
+            act(f"PR #{pr.number}: auto-waking from state:waiting ({reason})",
+                lambda n=pr.number, r=reason, b=base: (
+                    gh_label("pr", n, add=[LABEL_BLOCKED], remove=[LABEL_WAITING]),
+                    gh_comment("pr", n,
+                               f"Auto-waking PR #{n}: {r}. Removing `state:waiting` so a fresh "
+                               f"fix run merges `origin/{b}`, re-verifies, and pushes.")))
+            for k in ("fix", "fix_done_seen", "blocked_handled", "advisory_done_oid"):
+                s.pop(k, None)
+            s["free_wake_cycle"] = True
+            state.save()
+            continue
+
         # --- conflicting with the base branch (v0.2.6) ------------------------------------
         # GitHub creates NO workflow run for a PR whose merge commit it cannot compute, so
         # a conflicting PR without `state:blocked` would sit "in CI" forever. Label it, so
@@ -3688,15 +3768,16 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                                 f"run starts now on the Verifier's list alone. If the Reviewer posts an "
                                 f"advisory list later, it is answered in the next round."))
                 s.pop("ci_wait_since", None)
-                # v0.2.19: a block the dispatcher applied itself because the PR CONFLICTS with
-                # the base branch is not a failed attempt: the merge run spends no cycle.
+                # v0.2.19 / v0.4.2: a conflict-merge block or a `state:waiting` auto-wake is
+                # not a failed attempt: the fix run spends no breaker cycle.
                 conflict_merge = bool(s.pop("conflict_block", None)) and pr.conflicting
+                free_cycle = conflict_merge or bool(s.pop("free_wake_cycle", None))
                 cycle = 1
                 if issue:
                     si = state.issue(issue.number)
                     gh_c = github_cycle_count(issue.number) if fleet_enabled(cfg) else 0
                     base_c = max(int(si.get("cycle", 1)), gh_c)
-                    cycle = (max(1, base_c) if conflict_merge else base_c + 1)
+                    cycle = (max(1, base_c) if free_cycle else base_c + 1)
                     si["cycle"] = cycle
                 if cycle > max_cycles:
                     def _esc(pr=pr, issue=issue):
@@ -3736,7 +3817,7 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                             return spawn_headless(wt_dir, brief, log_name, cfg, model)
                         kind = "conflict merge" if conflict_merge else "fix"
                         pid = act(f"PR #{pr.number}: blocked -> dispatch {kind} run on `{self_id}` (cycle {cycle}/{max_cycles}"
-                                  f"{', not counted' if conflict_merge else ''}, model {model or 'CLI default'})", _fix)
+                                  f"{', not counted' if free_cycle else ''}, model {model or 'CLI default'})", _fix)
                         if pid:
                             s["fix"] = {"pid": pid, "started": now_ms(), "log": log_name, "model": model,
                                         "head_oid": pr.head_oid}
@@ -4277,6 +4358,8 @@ def cmd_status(cfg: dict[str, Any], state: State) -> int:
             stage = f"verifying pid={vrun['pid']}"
         elif rrun and run_alive(int(rrun.get("pid", 0))):
             stage = f"{'advisory ' if rrun.get('advisory') else ''}reviewing pid={rrun['pid']}"
+        elif LABEL_WAITING in pr.labels:
+            stage = "waiting (auto-wake)"
         elif LABEL_BLOCKED in pr.labels:
             fix = s.get("fix")
             stage = "blocked (fix run live)" if fix and run_alive(int(fix.get("pid", 0))) else "blocked"
