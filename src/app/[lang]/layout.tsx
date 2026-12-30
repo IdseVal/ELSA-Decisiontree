@@ -4,7 +4,7 @@ import { pageSession } from '../../admin/authenticated.ts'
 import { chromeLanguage } from '../../chrome.ts'
 import { store } from '../../config.ts'
 import { isStoreError } from '../../store/errors.ts'
-import { parseUrl, REQUEST_PATH_HEADER, requested } from '../../url.ts'
+import { contentLanguage, parseUrl, REQUEST_PATH_HEADER, requested } from '../../url.ts'
 import './globals.css'
 
 /**
@@ -39,30 +39,28 @@ export default async function RootLayout({
  * content language too, read from the draft (40.3).
  */
 async function htmlLang(path: string, lang: string): Promise<string> {
-  const [first, second, ...rest] = path.split('/').filter((segment) => segment !== '')
+  const segments = path.split('/').filter((segment) => segment !== '')
+  const [first, second, ...rest] = segments
   if (first === 'admin' && (second === 'trees' || second === 'preview')) return draftLang(`/${rest.join('/')}`, lang)
-  const treeId = path.split('/').find((segment) => segment !== '')
+  const treeId = first
   const tree = treeId ? (await store()).published(treeId) : null
-  const address = tree && parseUrl(path, lang, tree)
+  if (!tree) return chromeLanguage(lang)
+  if (segments.length === 1 && tree.manifest.startPage) return contentLanguage(tree, lang)
+  const address = parseUrl(path, lang, tree)
   return address ? address.lang : chromeLanguage(lang)
 }
 
-/**
- * **[#205]** `<html lang>` at `/admin/trees/<path>` and `/admin/preview/<path>` (40.3): the
- * content language of the draft's page, for a caller with a role on its Tree -- the page's own
- * session, `permitted('read')`, the draft, `parseUrl` -- and the chrome language of the segment
- * for anyone else, so that no one without a role learns which languages a hidden Tree declares
- * or, through `parseUrl`, which paths are its Nodes; the chrome language too for a path that is
- * not a Node of the draft (the 404 page) and a draft that cannot be opened (19.5).
- */
 async function draftLang(path: string, lang: string): Promise<string> {
-  const treeId = path.split('/').find((segment) => segment !== '')
+  const segments = path.split('/').filter((segment) => segment !== '')
+  const treeId = segments[0]
   const session = treeId ? await pageSession() : null
   if (!treeId || !session) return chromeLanguage(lang)
   const { drafts } = await store()
   try {
     drafts.permitted(session.account, treeId, 'read')
-    const address = parseUrl(path, lang, drafts.draft(session.account, treeId))
+    const draft = drafts.draft(session.account, treeId)
+    if (segments.length === 1 && draft.manifest.startPage) return contentLanguage(draft, lang)
+    const address = parseUrl(path, lang, draft)
     return address ? address.lang : chromeLanguage(lang)
   } catch (error) {
     if (!isStoreError(error)) throw error

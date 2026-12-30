@@ -17,7 +17,7 @@
 import { chrome, shown as shownText } from '../chrome.ts'
 import { plainDescription } from '../markdown.ts'
 import type { Manifest } from '../tree/types.ts'
-import { contentLanguage, rootHref, themeHref } from '../url.ts'
+import { contentLanguage, entryHref, themeHref } from '../url.ts'
 import { TileAuthors } from './Authors.tsx'
 
 /** The state mark of 26.4: `notServable` is a published Tree the public routes refused (18.3). */
@@ -57,7 +57,7 @@ export function Tile({
     <li>
       <a
         className="tile"
-        href={href ?? (manifest ? rootHref({ id: tree.id, manifest }, lang) : undefined)}
+        href={href ?? (manifest ? entryHref({ id: tree.id, manifest }, lang) : undefined)}
         lang={shown === lang ? undefined : shown}
         data-tree={tree.id}
       >
