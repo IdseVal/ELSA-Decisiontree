@@ -6,10 +6,10 @@ import type {
   GraphTopologyNode,
 } from './types.ts'
 
-export const GRAPH_NODE_WIDTH = 228
-export const GRAPH_NODE_HEIGHT = 148
-export const GRAPH_PORTAL_WIDTH = 240
-export const GRAPH_PORTAL_HEIGHT = 112
+export const GRAPH_NODE_WIDTH = 244
+export const GRAPH_NODE_HEIGHT = 164
+export const GRAPH_PORTAL_WIDTH = 248
+export const GRAPH_PORTAL_HEIGHT = 120
 
 const PORTAL_PREFIX = 'portal:'
 const CLEARANCE_MARGIN = 28
@@ -134,8 +134,8 @@ export function layoutGraphTopology(
   const nodeHeight = options.nodeHeight ?? GRAPH_NODE_HEIGHT
   const portalWidth = options.portalWidth ?? GRAPH_PORTAL_WIDTH
   const portalHeight = options.portalHeight ?? GRAPH_PORTAL_HEIGHT
-  const ranksep = options.ranksep ?? 116
-  const nodesep = options.nodesep ?? 68
+  const ranksep = options.ranksep ?? 132
+  const nodesep = options.nodesep ?? 84
 
   const portals = new Map<string, GraphTopologyExternalTarget>()
   const portalSources = new Map<string, string[]>()
@@ -238,12 +238,25 @@ export function layoutGraphTopology(
         .map((src) => nodeMap.get(src))
         .filter((n): n is LayoutNode => n !== undefined)
       if (connected.length > 0) {
+        const minX = placed.reduce((acc, n) => Math.min(acc, n.x), Infinity)
+        const maxRightX = placed.reduce((acc, n) => Math.max(acc, n.x + n.width), -Infinity)
         const avgCenterX =
           connected.reduce((acc, n) => acc + n.x + n.width / 2, 0) / connected.length
+        const avgCenterY =
+          connected.reduce((acc, n) => acc + n.y + n.height / 2, 0) / connected.length
         const maxBottomY = connected.reduce((acc, n) => Math.max(acc, n.y + n.height), -Infinity)
-        base = {
-          x: roundCoord(avgCenterX - portalWidth / 2),
-          y: roundCoord(maxBottomY + ranksep),
+        const allBottom = placed.reduce((acc, n) => Math.max(acc, n.y + n.height), -Infinity)
+        if (maxBottomY >= allBottom - 40) {
+          base = {
+            x: roundCoord(avgCenterX - portalWidth / 2),
+            y: roundCoord(maxBottomY + ranksep * 0.85),
+          }
+        } else {
+          const placeLeft = avgCenterX <= (minX + maxRightX) / 2
+          base = {
+            x: roundCoord(placeLeft ? minX - portalWidth - nodesep : maxRightX + nodesep),
+            y: roundCoord(avgCenterY - portalHeight / 2),
+          }
         }
       }
     }

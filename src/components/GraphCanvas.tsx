@@ -148,6 +148,9 @@ const GraphStepNode = memo(function GraphStepNode({ data }: NodeProps<GraphStepF
 
   const isTerminal = localNode.kind === 'terminal'
   const isDraftEmpty = localNode.kind === 'draft-empty'
+  const hasBottomChips = localNode.optionCount > 0 || localNode.hasMainImage
+  const hasTopBadge = Boolean(isTerminal && terminalLabel)
+  const titleClamp = hasTopBadge && hasBottomChips ? 'line-clamp-2' : 'line-clamp-3'
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -190,31 +193,34 @@ const GraphStepNode = memo(function GraphStepNode({ data }: NodeProps<GraphStepF
           isDraftEmpty && 'elsa-graph-node-shell--draft-empty',
         )}
       >
-        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-1.5 text-center">
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1 px-2 text-center">
           {isTerminal && terminalLabel ? (
             <span
-              className="inline-flex max-w-full items-center gap-1 rounded-full border border-elsa-accent/35 bg-elsa-wash px-2 py-0.5 font-elsa-body text-[10px] font-medium leading-tight text-elsa-accent-read"
+              className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-full border border-elsa-accent/35 bg-elsa-wash px-2 py-0.5 font-elsa-body text-[10px] font-medium leading-none text-elsa-accent-read"
               lang={terminalLang}
             >
-              <CheckCircle size={11} weight="light" aria-hidden="true" className="shrink-0" />
+              <CheckCircle size={10} weight="light" aria-hidden="true" className="shrink-0" />
               <span className="truncate">{terminalLabel}</span>
             </span>
           ) : isRoot ? (
             <span
-              className="inline-flex size-2 rounded-full bg-elsa-accent-secondary"
+              className="inline-flex size-1.5 shrink-0 rounded-full bg-elsa-accent-secondary"
               aria-hidden="true"
             />
           ) : null}
 
           <span
-            className="line-clamp-3 font-elsa-heading text-[13px] leading-[1.28] font-semibold text-elsa-text"
+            className={cn(
+              titleClamp,
+              'font-elsa-heading text-[12px] leading-[1.24] font-semibold text-elsa-text',
+            )}
             lang={titleLang}
           >
             {title}
           </span>
 
-          {localNode.optionCount > 0 || localNode.hasMainImage ? (
-            <div className="flex items-center justify-center gap-1.5 text-[10px] text-elsa-text-muted">
+          {hasBottomChips ? (
+            <div className="flex shrink-0 items-center justify-center gap-1.5 text-[10px] text-elsa-text-muted">
               {localNode.optionCount > 0 ? (
                 <span
                   className="inline-flex items-center gap-1 rounded-full border border-elsa-rule-soft bg-elsa-bezel-shell px-1.5 py-0.5 leading-none"
@@ -400,14 +406,16 @@ const RelationEdge = memo(function RelationEdge({
     const dist = Math.hypot(dx, dy) || 1
     const nx = -dy / dist
     const ny = dx / dist
-    const offset = (parallelIndex - (parallelCount - 1) / 2) * 68
+    const offset = (parallelIndex - (parallelCount - 1) / 2) * 124
     const midX = (sourceX + targetX) / 2
     const midY = (sourceY + targetY) / 2
     const cx = midX + nx * offset
     const cy = midY + ny * offset
     edgePath = `M ${sourceX} ${sourceY} Q ${cx} ${cy} ${targetX} ${targetY}`
-    labelX = 0.25 * sourceX + 0.5 * cx + 0.25 * targetX
-    labelY = 0.25 * sourceY + 0.5 * cy + 0.25 * targetY
+    const t = Math.max(0.26, Math.min(0.74, 0.5 + (parallelIndex - (parallelCount - 1) / 2) * 0.2))
+    const inv = 1 - t
+    labelX = inv * inv * sourceX + 2 * inv * t * cx + t * t * targetX
+    labelY = inv * inv * sourceY + 2 * inv * t * cy + t * t * targetY
   } else {
     const [bezier, lx, ly] = getBezierPath({
       sourceX,
@@ -644,7 +652,7 @@ function GraphCanvasInner({
   const handleInit = useCallback(() => {
     initializedRef.current = true
     if (layoutResult.nodes.length <= 20) {
-      void fitView({ padding: 0.14, maxZoom: 0.95, minZoom: 0.25, duration: 0 })
+      void fitView({ padding: 0.17, maxZoom: 0.95, minZoom: 0.25, duration: 0 })
     } else {
       centerOnId(activeNodeId, 0.78, 0)
     }
@@ -774,7 +782,7 @@ function GraphCanvasInner({
         elementsSelectable
         minZoom={0.15}
         maxZoom={2.2}
-        fitViewOptions={{ padding: 0.14, maxZoom: 0.95 }}
+        fitViewOptions={{ padding: 0.17, maxZoom: 0.95 }}
         panOnDrag
         zoomOnPinch
         zoomOnScroll

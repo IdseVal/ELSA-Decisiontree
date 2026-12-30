@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import { forbidden, notFound, redirect } from 'next/navigation'
 import { pageSession } from '../../../../../../admin/authenticated.ts'
 import { previewDraft, previewMode, previewPage } from '../../../../../../admin/preview.ts'
@@ -16,7 +17,7 @@ import { authorsOf } from '../../../../../../store/authors.ts'
 import { isStoreError } from '../../../../../../store/errors.ts'
 import type { Draft } from '../../../../../../tree/loader.ts'
 import type { NodeId } from '../../../../../../tree/types.ts'
-import { adminHref, adminThemeHref, parseUrl } from '../../../../../../url.ts'
+import { adminHref, adminThemeHref, parseUrl, REQUEST_PATH_HEADER } from '../../../../../../url.ts'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,13 +47,17 @@ export default async function PreviewPage({ params, searchParams }: Props) {
   if (entry.published) redirect(editorLinks().node(address))
 
   const shown = previewDraft(draft, address.lang)
-  const page = await previewPage(shown, address)
-  if (!page) notFound()
+  const requestPath = (await headers()).get(REQUEST_PATH_HEADER) ?? ''
+  const queryStart = requestPath.indexOf('?')
+  const headerView = new URLSearchParams(queryStart >= 0 ? requestPath.slice(queryStart + 1) : '').get('view')
+  const search = searchParams ? await searchParams : {}
+  const rawView = (Array.isArray(search.view) ? search.view[0] : search.view) ?? headerView
+  const initialView: ReaderViewMode = rawView === 'graph' ? 'graph' : 'bubble'
+
+  const page = initialView === 'graph' ? null : await previewPage(shown, address)
+  if (initialView !== 'graph' && !page) notFound()
   const edit = previewMode(address, draft.manifest.languages)
   const ui = chrome(address.lang)
-  const search = searchParams ? await searchParams : {}
-  const rawView = Array.isArray(search.view) ? search.view[0] : search.view
-  const initialView: ReaderViewMode = rawView === 'graph' ? 'graph' : 'bubble'
 
   return (
     <>
@@ -63,6 +68,7 @@ export default async function PreviewPage({ params, searchParams }: Props) {
         lang={address.lang}
         defaultLang={address.defaultLang}
         initialView={initialView}
+        hasBubble={page !== null}
         graphUrl={`/admin/api/trees/${encodeURIComponent(shown.id)}/graph`}
         nodeHrefBase="/admin/preview"
         includeTrail={false}
@@ -86,7 +92,7 @@ export default async function PreviewPage({ params, searchParams }: Props) {
         </a>
         <main>
           <NodeViewMain>
-            <TreeView page={page} tree={shown} edit={edit} />
+            {page ? <TreeView page={page} tree={shown} edit={edit} /> : null}
           </NodeViewMain>
         </main>
       </NodeViewProvider>

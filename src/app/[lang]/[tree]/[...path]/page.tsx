@@ -22,16 +22,11 @@ import {
   overviewHref,
   parseTrailParam,
   parseUrl,
+  REQUEST_PATH_HEADER,
   resolveBackTarget,
   type PageAddress,
 } from '../../../../url.ts'
 
-/**
- * The Node page, `/<tree-id>/<...trail>/<node-id>` (docs/specs/application.md 4.1). The
- * route parses the address, reads the centre the path names with its aside chain and its
- * neighbourhood -- at most seventeen Nodes (10.9, 11.2) -- and hands them to the tree view
- * with the Tree's index; everything else about how a Node looks is in `src/components/`.
- */
 interface Props {
   params: Promise<{ lang: string; tree: string; path: string[] }>
   searchParams?: Promise<{ view?: string | string[]; trail?: string | string[] }>
@@ -41,20 +36,33 @@ function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
 }
 
+function queryFromHeader(header: string | null): URLSearchParams {
+  const raw = header ?? ''
+  const idx = raw.indexOf('?')
+  return new URLSearchParams(idx >= 0 ? raw.slice(idx + 1) : '')
+}
+
 export default async function NodePage(props: Props) {
   const found = await addressOf(props)
   if (!found) notFound()
-  const page = await loadPage(found.tree, found.address)
-  if (!page) notFound()
+  const requestHeaders = await headers()
+  const headerQuery = queryFromHeader(requestHeaders.get(REQUEST_PATH_HEADER))
+  const search = props.searchParams ? await props.searchParams : {}
+  const viewParam = firstParam(search.view) ?? headerQuery.get('view') ?? undefined
+  const trailParam = firstParam(search.trail) ?? headerQuery.get('trail') ?? undefined
+  const initialView: ReaderViewMode = viewParam === 'graph' ? 'graph' : 'bubble'
+
+  const page = initialView === 'graph' ? null : await loadPage(found.tree, found.address)
+  if (initialView !== 'graph' && !page) notFound()
+  if (initialView === 'graph' && !(await found.tree.getNode(found.address.nodeId))) notFound()
+
   const script = await jsonLd(found.tree, found.address)
   const currentStore = await store()
   const authors = currentStore.authors(found.tree.id)
-  const search = props.searchParams ? await props.searchParams : {}
-  const initialView: ReaderViewMode = firstParam(search.view) === 'graph' ? 'graph' : 'bubble'
 
   let crossTreeBack: { href: string; title: string } | undefined
   if (found.address.trail.length === 0) {
-    const trailEntries = parseTrailParam(firstParam(search.trail))
+    const trailEntries = parseTrailParam(trailParam)
     const resolved = resolveBackTarget(trailEntries, currentStore.resolveCrossTreeTarget)
     if (resolved) {
       const backParams = new URLSearchParams()
@@ -85,6 +93,7 @@ export default async function NodePage(props: Props) {
         lang={found.address.lang}
         defaultLang={found.address.defaultLang}
         initialView={initialView}
+        hasBubble={page !== null}
         graphUrl={graphHref(found.tree.id)}
       >
         <NodeChrome
@@ -97,7 +106,7 @@ export default async function NodePage(props: Props) {
         />
         <main>
           <NodeViewMain>
-            <TreeView page={page} tree={found.tree} crossTreeBack={crossTreeBack} />
+            {page ? <TreeView page={page} tree={found.tree} crossTreeBack={crossTreeBack} /> : null}
           </NodeViewMain>
         </main>
       </NodeViewProvider>

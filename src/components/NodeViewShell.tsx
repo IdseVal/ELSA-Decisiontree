@@ -54,6 +54,7 @@ export interface NodeViewProviderProps {
   lang: string
   defaultLang: string
   initialView: ReaderViewMode
+  hasBubble?: boolean
   graphUrl: string
   nodeHrefBase?: string
   includeTrail?: boolean
@@ -71,11 +72,13 @@ export function NodeViewProvider({
   lang,
   defaultLang,
   initialView,
+  hasBubble = true,
   graphUrl,
   nodeHrefBase = '',
   includeTrail = true,
   children,
 }: NodeViewProviderProps) {
+  const router = useRouter()
   const [view, setViewState] = useState<ReaderViewMode>(initialView)
   const [topologyState, setTopologyState] = useState<{
     url: string
@@ -99,6 +102,12 @@ export function NodeViewProvider({
 
   const setView = useCallback(
     (next: ReaderViewMode) => {
+      if (next === 'bubble' && !hasBubble && typeof window !== 'undefined') {
+        const url = new URL(window.location.href)
+        url.searchParams.delete('view')
+        router.push(`${url.pathname}${url.search}${url.hash}`)
+        return
+      }
       setViewState((current) => {
         if (current === next) return current
         if (typeof window !== 'undefined') {
@@ -110,7 +119,7 @@ export function NodeViewProvider({
         return next
       })
     },
-    [],
+    [hasBubble, router],
   )
 
   const cachedTopology = topologyState.url === graphUrl ? topologyState.data : null
