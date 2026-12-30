@@ -451,6 +451,18 @@ export interface Chrome {
   clearFilters: string
   removeFilter: (label: string) => string
   showingTrees: (shown: number, total: number) => string
+  startTree: string
+  startPage: string
+  enableStartPage: string
+  disableStartPage: string
+  startPageButtonLabel: string
+  startPageCoverImage: string
+  editStartPage: string
+  editSteps: string
+  uploadCoverImage: string
+  replaceCoverImage: string
+  removeCoverImage: string
+  startPageHint: string
 }
 
 /** **[#197]** `names` as one list, a comma between all but the last two, which `and` joins (39.4). */
@@ -746,6 +758,18 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     clearFilters: 'Clear all filters',
     removeFilter: (label) => `Remove filter ${label}`,
     showingTrees: (shown, total) => `Showing ${shown} of ${total} decision trees`,
+    startTree: 'Start tree',
+    startPage: 'Starting page',
+    enableStartPage: 'Enable starting page',
+    disableStartPage: 'Disable starting page',
+    startPageButtonLabel: 'Start button label',
+    startPageCoverImage: 'Cover image',
+    editStartPage: 'Edit starting page',
+    editSteps: 'Edit steps',
+    uploadCoverImage: 'Upload cover image',
+    replaceCoverImage: 'Replace cover image',
+    removeCoverImage: 'Remove cover image',
+    startPageHint: 'An editorial cover page shown at the tree’s link before the first step. Direct links to steps still open each step directly.',
   },
   nl: {
     options: 'Wat hieronder valt',
@@ -1034,6 +1058,18 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     clearFilters: 'Alle filters wissen',
     removeFilter: (label) => `Verwijder filter ${label}`,
     showingTrees: (shown, total) => `${shown} van ${total} beslisbomen getoond`,
+    startTree: 'Start boom',
+    startPage: 'Startpagina',
+    enableStartPage: 'Startpagina inschakelen',
+    disableStartPage: 'Startpagina uitschakelen',
+    startPageButtonLabel: 'Tekst op startknop',
+    startPageCoverImage: 'Omslagafbeelding',
+    editStartPage: 'Startpagina bewerken',
+    editSteps: 'Stappen bewerken',
+    uploadCoverImage: 'Omslagafbeelding uploaden',
+    replaceCoverImage: 'Omslagafbeelding vervangen',
+    removeCoverImage: 'Omslagafbeelding verwijderen',
+    startPageHint: 'Een redactionele omslagpagina op het hoofdadres van de boom vóór de eerste stap. Directe links naar stappen openen die stap nog steeds rechtstreeks.',
   },
 }
 

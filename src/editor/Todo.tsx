@@ -73,6 +73,7 @@ export function Todo({
   advisory,
   titles,
   nodeHref,
+  startPageHref,
   manages,
 }: {
   treeId: string
@@ -83,6 +84,7 @@ export function Todo({
   titles: Record<string, string>
   /** A Node's editor page: what goes before its id and what after (the language's query). */
   nodeHref: { before: string; after: string }
+  startPageHref?: string
   /** Whether the caller may delete a step: the creator and the administrator (21.2). */
   manages: boolean
 }) {
@@ -167,7 +169,13 @@ export function Todo({
               return (
                 <li key={`${violation.file} ${violation.keyPath} ${violation.rule} ${index}`} data-rule={violation.rule}>
                   {violation.file === 'manifest' || violation.file === 'tree.json' ? (
-                    <span className="todo-where">{words.thisTree}</span>
+                    startPageHref && violation.keyPath.startsWith('startPage.') ? (
+                      <a className="todo-where" href={startPageHref}>
+                        {words.thisTree}
+                      </a>
+                    ) : (
+                      <span className="todo-where">{words.thisTree}</span>
+                    )
                   ) : (
                     <a className="todo-where" href={`${nodeHref.before}${encodeURIComponent(violation.file)}${nodeHref.after}`}>
                       {titles[violation.file] || violation.file}

@@ -8,7 +8,7 @@ import type { PublicLab } from '../store/labs.ts'
 import type { ResolvedPanelLogo } from '../store/panel-logo.ts'
 import { treeTags } from '../tags.ts'
 import type { Manifest } from '../tree/types.ts'
-import { contentLanguage, rootHref, themeHref } from '../url.ts'
+import { contentLanguage, entryHref, themeHref } from '../url.ts'
 import { TileAuthors } from './Authors.tsx'
 
 export type TileState = 'published' | 'hidden' | 'notServable'
@@ -69,7 +69,7 @@ export function Tile({
           'transition-transform duration-300 ease-elsa hover:-translate-y-0.5 hover:shadow-elsa-float',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elsa-accent-secondary-read',
         )}
-        href={href ?? (manifest ? rootHref({ id: tree.id, manifest }, lang) : undefined)}
+        href={href ?? (manifest ? entryHref({ id: tree.id, manifest }, lang) : undefined)}
         lang={shown === lang ? undefined : shown}
         data-tree={tree.id}
         data-surface-bezel="card"

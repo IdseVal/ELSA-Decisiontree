@@ -4,7 +4,7 @@
  * the editor uses. A JSON body as `application/json` from this origin, which is what the
  * CSRF layer of 20.6 wants and no HTML form can send.
  */
-import type { DraftNode, LocalisedText, Manifest, Theme, Violation } from '../tree/types.ts'
+import type { DraftNode, LocalisedText, Manifest, StartPageImage, Theme, Violation } from '../tree/types.ts'
 
 /**
  * **[#139]** `POST .../nodes` (22.1, 30.2 to 30.4): a Node and the Link to it from `from.node`
@@ -21,7 +21,7 @@ export interface Creation {
  * One field or one operation on one Node (22.2); **[#139]** or a creation, or the Node's
  * deletion (30.8), which the editor sends with the other verbs of 22.1 through the same queue.
  */
-export type Change = { path: string; value: string } | { op: string; [argument: string]: unknown } | { create: Creation } | { delete: true }
+export type Change = { path: string; value: unknown } | { op: string; [argument: string]: unknown } | { create: Creation } | { delete: true }
 
 /** The write response of 22.3, as the browser reads it. */
 export interface WriteResponse {
@@ -48,6 +48,10 @@ export interface Answer {
   body: WriteResponse | Refusal | null
 }
 
+export async function patchManifest(treeId: string, change: Change): Promise<Answer> {
+  return request('PATCH', treeUrl(treeId), change)
+}
+
 /** `PATCH /admin/api/trees/<t>/nodes/<n>` with one change (22.1). Never rejects. */
 export async function patchNode(treeId: string, nodeId: string, change: Change): Promise<Answer> {
   return request('PATCH', `${treeUrl(treeId)}/nodes/${encodeURIComponent(nodeId)}`, change)
@@ -65,18 +69,27 @@ export async function deleteNode(treeId: string, nodeId: string): Promise<Answer
 
 /** **[#139]** Sends one change of the queue with the verb of 22.1 it takes (29.2: one queue for every write). */
 export function sendChange(treeId: string, nodeId: string, change: Change): Promise<Answer> {
-  if ('op' in change || 'path' in change) return patchNode(treeId, nodeId, change)
+  if ('op' in change || 'path' in change) {
+    return nodeId === '' ? patchManifest(treeId, change) : patchNode(treeId, nodeId, change)
+  }
   if ('delete' in change) return deleteNode(treeId, nodeId)
   return postNode(treeId, change.create)
+}
+
+export const startPageCalls = {
+  enable: (treeId: string) => request('PATCH', treeUrl(treeId), { op: 'enable-start-page' }) as Promise<Typed<WriteResponse>>,
+  disable: (treeId: string) => request('PATCH', treeUrl(treeId), { op: 'disable-start-page' }) as Promise<Typed<WriteResponse>>,
+  setImage: (treeId: string, image: StartPageImage | null) =>
+    request('PATCH', treeUrl(treeId), { path: 'startPage.image', value: image }) as Promise<Typed<WriteResponse>>,
 }
 
 /** **[#142]** What the top panel reads of a Tree's entry (22.1): its roles, its state, its to-do list. */
 export interface EntryAnswer {
   meta: { creator: string; collaborators: string[]; publishedAt?: string }
+  manifest?: Manifest | null
   published: boolean
   servable: boolean
   advisory: Violation[]
-  /** **[#147]** How many texts are written in each declared language (33.5). */
   written: Record<string, number>
 }
 

@@ -5755,3 +5755,84 @@ fieldset:disabled .admin-submit {
   min-width: 0;
   padding-left: 4px;
 }
+
+/* --- V2 Starting Page: natural document vertical scroll & editorial prose ----------- */
+
+html:has([data-start-page]),
+body:has([data-start-page]) {
+  height: auto;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+body:has([data-start-page]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.start-page-main {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+.start-page-prose {
+  position: relative;
+}
+
+.start-page-prose .prose {
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+.start-page-prose .prose p,
+.start-page-prose .prose ul,
+.start-page-prose .prose ol {
+  margin: 0 0 1.15em;
+}
+
+.start-page-prose .prose > :last-child {
+  margin-bottom: 0;
+}
+
+.start-page-prose .prose li + li {
+  margin-top: 0.4em;
+}
+
+.start-page-prose .prose a {
+  color: var(--accent-secondary-read);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-secondary-read);
+  text-underline-offset: 0.2em;
+}
+
+.start-page-prose .prose .explainer {
+  z-index: 40;
+  border-radius: var(--radius-panel-inner);
+  border-color: var(--bezel-ring);
+  box-shadow: var(--elevation-float);
+}
+
+body:has([data-start-page]) .editor-float,
+body:has([data-start-page]) .preview-button,
+body:has([data-start-page]) .preview-back {
+  z-index: 25;
+}
+
+body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
+  z-index: 45;
+}
+
+.share.share--pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  line-height: 18px;
+}
+
+.share.share--pill svg {
+  flex: none;
+  display: block;
+}

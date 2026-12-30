@@ -110,12 +110,23 @@ export function applyField(tree: Mapping, nodeId: string | null, field: Field): 
       throw malformed(where, path, 'V-L10N', `"${next}" is not a language the manifest declares`)
     }
     if (key === 'terminal' && !('terminal' in holder)) throw malformed(where, path, 'V-TERMINAL', 'this Node is not a Terminal')
-    holder[key as string] ??= {}
+    if (key === 'buttonLabel' && holder === tree.startPage && !(key in holder)) {
+      holder[key] = Object.fromEntries(languages.map((lang) => [lang, '']))
+    } else {
+      holder[key as string] ??= {}
+    }
     holder = holder[key as string] as Mapping
   }
   const last = segments[segments.length - 1] as string
   if (last === 'source' && value === '') delete holder.source
   else holder[last] = value
+  if (nodeId === null && segments[0] === 'startPage' && segments[1] === 'buttonLabel') {
+    const startPage = tree.startPage as Mapping
+    const buttonLabel = startPage.buttonLabel as Mapping
+    if (Object.values(buttonLabel).every((entry) => typeof entry === 'string' && entry.trim() === '')) {
+      delete startPage.buttonLabel
+    }
+  }
 }
 
 function requireStartPage(tree: Mapping, path: string): Mapping {

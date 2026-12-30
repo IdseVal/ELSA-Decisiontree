@@ -127,4 +127,37 @@ describe('the chrome strings', () => {
     expect(en.noMatch).toBe('No decision tree matches your search and filters.')
     expect(nl.noMatch).toBe('Geen beslisboom past bij je zoekopdracht en filters.')
   })
+
+  test('starting page chrome keys match the V2 contract in English and Dutch', () => {
+    expect([
+      chrome('en').startTree,
+      chrome('en').startPage,
+      chrome('en').enableStartPage,
+      chrome('en').disableStartPage,
+      chrome('en').startPageButtonLabel,
+      chrome('en').startPageCoverImage,
+    ]).toEqual([
+      'Start tree',
+      'Starting page',
+      'Enable starting page',
+      'Disable starting page',
+      'Start button label',
+      'Cover image',
+    ])
+    expect([
+      chrome('nl').startTree,
+      chrome('nl').startPage,
+      chrome('nl').enableStartPage,
+      chrome('nl').disableStartPage,
+      chrome('nl').startPageButtonLabel,
+      chrome('nl').startPageCoverImage,
+    ]).toEqual([
+      'Start boom',
+      'Startpagina',
+      'Startpagina inschakelen',
+      'Startpagina uitschakelen',
+      'Tekst op startknop',
+      'Omslagafbeelding',
+    ])
+  })
 })

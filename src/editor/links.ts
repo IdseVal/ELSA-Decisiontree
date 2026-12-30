@@ -6,7 +6,8 @@
  * **[#205]** And the preview's, the same grammar behind `/admin/preview` (40.1).
  * Server side: the page builds it once and hands it to the components through `edit`.
  */
-import { adminImageHref, PUBLIC_LINKS, type Links } from '../url.ts'
+import type { Manifest } from '../tree/types.ts'
+import { adminImageHref, PUBLIC_LINKS, startPageHref, type Links } from '../url.ts'
 
 /** Where the editor's addresses live (24.1). */
 export const EDITOR_PREFIX = '/admin/trees'
@@ -16,6 +17,14 @@ export const PREVIEW_PREFIX = '/admin/preview'
 
 export function editorLinks(): Links {
   return prefixed(EDITOR_PREFIX)
+}
+
+export function editorStartPageHref(tree: { id: string; manifest: Manifest }, lang: string): string {
+  return `${EDITOR_PREFIX}${startPageHref(tree, lang)}`
+}
+
+export function previewStartPageHref(tree: { id: string; manifest: Manifest }, lang: string): string {
+  return `${PREVIEW_PREFIX}${startPageHref(tree, lang)}`
 }
 
 /**
