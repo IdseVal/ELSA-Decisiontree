@@ -3,6 +3,7 @@
  * (docs/specs/application.md 4, 10.2, 16.3).
  */
 import { CHROME_LANGUAGES, type ChromeLanguage } from './chrome.ts'
+import { serializeDiscoveryQuery, type DiscoveryFacets, type DiscoveryQuery } from './discovery.ts'
 import { parseRelationTarget } from './tree/grammar.ts'
 import type { Readable, Tree } from './tree/loader.ts'
 import type { CrossTreeResolution, DraftNode, Manifest, Node, NodeId, TreeId } from './tree/types.ts'
@@ -243,6 +244,10 @@ export function addressSet(tree: { id: string; manifest: Manifest }, nodeId: str
 
 export function overviewHref(lang: ChromeLanguage): string {
   return lang === CHROME_LANGUAGES[0] ? '/' : `/?lang=${lang}`
+}
+
+export function discoveryHref(lang: string, query: DiscoveryQuery, facets: DiscoveryFacets): string {
+  return serializeDiscoveryQuery('/', lang, query, facets)
 }
 
 export function adminHref(path: string, lang: ChromeLanguage): string {

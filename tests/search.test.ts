@@ -37,6 +37,21 @@ describe('the text a Tree is found by', () => {
   test('without a description, is the titles alone', () => {
     expect(searchText(manifest({ de: 'Gilt die KI-Verordnung?' }))).toBe('gilt die ki-verordnung?')
   })
+
+  test('indexes tags in every declared language, creator names, and participating Lab names', () => {
+    const withTags: Manifest = {
+      ...manifest({ en: 'Food AI' }, { en: 'Guidance' }),
+      tags: [{ en: 'AI Act', nl: 'AI-verordening' }, { en: 'Agrifood', nl: 'Landbouw' }],
+    }
+    const text = searchText(withTags, {
+      authors: ['Anna de Vries', 'Bram Jansen'],
+      labs: ['ELSA Lab Agrifood', 'ELSA Lab Health'],
+    })
+
+    for (const token of ['food', 'guidance', 'ai act', 'ai-verordening', 'landbouw', 'anna de vries', 'bram jansen', 'elsa lab health']) {
+      expect(text, token).toContain(token)
+    }
+  })
 })
 
 describe('matching', () => {
