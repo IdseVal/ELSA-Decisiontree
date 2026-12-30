@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, test, vi } from 'vitest'
@@ -112,6 +115,8 @@ describe('NodeViewShell', () => {
 
       await act(async () => {
         graphLink.click()
+        await import('../src/components/GraphViewStage.tsx')
+        await new Promise((resolve) => setTimeout(resolve, 0))
       })
 
       expect(window.location.search).toBe('?view=graph')
@@ -133,5 +138,17 @@ describe('NodeViewShell', () => {
       vi.unstubAllGlobals()
       document.body.innerHTML = ''
     }
+  })
+
+  test('keeps GraphCanvas, @xyflow/react, @dagrejs/dagre, and CrossTreeConfirmDialog out of Bubble View static imports', async () => {
+    const shellPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components', 'NodeViewShell.tsx')
+    const source = await readFile(shellPath, 'utf8')
+    const staticImports = source
+      .split('\n')
+      .filter((line) => /^\s*import\s+/.test(line) && !/^\s*import\s+type\s+/.test(line))
+      .join('\n')
+
+    expect(staticImports).not.toMatch(/GraphCanvas|CrossTreeConfirmDialog|@xyflow\/react|@dagrejs\/dagre|MotionPrimitives/)
+    expect(source).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(['"]\.\/GraphViewStage\.tsx['"]\)/)
   })
 })

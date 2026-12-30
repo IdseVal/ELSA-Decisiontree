@@ -2,10 +2,13 @@
 
 import { Circle } from '@phosphor-icons/react/dist/ssr/Circle'
 import { Graph } from '@phosphor-icons/react/dist/ssr/Graph'
-import { motion } from 'motion/react'
+import { LazyMotion, MotionConfig } from 'motion/react'
+import * as m from 'motion/react-m'
 import { useRouter } from 'next/navigation'
 import {
+  Suspense,
   createContext,
+  lazy,
   useCallback,
   useContext,
   useEffect,
@@ -18,15 +21,15 @@ import { chrome, chromeLang } from '../chrome.ts'
 import { cn } from '../lib/cn.ts'
 import type {
   GraphTopology,
-  GraphTopologyExternalTarget,
   NodeId,
   TreeId,
 } from '../tree/types.ts'
-import { formatTrailParam, parseTrailParam } from '../url.ts'
-import { CrossTreeConfirmDialog, type CrossTreeTarget } from './CrossTreeConfirmDialog.tsx'
-import { GraphCanvas } from './GraphCanvas.tsx'
-import { Button } from './ui/Button.tsx'
-import { ELSA_SPRINGS, MotionProvider } from './ui/MotionPrimitives.tsx'
+
+const GraphViewStage = lazy(() => import('./GraphViewStage.tsx'))
+
+const loadMotionFeatures = () => import('motion/react').then((mod) => mod.domMax)
+
+const VIEW_TOGGLE_SPRING = { type: 'spring', stiffness: 280, damping: 28, mass: 1 } as const
 
 export type ReaderViewMode = 'bubble' | 'graph'
 
@@ -237,97 +240,57 @@ export function ViewModeToggle({ baseHref, lang }: { baseHref: string; lang: str
   ]
 
   return (
-    <MotionProvider>
-      <div
-        className="view-toggle"
-        role="group"
-        aria-label={ui.graphViewSwitch}
-        lang={uiLang}
-        data-view-toggle={currentView}
-      >
-        {options.map((option) => {
-          const active = currentView === option.mode
-          return (
-            <a
-              key={option.mode}
-              href={option.href}
-              aria-current={active ? 'page' : undefined}
-              aria-label={option.label}
-              title={option.label}
-              data-view-option={option.mode}
-              onClick={handleSelect(option.mode)}
-              className={cn(
-                'view-toggle-option',
-                active && 'view-toggle-option--active',
-              )}
-            >
-              {active ? (
-                <motion.span
-                  layoutId="elsa-view-toggle-pill"
-                  transition={ELSA_SPRINGS.fluid}
-                  className="view-toggle-pill"
-                  aria-hidden="true"
-                />
-              ) : null}
-              <span className="view-toggle-content">
-                {option.icon}
-                <span className="view-toggle-label">{option.label}</span>
-              </span>
-            </a>
-          )
-        })}
-      </div>
-    </MotionProvider>
+    <MotionConfig reducedMotion="user" transition={VIEW_TOGGLE_SPRING}>
+      <LazyMotion features={loadMotionFeatures}>
+        <div
+          className="view-toggle"
+          role="group"
+          aria-label={ui.graphViewSwitch}
+          lang={uiLang}
+          data-view-toggle={currentView}
+        >
+          {options.map((option) => {
+            const active = currentView === option.mode
+            return (
+              <a
+                key={option.mode}
+                href={option.href}
+                aria-current={active ? 'page' : undefined}
+                aria-label={option.label}
+                title={option.label}
+                data-view-option={option.mode}
+                onClick={handleSelect(option.mode)}
+                className={cn(
+                  'view-toggle-option',
+                  active && 'view-toggle-option--active',
+                )}
+              >
+                {active ? (
+                  <m.span
+                    layoutId="elsa-view-toggle-pill"
+                    transition={VIEW_TOGGLE_SPRING}
+                    className="view-toggle-pill"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="view-toggle-content">
+                  {option.icon}
+                  <span className="view-toggle-label">{option.label}</span>
+                </span>
+              </a>
+            )
+          })}
+        </div>
+      </LazyMotion>
+    </MotionConfig>
   )
 }
 
 export function NodeViewMain({ children }: { children: ReactNode }) {
   const ctx = useNodeView()
-  const router = useRouter()
-  const [pendingPortal, setPendingPortal] = useState<CrossTreeTarget | null>(null)
-  const [unavailableRefs, setUnavailableRefs] = useState<Set<string>>(() => new Set())
-
-  const handleNodeSelect = useCallback(
-    (selectedNodeId: NodeId) => {
-      if (!ctx) return
-      if (selectedNodeId === ctx.nodeId) {
-        ctx.setView('bubble')
-        return
-      }
-      const params = new URLSearchParams()
-      if (ctx.lang !== ctx.defaultLang) {
-        params.set('lang', ctx.lang)
-      }
-      if (ctx.includeTrail && typeof window !== 'undefined') {
-        const existingTrail = parseTrailParam(new URLSearchParams(window.location.search).get('trail'))
-        const formatted = formatTrailParam(existingTrail)
-        if (formatted) params.set('trail', formatted)
-      }
-      const prefix = ctx.nodeHrefBase ? `${ctx.nodeHrefBase}/${ctx.treeId}` : `/${ctx.treeId}`
-      const query = params.toString()
-      const href = query ? `${prefix}/${selectedNodeId}?${query}` : `${prefix}/${selectedNodeId}`
-      router.push(href)
-    },
-    [ctx, router],
-  )
-
-  const handleExternalPortalSelect = useCallback((target: GraphTopologyExternalTarget) => {
-    setPendingPortal({
-      treeId: target.treeId,
-      nodeId: target.nodeId,
-      ref: target.ref,
-      treeTitle: target.treeTitle,
-      nodeTitle: target.nodeTitle,
-    })
-  }, [])
-
-  const handleTargetUnavailable = useCallback((ref: string) => {
-    setUnavailableRefs((prev) => {
-      const next = new Set(prev)
-      next.add(ref)
-      return next
-    })
-  }, [])
+  const handleReturnToBubble = useCallback(() => {
+    ctx?.setView('bubble')
+  }, [ctx])
 
   if (!ctx || ctx.view !== 'graph') {
     return <>{children}</>
@@ -335,58 +298,35 @@ export function NodeViewMain({ children }: { children: ReactNode }) {
 
   const ui = chrome(ctx.lang)
   const uiLang = chromeLang(ctx.lang)
+  const loadingFallback = (
+    <div className="graph-stage" data-graph-stage="">
+      <div
+        className="flex h-full w-full items-center justify-center p-6"
+        role="status"
+        aria-live="polite"
+        lang={uiLang}
+      >
+        <span className="rounded-full border border-elsa-rule bg-elsa-surface px-4 py-2 font-elsa-body text-xs text-elsa-text-muted shadow-elsa-soft">
+          {ui.graphLoading}
+        </span>
+      </div>
+    </div>
+  )
 
   return (
-    <div className="graph-stage" data-graph-stage="">
-      {ctx.topology ? (
-        <GraphCanvas
-          topology={ctx.topology}
-          lang={ctx.lang}
-          activeNodeId={ctx.nodeId}
-          unavailableRefs={unavailableRefs}
-          onNodeSelect={handleNodeSelect}
-          onExternalPortalSelect={handleExternalPortalSelect}
-        />
-      ) : ctx.error ? (
-        <div
-          className="flex h-full w-full items-center justify-center p-6"
-          role="alert"
-          lang={uiLang}
-        >
-          <div className="rounded-bezel-outer bg-elsa-bezel-shell p-1.5 shadow-elsa-soft ring-1 ring-elsa-bezel-ring">
-            <div className="flex flex-col items-center gap-3 rounded-bezel-inner border border-elsa-rule-soft bg-elsa-surface px-6 py-5 text-center">
-              <p className="font-elsa-body text-sm text-elsa-text">{ui.graphLoadError}</p>
-              <Button variant="outline" size="sm" onClick={ctx.retryFetch}>
-                {ui.retry}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div
-          className="flex h-full w-full items-center justify-center p-6"
-          role="status"
-          aria-live="polite"
-          lang={uiLang}
-        >
-          <span className="rounded-full border border-elsa-rule bg-elsa-surface px-4 py-2 font-elsa-body text-xs text-elsa-text-muted shadow-elsa-soft">
-            {ui.graphLoading}
-          </span>
-        </div>
-      )}
-
-      <CrossTreeConfirmDialog
-        open={pendingPortal !== null}
-        target={pendingPortal}
+    <Suspense fallback={loadingFallback}>
+      <GraphViewStage
+        treeId={ctx.treeId}
+        nodeId={ctx.nodeId}
         lang={ctx.lang}
-        currentTreeId={ctx.treeId}
-        currentNodeId={ctx.nodeId}
+        defaultLang={ctx.defaultLang}
+        nodeHrefBase={ctx.nodeHrefBase}
         includeTrail={ctx.includeTrail}
-        onOpenChange={(open) => {
-          if (!open) setPendingPortal(null)
-        }}
-        onTargetUnavailable={handleTargetUnavailable}
+        topology={ctx.topology}
+        error={ctx.error}
+        onReturnToBubble={handleReturnToBubble}
+        onRetryFetch={ctx.retryFetch}
       />
-    </div>
+    </Suspense>
   )
 }
