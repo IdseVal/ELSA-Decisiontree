@@ -2,7 +2,7 @@
 
 import { ArrowSquareOut } from '@phosphor-icons/react/dist/ssr/ArrowSquareOut'
 import { LinkBreak } from '@phosphor-icons/react/dist/ssr/LinkBreak'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { NodeId, TreeId } from '../tree/types.ts'
 import { crossTreeNodeHref, type TrailEntry } from '../url.ts'
 import { Branch } from './Branch.tsx'
@@ -83,6 +83,7 @@ export function RelationTray({
   const [pending, setPending] = useState<ExternalAvailableRelationItem | null>(null)
   const [verifying, setVerifying] = useState(false)
   const [unavailableKeys, setUnavailableKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
 
   const handleConfirm = async (): Promise<void> => {
     if (!pending || verifying) return
@@ -167,7 +168,10 @@ export function RelationTray({
               data-external-target={item.targetKey}
               aria-label={item.name}
               title={item.hint}
-              onClick={() => setPending(item)}
+              onClick={(event) => {
+                triggerRef.current = event.currentTarget
+                setPending(item)
+              }}
             >
               <span className="branch-label">
                 <span className="branch-title">{labelNode}</span>
@@ -194,6 +198,13 @@ export function RelationTray({
         uiLang={uiLang}
         verifying={verifying}
         onConfirm={handleConfirm}
+        onCloseAutoFocus={(event) => {
+          const trigger = triggerRef.current
+          if (trigger?.isConnected && !trigger.disabled) {
+            event.preventDefault()
+            trigger.focus()
+          }
+        }}
       />
     </>
   )

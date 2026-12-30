@@ -30,6 +30,7 @@ export interface CrossTreeConfirmDialogProps {
   uiLang?: string
   verifying?: boolean
   onConfirm: () => void | Promise<void>
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 export type ExternalTargetCheck =
@@ -70,6 +71,7 @@ export function CrossTreeConfirmDialog({
   uiLang,
   verifying = false,
   onConfirm,
+  onCloseAutoFocus,
 }: CrossTreeConfirmDialogProps) {
   return (
     <MotionProvider>
@@ -79,6 +81,7 @@ export function CrossTreeConfirmDialog({
           data-cross-tree-dialog=""
           className="w-[min(92vw,28rem)]"
           innerClassName="p-0 overflow-hidden"
+          onCloseAutoFocus={onCloseAutoFocus}
         >
           <FluidPanel className="p-6">
             <AlertDialogHeader>

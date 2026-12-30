@@ -6352,6 +6352,10 @@ body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
   font-weight: 500;
 }
 
+.external-unavailable-badge svg {
+  flex: none;
+}
+
 html:has(.answers--unbounded),
 body:has(.answers--unbounded) {
   height: auto;
