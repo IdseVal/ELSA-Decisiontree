@@ -2,7 +2,7 @@
 
 import { Check } from '@phosphor-icons/react/dist/ssr/Check'
 import { LinkSimple } from '@phosphor-icons/react/dist/ssr/LinkSimple'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '../lib/cn.ts'
 
@@ -52,10 +52,11 @@ export function ShareButton({
 }) {
   const [copied, setCopied] = useState(false)
   const [byHand, setByHand] = useState<string | null>(null)
-  const [mounted, setMounted] = useState(false)
+  const [portalToBody, setPortalToBody] = useState(false)
+  const controlRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    setMounted(true)
+    setPortalToBody(Boolean(controlRef.current?.closest('header')))
   }, [])
 
   const handleCopy = async (): Promise<void> => {
@@ -76,7 +77,7 @@ export function ShareButton({
 
   if (variant === 'pill') {
     return (
-      <div className="share-control relative flex items-center gap-2">
+      <div ref={controlRef} className="share-control relative flex items-center gap-2">
         <button
           className={cn(
             'share share--pill elsa-motion inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-elsa-body text-xs font-medium whitespace-nowrap',
@@ -109,7 +110,7 @@ export function ShareButton({
               )}
             </div>
           )
-          return mounted ? createPortal(said, document.body) : said
+          return portalToBody ? createPortal(said, document.body) : said
         })()}
       </div>
     )
@@ -127,7 +128,7 @@ export function ShareButton({
   )
 
   return (
-    <div className="share-control">
+    <div ref={controlRef} className="share-control">
       <button
         className="share"
         type="button"
@@ -138,7 +139,7 @@ export function ShareButton({
         {copied && <Check className="share-icon" size={13} weight="light" aria-hidden="true" />}
         {ui.share}
       </button>
-      {mounted ? createPortal(said, document.body) : said}
+      {portalToBody ? createPortal(said, document.body) : said}
     </div>
   )
 }
