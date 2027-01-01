@@ -351,7 +351,11 @@ test.describe('autosave (29)', () => {
 
   test('a session that expires opens the login form in a Sheet; signing in resumes the queue with the same write (29.6)', async ({ browser }) => {
     const { page, cookie } = await loggedIn(browser, ANNA)
+    const eventsReady = page.waitForResponse(
+      (response) => response.url().includes('/admin/api/trees/hidden-draft/events') && response.status() === 200,
+    )
     await page.goto(`${origin}/admin/trees/hidden-draft/full`)
+    await eventsReady
     await page.context().clearCookies()
 
     await retype(page, 'full', 'options[0].title.en', 'Option one, after lunch')

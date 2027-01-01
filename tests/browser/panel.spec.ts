@@ -248,10 +248,12 @@ test('removing the collaborator: gone from the list, and their next write is ref
   await panel(page).getByRole('button', { name: 'Remove Dora' }).click()
   await expect(panel(page).locator('.panel-people li')).toHaveText(['Anna (creator)', 'Bram'])
 
-  // Dora's page is still open: the next write answers 403, and the indicator says not editable (29.4).
-  await dora.page.locator('[data-field="full title.en"]').filter({ visible: true }).locator('textarea').fill('Too late')
+  // V2.1 (ADR-307): Dora's open editor is revoked immediately over SSE, fields become read-only,
+  // and direct API / page access still answer 403.
+  const doraTitle = dora.page.locator('[data-field="full title.en"]').filter({ visible: true }).locator('textarea')
   await expect(dora.page.getByRole('status')).toContainText('Not saved')
   await expect(dora.page.getByRole('status')).toContainText('This tree can no longer be edited here')
+  await expect(doraTitle).toHaveAttribute('readonly', '')
   expect((await api(dora.page, dora.cookie, 'PATCH', '/trees/hidden-draft/nodes/full', { path: 'title.en', value: 'Too late' })).status()).toBe(403)
   expect((await dora.page.goto(`${origin}/admin/trees/hidden-draft/full`))?.status()).toBe(403)
 })
