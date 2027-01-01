@@ -342,6 +342,83 @@ class TestDispatcherFailoverFormalModel(unittest.TestCase):
         # 3. Anti-deadlock safety valve: `state:waiting` with no marker wakes immediately.
         self.assertTrue(dispatch.should_wake_waiting_pr([], None, {298}, "f8d41f3")[0])
 
+    def test_bug_replay_naive_github_cycle_count_ignores_refund(self) -> None:
+        """Proof-before-trust: replays the PR #319 / #317 v0.4.1 cycle-refund bug.
+
+        Before v0.4.3, a session-limit refund only decremented local `state.json` without
+        emitting `<!-- orca:cycle-refund -->` to GitHub, so `max(local=1, gh=2) + 1 = 3`
+        silently stole a real circuit-breaker cycle!
+        """
+        naive_re = dispatch.re.compile(r"<!--\s*orca:(cycle=(\d+)|breaker-reset)\s*-->")
+        comments = (
+            "Dispatch 1 <!-- orca:cycle=1 -->\n"
+            "Fix dispatch 2 <!-- orca:cycle=2 -->\n"
+            "Session limit hit -> local state decremented to 1 (no GitHub refund marker)\n"
+        )
+        naive_gh_count = 0
+        for m in naive_re.finditer(comments):
+            if m.group(1) == "breaker-reset":
+                naive_gh_count = 0
+            elif m.group(2):
+                naive_gh_count = max(naive_gh_count, int(m.group(2)))
+        local_after_refund = 1
+        next_cycle_naive = max(local_after_refund, naive_gh_count) + 1
+        self.assertEqual(
+            next_cycle_naive,
+            3,
+            "Expected naive v0.4.1 cycle calculation to steal a cycle and jump to 3!",
+        )
+
+    def test_v043_cycle_refund_and_per_host_concurrency(self) -> None:
+        """Prove v0.4.3 durable GitHub cycle refunds, Reviewer milestone resets, and per-host slots."""
+        # 1. Session-limit refund on cycle 2 keeps durable GitHub count at 1 -> next run is cycle 2.
+        comments = (
+            "Dispatch 1 <!-- orca:cycle=1 -->\n"
+            "Fix dispatch 2 <!-- orca:cycle=2 -->\n"
+            "Session limit <!-- orca:cycle-refund -->\n"
+        )
+        self.assertEqual(dispatch.parse_github_cycle_count(comments), 1)
+
+        # Repeated session-limit hits never inflate the count or drop below 0.
+        comments_repeat = comments + "Retry 2 <!-- orca:cycle=2 -->\nLimit again <!-- orca:cycle-refund -->\n"
+        self.assertEqual(dispatch.parse_github_cycle_count(comments_repeat), 1)
+        self.assertEqual(dispatch.parse_github_cycle_count("<!-- orca:cycle-refund -->"), 0)
+
+        # Reviewer milestone reset clears count cleanly, then subsequent polish fix starts at 1.
+        comments_milestone = (
+            comments_repeat
+            + "Fix 2 <!-- orca:cycle=2 -->\n"
+            + "Reviewer milestone <!-- orca:breaker-reset -->\n"
+            + "Polish fix <!-- orca:cycle=1 -->\n"
+        )
+        self.assertEqual(dispatch.parse_github_cycle_count(comments_milestone), 1)
+
+        # 2. Per-host concurrency resolution (workstation=8, drecserver=1, env override wins).
+        cfg_v043 = {
+            "dispatcher": {"max_active_issues": 8, "max_active_reviews": 4},
+            "machines": {
+                "priority": ["workstation", "drecserver"],
+                "max_active_issues_by_host": {"workstation": 8, "drecserver": 1},
+                "max_active_reviews_by_host": {"workstation": 4, "drecserver": 1},
+            },
+        }
+        old_i = dispatch.os.environ.pop("ORCA_MAX_ACTIVE_ISSUES", None)
+        old_r = dispatch.os.environ.pop("ORCA_MAX_ACTIVE_REVIEWS", None)
+        try:
+            self.assertEqual(dispatch.max_active_issues_for(cfg_v043, "workstation"), 8)
+            self.assertEqual(dispatch.max_active_issues_for(cfg_v043, "drecserver"), 1)
+            self.assertEqual(dispatch.max_active_reviews_for(cfg_v043, "workstation"), 4)
+            self.assertEqual(dispatch.max_active_reviews_for(cfg_v043, "drecserver"), 1)
+            dispatch.os.environ["ORCA_MAX_ACTIVE_ISSUES"] = "2"
+            self.assertEqual(dispatch.max_active_issues_for(cfg_v043, "drecserver"), 2)
+        finally:
+            dispatch.os.environ.pop("ORCA_MAX_ACTIVE_ISSUES", None)
+            dispatch.os.environ.pop("ORCA_MAX_ACTIVE_REVIEWS", None)
+            if old_i is not None:
+                dispatch.os.environ["ORCA_MAX_ACTIVE_ISSUES"] = old_i
+            if old_r is not None:
+                dispatch.os.environ["ORCA_MAX_ACTIVE_REVIEWS"] = old_r
+
 
 if __name__ == "__main__":
     unittest.main()

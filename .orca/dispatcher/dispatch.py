@@ -259,7 +259,7 @@ CLAIM_LABEL_PREFIX = "claimed:"   # v0.4.1: sticky active lease (`claimed:workst
 HEARTBEAT_REF_PREFIX = "refs/orca/heartbeats/"
 REMOTE_HB_PREFIX = "refs/orca/remote-heartbeats/"
 _CLAIM_MARKER_RE = re.compile(r"<!--\s*orca:claim\s+host=([a-z0-9._-]+)\s+expires=(\d+)\s*-->")
-_CYCLE_MARKER_RE = re.compile(r"<!--\s*orca:(cycle=(\d+)|breaker-reset)\s*-->")
+_CYCLE_MARKER_RE = re.compile(r"<!--\s*orca:(cycle=(\d+)|cycle-refund|breaker-reset)\s*-->")
 _WAIT_MARKER_RE = re.compile(r"<!--\s*orca:wait-for-(?:pr=([0-9,\s]+)|dev=([0-9a-fA-F]{6,40}))\s*-->")
 
 # Every label the workflow uses. `doctor --fix` creates the missing ones.
@@ -1093,17 +1093,72 @@ def try_claim(kind: str, number: int, cfg: dict[str, Any], self_id: str,
     return True
 
 
-def github_cycle_count(issue_number: int) -> int:
-    """Read the durable circuit-breaker cycle count from GitHub comments (v0.4.1)."""
-    raw = gh_json(["issue", "view", str(issue_number), "--json", "comments"]) or {}
+def parse_github_cycle_count(comments_text: str) -> int:
+    """Compute durable circuit-breaker cycle count from GitHub marker comments (v0.4.3).
+
+    Supports `<!-- orca:cycle=N -->`, `<!-- orca:cycle-refund -->` (session-limit / cap /
+    unmet-dependency refund), and `<!-- orca:breaker-reset -->` (human reset or Reviewer
+    milestone reset). Pure function; formally verified in `tests/models/`.
+    """
     count = 0
-    for c in raw.get("comments", []) or []:
-        for m in _CYCLE_MARKER_RE.finditer(c.get("body") or ""):
-            if m.group(1) == "breaker-reset":
-                count = 0
-            elif m.group(2):
-                count = max(count, int(m.group(2)))
+    for m in _CYCLE_MARKER_RE.finditer(comments_text or ""):
+        token = m.group(1)
+        if token == "breaker-reset":
+            count = 0
+        elif token == "cycle-refund":
+            count = max(0, count - 1)
+        elif m.group(2):
+            count = int(m.group(2))
     return count
+
+
+def github_cycle_count(issue_number: int) -> int:
+    """Read the durable circuit-breaker cycle count from GitHub comments (v0.4.1/v0.4.3)."""
+    raw = gh_json(["issue", "view", str(issue_number), "--json", "comments"]) or {}
+    joined = "\n".join((c.get("body") or "") for c in (raw.get("comments", []) or []))
+    return parse_github_cycle_count(joined)
+
+
+def record_cycle_refund(issue_number: int, why: str) -> None:
+    """Persist a cycle refund marker on GitHub so `github_cycle_count` never undoes a refund (v0.4.3)."""
+    if not DRY_RUN:
+        gh_comment("issue", issue_number, f"Cycle refunded ({why}).\n<!-- orca:cycle-refund -->")
+
+
+def max_active_issues_for(cfg: dict[str, Any], host: Optional[str] = None) -> int:
+    """Effective max concurrent issue runs for `host` (v0.4.3).
+
+    Precedence: `ORCA_MAX_ACTIVE_ISSUES` env var > `machines.max_active_issues_by_host[host]`
+    > `dispatcher.max_active_issues` (default 3). Always >= 1.
+    """
+    env_v = os.environ.get("ORCA_MAX_ACTIVE_ISSUES", "").strip()
+    if env_v.isdigit() and int(env_v) >= 1:
+        return int(env_v)
+    mid = (host or machine_id(cfg)).strip().lower()
+    by_host = (cfg.get("machines") or {}).get("max_active_issues_by_host") or {}
+    if isinstance(by_host, dict):
+        for k, v in by_host.items():
+            if str(k).strip().lower() == mid:
+                return max(1, int(v))
+    return max(1, int((cfg.get("dispatcher") or {}).get("max_active_issues", 3)))
+
+
+def max_active_reviews_for(cfg: dict[str, Any], host: Optional[str] = None) -> int:
+    """Effective max concurrent local Verifier/Reviewer runs for `host` (v0.4.3).
+
+    Precedence: `ORCA_MAX_ACTIVE_REVIEWS` env var > `machines.max_active_reviews_by_host[host]`
+    > `dispatcher.max_active_reviews` (default 2). Always >= 1.
+    """
+    env_v = os.environ.get("ORCA_MAX_ACTIVE_REVIEWS", "").strip()
+    if env_v.isdigit() and int(env_v) >= 1:
+        return int(env_v)
+    mid = (host or machine_id(cfg)).strip().lower()
+    by_host = (cfg.get("machines") or {}).get("max_active_reviews_by_host") or {}
+    if isinstance(by_host, dict):
+        for k, v in by_host.items():
+            if str(k).strip().lower() == mid:
+                return max(1, int(v))
+    return max(1, int((cfg.get("dispatcher") or {}).get("max_active_reviews", 2)))
 
 
 def ensure_pr_worktree(pr: PR, issue: Optional[Issue], cfg: dict[str, Any]) -> Optional[str]:
@@ -2754,7 +2809,7 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 n += 1
         return n
 
-    slots = max(0, int(d["max_active_issues"]) - live_runs())
+    slots = max(0, max_active_issues_for(cfg) - live_runs())
 
     for issue in open_issues:
         s = state.issue(issue.number)
@@ -2867,7 +2922,8 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                     lambda n=issue.number, h=hold: gh_comment("issue", n,
                         f"The headless run died on the session limit, not on this issue: "
                         f"{h}. The attempt is not counted against the circuit breaker; the "
-                        f"dispatcher restarts it by itself when the limit lifts."))
+                        f"dispatcher restarts it by itself when the limit lifts.\n"
+                        f"<!-- orca:cycle-refund -->"))
                 continue
             if run_out_of_credits(r.get("log")):
                 # v0.2.9: the MODEL's usage cap, not the session limit. Refund, hold only
@@ -2877,6 +2933,8 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 s["cycle"] = max(0, int(s.get("cycle", 0)) - 1)
                 s.pop("retried", None)
                 state.save()
+                if fleet_enabled(cfg):
+                    record_cycle_refund(issue.number, f"`{model}` usage cap")
                 capped_run(state, cfg, model, str(r.get("log") or ""),
                            f"issue #{issue.number}: run died on the `{model}` usage cap -> cycle refunded",
                            "issue", issue.number)
@@ -2899,6 +2957,8 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 s["cycle"] = max(0, int(s.get("cycle", 0)) - 1)
                 s.pop("retried", None)
                 state.save()
+                if fleet_enabled(cfg):
+                    record_cycle_refund(issue.number, f"unmet dependency {unmet_now}")
                 log.info("issue #%s: run ended without a PR and the issue now waits on %s "
                          "-> cycle refunded, no retry", issue.number, unmet_now)
                 continue
@@ -3474,7 +3534,7 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                     n += 1
         return n
 
-    review_slots = max(0, int(cfg["dispatcher"].get("max_active_reviews", 2)) - live_reviews())
+    review_slots = max(0, max_active_reviews_for(cfg) - live_reviews())
 
     for pr in obs.prs:
         if pr.is_draft:
@@ -3694,6 +3754,15 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                     if pid:
                         s["review"] = {"pid": pid, "started": now_ms(), "log": log_name,
                                        "model": r_model, "head_oid": pr.head_oid, "advisory": False}
+                        # v0.4.3: Reviewer milestone reached (CI + Verifier green) -> grant a fresh
+                        # fix budget once per verified head so Reviewer polish doesn't trip the breaker.
+                        if (issue and cfg["circuit_breaker"].get("reset_on_reviewer_milestone", True)
+                                and s.get("reviewer_reset_oid") != pr.head_oid):
+                            si = state.issue(issue.number)
+                            cur_c = max(int(si.get("cycle", 0)), github_cycle_count(issue.number) if fleet_enabled(cfg) else 0)
+                            if cur_c > 1:
+                                reset_breaker(state, issue.number, f"PR #{pr.number}: passed CI + Verifier -> Reviewer milestone")
+                            s["reviewer_reset_oid"] = pr.head_oid
                         review_slots -= 1
                         state.save()
                     else:
@@ -3856,6 +3925,8 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                         if issue:
                             si = state.issue(issue.number)
                             si["cycle"] = max(0, int(si.get("cycle", 0)) - 1)
+                            if fleet_enabled(cfg):
+                                record_cycle_refund(issue.number, f"PR #{pr.number} session limit")
                         state.save()
                         hold = set_limit_hold(state, reset, str(fix.get("log") or ""))
                         act(f"PR #{pr.number}: fix run died on the session limit -> cycle refunded; {hold}",
@@ -3872,6 +3943,8 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                         if issue:
                             si = state.issue(issue.number)
                             si["cycle"] = max(0, int(si.get("cycle", 0)) - 1)
+                            if fleet_enabled(cfg):
+                                record_cycle_refund(issue.number, f"PR #{pr.number} `{model}` usage cap")
                         state.save()
                         capped_run(state, cfg, model, str(fix.get("log") or ""),
                                    f"PR #{pr.number}: fix run died on the `{model}` usage cap "
@@ -4292,7 +4365,8 @@ def cmd_status(cfg: dict[str, Any], state: State) -> int:
                 peers.append(f"{mid}={st_str}({hb.get('age_s', 0)}s)")
             else:
                 peers.append(f"{mid}=OFFLINE")
-        print(f"fleet: priority={fleet_priority(cfg)} | active_default={owner or '(none)'} | {' '.join(peers)}")
+        print(f"fleet: priority={fleet_priority(cfg)} | active_default={owner or '(none)'} | "
+              f"slots={max_active_issues_for(cfg)} issues / {max_active_reviews_for(cfg)} reviews | {' '.join(peers)}")
     m = cfg["models"]
     by_label = m.get("by_label") or {}
     by_label_str = (" | labels: " + ", ".join(f"`{k}`->{v}" for k, v in by_label.items())
