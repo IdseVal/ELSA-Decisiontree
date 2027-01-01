@@ -16,13 +16,19 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { ADMIN_HEADERS } from './admin/headers.ts'
 import { REQUEST_PATH_HEADER } from './url.ts'
 
+const SSE_EVENTS_ROUTE = /^\/admin\/api\/trees\/[^/]+\/events$/
+
 export function proxy(request: NextRequest): NextResponse {
   const headers = new Headers(request.headers)
   const { pathname, search } = request.nextUrl
   headers.set(REQUEST_PATH_HEADER, pathname + search)
   const response = NextResponse.next({ request: { headers } })
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-    for (const [name, value] of Object.entries(ADMIN_HEADERS)) response.headers.set(name, value)
+    const isSseEvents = request.method === 'GET' && SSE_EVENTS_ROUTE.test(pathname)
+    for (const [name, value] of Object.entries(ADMIN_HEADERS)) {
+      if (isSseEvents && name === 'Cache-Control') continue
+      response.headers.set(name, value)
+    }
   }
   return response
 }

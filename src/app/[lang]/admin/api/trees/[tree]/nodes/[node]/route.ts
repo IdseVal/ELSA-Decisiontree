@@ -4,7 +4,7 @@
  * or one operation `{ op, ... }`; `DELETE` the Node and every Link to it, never the root.
  */
 import { json } from '../../../../../../../../admin/authenticated.ts'
-import { answered, caller, limitedBody } from '../../../../../../../../admin/requests.ts'
+import { answered, caller, clientIdOf, limitedBody } from '../../../../../../../../admin/requests.ts'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +26,7 @@ export async function PATCH(request: Request, { params }: Context): Promise<Resp
     const body = await limitedBody(request)
     if (body instanceof Response) return body
     const change = typeof body.op === 'string' ? { ...body, op: body.op } : { path: body.path as string, value: body.value }
-    return json(await who.drafts.write(who.account, tree, node, change))
+    return json(await who.drafts.write(who.account, tree, node, change, clientIdOf(request)))
   })
 }
 
@@ -36,7 +36,7 @@ export async function DELETE(request: Request, { params }: Context): Promise<Res
   const { tree, node } = await params
   return answered(async () => {
     who.drafts.permitted(who.account, tree, 'edit')
-    const response = await who.drafts.deleteNode(who.account, tree, node)
+    const response = await who.drafts.deleteNode(who.account, tree, node, clientIdOf(request))
     // 22.1: 204 and `also`; a 204 carries no body, so the referrers travel as 200's.
     return json(response, 200)
   })
