@@ -30,7 +30,7 @@ Every module below follows `codebase-design` depth-as-leverage and respects the 
 | `src/app/[lang]/admin/api/trees/[tree]/presence/route.ts` | Authenticated + CSRF-checked presence heartbeat/update/leave route (`POST /admin/api/trees/[tree]/presence`). | `POST` Route Handler (`dynamic = 'force-dynamic'`, `runtime = 'nodejs'`). |
 | `src/editor/writes.ts` | Attaches `X-ELSA-Client-Id` on every `/admin/api/` write and adds `sendPresence`, `leavePresence`, and `probeTreeAccess`. | Sole `fetch()` adapter under `src/editor/`. |
 | `src/editor/realtime-client.ts` | Browser-side `EventSource` lifecycle manager, exponential backoff + error probe, presence throttler (`400ms`), typing idle timer (`2.5s`), and heartbeat (`7.5s`). | Narrow `RealtimeClient` class / factory consumed by `Editor.tsx`. |
-| `src/editor/Editor.tsx`, `src/editor/Field.tsx`, `src/editor/PresenceBar.tsx`, `src/editor/EditorGraphStage.tsx` | Consumes `RealtimeClient`, merges remote `draft-updated` patches with active-field protection and blur/settle reconciliation, renders `[data-editor-ui]` presence pills and per-node/per-field typing badges. | Extends `EditorApi` with `presence`, `presenceAt(nodeId, keyPath?)`, `connectionStatus`, `reportTyping(nodeId, keyPath)`, `manifest`, and `setDraggingNode(nodeId \| null)`. |
+| `src/editor/Editor.tsx`, `src/editor/Field.tsx`, `src/editor/StartPageEditor.tsx`, `src/editor/PresenceBar.tsx`, `src/editor/EditorGraphStage.tsx` | Consumes `RealtimeClient`, merges remote `draft-updated` patches (`nodes`, `manifest`, `advisory`, `tree`) with active-field protection and blur/settle reconciliation across both Node fields and Starting Page inputs, renders `[data-editor-ui]` presence pills and per-node/per-field typing badges. | Extends `Editor` props with `initialManifest: Manifest` and `EditorApi` with `presence`, `presenceAt(nodeId, keyPath?)`, `connectionStatus`, `reportTyping(nodeId, keyPath)`, `manifest`, and `setDraggingNode(nodeId \| null)`. |
 | `tests/models/test_coediting_sync_model.py` | Executable Python `unittest` formal state-machine model with prove-it-fails-first bug replays and exhaustive BFS verification. | Auto-discovered by `.github/workflows/agent-pipeline.yml`. |
 
 ---
@@ -104,7 +104,7 @@ Immediately upon stream open, the broker emits in exact order:
    - `'replayed'` when `since < currentRevision` AND every revision `(since + 1) .. currentRevision` is contiguous in the Tree's in-memory ring buffer (`RING_BUFFER_SIZE = 64`).
    - `'snapshot-required'` when `since < currentRevision` AND the gap cannot be satisfied from the ring buffer (more than 64 edits elapsed or the server restarted).
 2. **If `catchUp === 'replayed'`:** emits each buffered `draft-updated` event for revisions `since + 1 .. currentRevision` in strict ascending order.
-3. **If `catchUp === 'snapshot-required'`:** builds and emits one synthetic `draft-updated` event at `revision = currentRevision` with `scope: 'snapshot'`, `originClientId: null`, `actor` resolved from `meta.updatedBy` (display `id` & `name` only, falling back to `{ id: meta.updatedBy, name: '' }` if the account is unknown), `nodes` containing all current `DraftNode` snapshots of the draft, `manifest: draft.manifest`, `violationsByNode` grouped by `violation.file`, `changedNodeIds: Object.keys(nodes)`, `deletedNodeIds: []`, `structural: true`, and current `tree` summary.
+3. **If `catchUp === 'snapshot-required'`:** builds and emits one synthetic `draft-updated` event at `revision = currentRevision` with `scope: 'snapshot'`, `originClientId: null`, `actor` resolved from `meta.updatedBy` (display `id` & `name` only, falling back to `{ id: meta.updatedBy, name: '' }` if the account is unknown), `nodes` containing all current `DraftNode` snapshots of the draft, `manifest: draft.manifest`, `violationsByNode` containing all current `draft.advisory` violations grouped by `violation.file` (which the client applies by **replacing** its `advisory` map wholesale, clearing any violations resolved while disconnected), `changedNodeIds: Object.keys(nodes)`, `deletedNodeIds: []`, `structural: true`, and current `tree` summary.
 4. **Presence registration:** Registers an initial presence entry for `{ clientId, accountId, name, nodeId: null, keyPath: null, typing: false, updatedAt: now() }` and broadcasts `presence` to all other open streams on `treeId`.
 
 #### Reverse Proxy Compatibility
@@ -129,14 +129,15 @@ Lives at `src/app/[lang]/admin/api/trees/[tree]/presence/route.ts` (`dynamic = '
 ```ts
 export interface PresencePayload {
   readonly clientId: ClientId           // required, /^[a-zA-Z0-9_-]{8,64}$/
-  readonly nodeId: string | null        // optional when leave=true; string (1..64 chars) or null
+  readonly nodeId: string | null        // optional when leave=true; null, '__manifest__' (MANIFEST_PRESENCE_NODE_ID), or Node ID (1..64 chars)
   readonly keyPath: string | null       // optional when leave=true; string (1..128 chars) or null
   readonly typing: boolean              // optional when leave=true; defaults to false
   readonly leave?: boolean              // when true, immediately removes clientId's presence
 }
 ```
 
-- Invalid `clientId`, non-boolean `typing`, overly long `nodeId`/`keyPath`, or non-null `keyPath` with `nodeId === null` returns **`422`** `{ error: 'malformed', field }`.
+- **Starting Page / manifest presence sentinel:** `Editor.tsx` and `StartPageEditor.tsx` represent manifest / Starting Page fields internally with `nodeId === ''`. Before posting to `/admin/api/trees/[tree]/presence` (and when matching `api.presenceAt('', keyPath)`), the client normalizes `''` to the frozen sentinel `MANIFEST_PRESENCE_NODE_ID = '__manifest__'`. Because `src/tree/grammar.ts` restricts `elsa-graph/1` `NodeId` values to `/^[a-z0-9]+(-[a-z0-9]+)*$/` (forbidding underscores), `'__manifest__'` can never collide with any real Node ID on the graph canvas while still enabling full per-field `"<Name> is typing…"` presence badges on Starting Page inputs.
+- Invalid `clientId`, non-boolean `typing`, empty/overly long `nodeId` (`nodeId === ''` or `length > 64`), overly long `keyPath`, or non-null `keyPath` with `nodeId === null` returns **`422`** `{ error: 'malformed', field }`.
 - Valid request updates (or removes, when `leave === true`) presence in `store.realtime` for `(treeId, session.account, payload)` and returns **`204 No Content`** with `ADMIN_HEADERS`.
 - **Important privacy constraint:** The server ALWAYS derives `accountId` and `name` from the verified `session.account` — any client-supplied `accountId`, `name`, or `email` fields are ignored completely.
 
@@ -160,14 +161,14 @@ fetch(`/admin/api/trees/${encodeURIComponent(treeId)}/presence`, {
 
 ### 2.3 Origin Tab Echo Suppression (`X-ELSA-Client-Id`)
 
-All existing Editor write calls in `src/editor/writes.ts` (`PATCH /admin/api/trees/[tree]`, `PATCH/DELETE /admin/api/trees/[tree]/nodes/[node]`, `POST /admin/api/trees/[tree]/nodes`, `PUT /admin/api/trees/[tree]/published`, `POST/DELETE /admin/api/trees/[tree]/images`, `POST /admin/api/trees/[tree]/theme`, `POST/DELETE /admin/api/trees/[tree]/panel-logo`) send an optional same-origin header:
+All existing Editor write calls routed through `src/editor/writes.ts`'s shared `send()` helper (`PATCH /admin/api/trees/[tree]`, `PATCH /admin/api/trees/[tree]/nodes/[node]`, `DELETE /admin/api/trees/[tree]/nodes/[node]`, `POST /admin/api/trees/[tree]/nodes`, `PUT /admin/api/trees/[tree]/published`, `POST /admin/api/trees/[tree]/images`, `DELETE /admin/api/trees/[tree]/images/[file]`, `POST /admin/api/trees/[tree]/theme`, `PUT /admin/api/trees/[tree]/panel-logo`, `POST /admin/api/trees/[tree]/panel-logo/image`) send an optional same-origin header:
 
 ```http
 X-ELSA-Client-Id: <clientId>
 ```
 
 - `src/admin/requests.ts` exports `clientIdOf(request: Request): ClientId | null`. If the header matches `CLIENT_ID_PATTERN`, it returns the branded `ClientId`; otherwise it returns `null` (never failing existing callers or API tests that omit the header).
-- Route handlers pass `originClientId` into `Drafts` mutating methods, which echo it into `draft-updated.originClientId`.
+- Route handlers for `draft-updated`-emitting writes (`PATCH /admin/api/trees/[tree]`, `PATCH/DELETE /admin/api/trees/[tree]/nodes/[node]`, `POST /admin/api/trees/[tree]/nodes`, `PUT /admin/api/trees/[tree]/published`) pass `originClientId` into `Drafts` mutating methods (`write`, `createNode`, `deleteNode`, `publish`), which echo it into `draft-updated.originClientId`. Non-`draft-updated` routes (media uploads/deletes and `panel-logo` endpoints) safely ignore the header.
 - Existing JSON request/response schemas remain 100% unchanged and backward-compatible.
 
 ---
@@ -185,6 +186,7 @@ X-ELSA-Client-Id: <clientId>
 
 ```ts
 export const CLIENT_ID_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/
+export const MANIFEST_PRESENCE_NODE_ID = '__manifest__' as const
 export const KEEPALIVE_MS = 25_000
 export const PRESENCE_TTL_MS = 15_000
 export const PRESENCE_SWEEP_MS = 5_000
@@ -200,6 +202,7 @@ export const MAX_PRESENCE_BODY_BYTES = 4_096
 import type { DraftNode, Manifest, Violation } from '../tree/types.ts'
 
 export type ClientId = string & { readonly __brand: 'ClientId' }
+export type ManifestPresenceNodeId = typeof MANIFEST_PRESENCE_NODE_ID
 
 export interface ActorSummary {
   readonly id: string
@@ -326,6 +329,12 @@ export interface RealtimeBroker {
 }
 ```
 
+#### `violationsByNode` Clearing Contract
+
+- **Incremental events (`scope !== 'snapshot'`):** The server MUST explicitly set `violationsByNode[id] = draft.advisory.filter((v) => v.file === id)` (emitting an empty array `[]` when the last advisory violation on `id` is resolved) for every `id` in `changedNodeIds`, AND MUST explicitly set `violationsByNode['manifest'] = draft.advisory.filter((v) => v.file === 'manifest')` (emitting `[]` when zero manifest violations remain) whenever `manifest` is included in the event. This guarantees that merging `{ ...held, ...event.violationsByNode }` in `Editor.tsx` always clears resolved advisory warnings instead of leaving stale keys behind.
+- **Deleted nodes:** Keys in `deletedNodeIds` are explicitly deleted from the client's `advisory` map by `Editor.tsx`.
+- **Snapshot events (`scope === 'snapshot'`):** The server populates `violationsByNode` with all current `draft.advisory` violations grouped by `violation.file`, and `Editor.tsx` replaces its `advisory` map wholesale (`{ ...event.violationsByNode }`), clearing every violation resolved prior to reconnect.
+
 ### 3.4 Store Mutation & Revocation Wiring (Mandatory Coverage)
 
 Every write and permission change emits inside the `Store` layer (`src/store/drafts.ts`, `src/store/sessions.ts`, `src/store/accounts.ts`, `src/store/index.ts`), inside the Tree's serialized `serial(tree, ...)` critical section **after** atomic disk persistence succeeds (never before validation or `writeAtomic`):
@@ -334,8 +343,10 @@ Every write and permission change emits inside the `Store` layer (`src/store/dra
 |---|---|---|---|---|
 | `drafts.write` (Node field, including `position`) | `draft-updated` | `'node-field'` | `false` | `changedNodeIds: [nodeId]`, `nodes: { [nodeId]: updatedNode }`. |
 | `drafts.write` (Node structural `op`: relations, options, sources, images, explainers, terminal) | `draft-updated` | `'node-op'` | `true` | Includes `nodeId` and all `also` nodes (e.g., new aside node created by `add-option`). |
-| `drafts.write` (Manifest field: `theme.*`, `title.*`, `description.*`, `tags`, `startPage.*`, `panelLogo`) | `draft-updated` | `'manifest'` | `false` (except `root` change: `true`) | Includes updated `manifest` snapshot. |
-| `drafts.write` (Manifest op: `add-language`, `remove-language`, `default-language`, `enable-start-page`, `disable-start-page`, `use-library-font`, `add/remove-start-page-explainer`) | `draft-updated` | `'manifest'` | `true` (except `use-library-font`: `false`) | Includes updated `manifest` and any `also` touched `nodes`. |
+| `drafts.write` (Manifest field — client-mergeable: `title.*`, `description.*`, `tags`, `startPage.*`, `theme.bubbleShape`) | `draft-updated` | `'manifest'` | `false` | Includes updated `manifest` snapshot and `violationsByNode['manifest']` (explicit `[]` when zero). `theme.bubbleShape` updates `LiveBubbleShapeContext` directly; `startPage.*` fields merge live into `StartPageEditor.tsx` (Rules R3–R5). |
+| `drafts.write` (Manifest field — server-rendered / structural: `root`, `theme.logo`, `theme.fonts`, `theme.colours`, `theme.background-image`) | `draft-updated` | `'manifest'` | `true` | Includes updated `manifest` snapshot and `violationsByNode['manifest']`. Marked `structural: true` so Rule R6's focus-safe deferred `router.refresh()` re-renders Server Components `<ThemeStyle>` (`node:crypto` + `src/theme.ts` per `ADR-38-theme-delivery.md`) and `<Logo>` without violating `tests/editor/imports.test.ts`. |
+| `drafts.write` (Manifest `op`: `add-language`, `remove-language`, `set-default-language` / `default-language`, `enable-start-page`, `disable-start-page`, `use-library-font`, `add-start-page-explainer`, `remove-start-page-explainer`) | `draft-updated` | `'manifest'` | `true` | Includes updated `manifest`, `violationsByNode['manifest']`, and any `also` touched `nodes` (with their `violationsByNode` entries). `use-library-font` is `structural: true` so `<ThemeStyle>` re-renders cleanly via deferred `router.refresh()`. |
+| `drafts.setPanelLogo`, `drafts.uploadPanelLogo` | — (out of `draft-updated` scope) | — | — | `panelLogo` lives in `TreeMeta` (`meta.json`), not `Manifest` (`draft.json`), and `drafts.write` rejects `path: 'panelLogo'` with `422 V-KEYS`. Neither method increments `meta.revision` or emits `draft-updated`; `TopPanel` already re-fetches `GET /admin/api/trees/[tree]/panel-logo` when opened. |
 | `drafts.createNode` | `draft-updated` | `'node-create'` | `true` | `changedNodeIds` includes created Node and parent Node (deduplicated for `link: 'end'`). |
 | `drafts.deleteNode` | `draft-updated` | `'node-delete'` | `true` | `deletedNodeIds: [nodeId]`; `changedNodeIds` and `nodes` include all `referrers`. |
 | `drafts.publish(by, id, true)` | `draft-updated` | `'publish'` | `false` | `commit()` already increments `revision`; broadcasts updated `tree: { advisory, published: true, servable }`. |
@@ -375,36 +386,42 @@ Every write and permission change emits inside the `Store` layer (`src/store/dra
   - Focus/blur transitions send immediately (cancelling pending typing throttle timers) so remote indicators appear and clear crisply.
   - `pagehide` and unmount send `leavePresence(treeId, localClientId)` via `fetch(..., { keepalive: true })` and close `EventSource`.
 
-### 4.2 Non-Destructive Client Merge Rules (`Editor.tsx`, `Field.tsx`, `EditorGraphStage.tsx`)
+### 4.2 Non-Destructive Client Merge Rules (`Editor.tsx`, `Field.tsx`, `StartPageEditor.tsx`, `EditorGraphStage.tsx`)
 
 Let `seen.current` be the highest draft `revision` accepted by this tab (initialized to SSR `revision` prop).
+
+**SSR `initialManifest` Wiring:** Both `src/app/[lang]/admin/trees/[tree]/page.tsx` (Starting Page editor, where `Editor` mounts with `nodes={{}}`) and `src/app/[lang]/admin/trees/[tree]/[...path]/page.tsx` (Step / Graph editor) MUST pass `initialManifest={draft.manifest}` to `<Editor>`. `Editor.tsx` holds `manifest` in React state initialized from `initialManifest`, exposes `manifest` on `EditorApi`, and updates it whenever a local `WriteResponse` carries `response.manifest`, a remote `draft-updated` carries `event.manifest`, or a newer SSR render arrives (`revision > seen.current`).
 
 1. **Rule R1 — Strict Monotonicity Gate:**
    - Any incoming `draft-updated` with `event.revision <= seen.current` is discarded immediately (zero state mutation, zero rollback from stale/out-of-order frames).
    - Otherwise, `seen.current = event.revision`.
 2. **Rule R2 — Self-Echo Suppression:**
-   - If `event.originClientId === localClientId`: update `seen.current` and `tree` summary (so out-of-queue writes like Theme/Panel/Publish stay synchronized), and do **not** trigger `changedElsewhere` highlights or overwrite local fields.
-3. **Rule R3 — Active / Dirty / Refused Field Protection (Zero Cursor Clobbering):**
+   - If `event.originClientId === localClientId`: update `seen.current`, `manifest` (if present), and `tree` summary (so out-of-queue writes like Theme/Panel/Publish stay synchronized), and do **not** trigger `changedElsewhere` highlights or overwrite local fields.
+3. **Rule R3 — Active / Dirty / Refused Field Protection & Advisory Clearing (Zero Cursor Clobbering):**
    - For remote `draft-updated` (`event.originClientId !== localClientId`):
-     - Update `nodes` map with every `DraftNode` in `event.nodes` (and remove any `id` in `event.deletedNodeIds`).
-     - Update `advisory` map with `event.violationsByNode`, update `manifest` (if present), update `tree` summary, and bump `version += 1`.
+     - **Nodes & Advisory merge:**
+       - When `event.scope === 'snapshot'`: replace `advisory` wholesale with `{ ...event.violationsByNode }`, update `nodes` from `event.nodes` (removing any cached node ID absent from `event.nodes` so offline deletions are reflected), and replace `manifest` (if present).
+       - When `event.scope !== 'snapshot'`: merge every `DraftNode` in `event.nodes` into `nodes` and delete every `id` in `event.deletedNodeIds`; merge `advisory` via `{ ...held, ...event.violationsByNode }` and delete keys for every `id` in `event.deletedNodeIds`. Because incremental events explicitly include `[]` in `violationsByNode` for every `id` in `changedNodeIds` (and `'manifest'` whenever `manifest` is present) that now has zero violations, resolved advisory warnings clear immediately instead of sticking.
+     - Update `manifest` (if present), update `tree` summary, and bump `version += 1`.
      - Diff `fieldValues(prevNode)` vs `fieldValues(nextNode)` for each updated node: for every `(nodeId, keyPath)` whose value changed and `!queue.hasWrite(nodeId, keyPath)`, set `changed[key] = now + SHOWN_MS` (`5_000` ms) and `changedUntil = now + SHOWN_MS`.
    - Inside `Field.tsx`: while **`focused === true` OR `api.hasWrite(nodeId, keyPath) === true` OR `refused === true`**, `Field.tsx` MUST NOT overwrite its local `text` state or disturb `selectionStart`/`selectionEnd`. The latest remote value remains safely buffered in `api.nodes[nodeId]`.
-4. **Rule R4 — Smooth Blur / Settle Reconciliation (Fixes Pre-V2.1 `Field.tsx` Gap):**
+   - Inside `StartPageEditor.tsx`: reads `liveStartPage = api.manifest?.startPage ?? startPage` (instead of blindly resetting all controlled inputs from the SSR `startPage` prop). Tracks its locally focused `keyPath: string | null` and whether `description` has a local blocking refusal (`descriptionRefused`). For each Starting Page text field (`startPage.title.<lang>`, `startPage.description.<lang>`, `startPage.buttonLabel.<lang>`, `startPage.image.description.<lang>`, `startPage.image.credit`), reconciles local input state from `liveStartPage` ONLY when `focusedKeyPath !== path && !api.hasWrite('', path)` (and `!descriptionRefused` for `description`), never clobbering an active or dirty input. Updates `image` live from `liveStartPage.image` whenever `!uploading`, and passes `liveStartPage.explainers` into `richTextToHtml`. On each `onChange`, calls `api.reportTyping('', path)` (sent on the wire as `nodeId: '__manifest__'`).
+4. **Rule R4 — Smooth Blur / Settle Reconciliation (Fixes Pre-V2.1 `Field.tsx` Gap & Applies Equally to `StartPageEditor.tsx`):**
    - In pre-V2.1 `src/editor/Field.tsx#L164-L169`, the repaint `useEffect` depended only on `[server, api.version]`, omitting `focused` and pending-write completion. Consequently, if Collaborator A edited a field while Collaborator B had simply clicked into it (focused, not dirty), B's blur left the stale value stuck on screen until an unrelated write bumped `api.version`.
-   - In V2.1, `Field.tsx` reconciles whenever `!focused && !refused && !hasWrite` (subscribing to `[server, api.version, focused, hasWrite, refused]`):
-     - **Case 1 (B focused without typing, A edited, B blurs):** `hasWrite` is `false` on blur -> the buffered remote `server` value applies immediately and smoothly on blur.
+   - In V2.1, `Field.tsx` reconciles whenever `!focused && !refused && !hasWrite` (subscribing to `[server, api.version, focused, hasWrite, refused]`), and `StartPageEditor.tsx` applies the identical blur/settle reconciliation per field (`onBlur` invokes `api.flush('', path)` synchronously before clearing `focusedKeyPath` and calling `api.setCurrent(null)`):
+     - **Case 1 (B focused without typing, A edited, B blurs):** `hasWrite` is `false` on blur -> the buffered remote `server` / `liveStartPage` value applies immediately and smoothly on blur.
      - **Case 2 (B typed while focused, A edited the same field, B blurs):** `onBlur` calls `api.flush(nodeId, keyPath)` synchronously before state updates, so `hasWrite` remains `true` -> B's typed text is preserved, B's write commits on the server at `r+2` (last-write-wins), and both A and B converge to B's value at `r+2`.
      - **Case 3 (B typed a locally refused value like `<script>`):** `refused === true` keeps B's value visible per existing rule 29.4 until B fixes it.
-5. **Rule R5 — Canvas Node Drag & Theme/Manifest Live Application:**
-   - `Editor.tsx` updates `bubbleShape` live when a remote `draft-updated` carries `manifest?.theme?.bubbleShape` (feeding `LiveBubbleShapeContext` and `EditorGraphStage.tsx` immediately) and updates live `<ThemeStyle>` / CSS custom properties for remote `manifest.theme` changes without losing editor focus.
+5. **Rule R5 — Canvas Node Drag & `bubbleShape` Live Application:**
+   - `Editor.tsx` updates `bubbleShape` live in React state when a remote `draft-updated` carries `manifest?.theme?.bubbleShape` (feeding `LiveBubbleShapeContext` and `EditorGraphStage.tsx` immediately with zero `router.refresh()`).
+   - Server-rendered Theme changes (`theme.logo`, `theme.fonts`, `theme.colours`, `theme.background-image`, and `op: 'use-library-font'`) are NOT duplicated in client CSS generation; they carry `structural: true` and repaint Server Components `<ThemeStyle>` (`src/components/ThemeStyle.tsx`, `src/theme.ts` per `ADR-38-theme-delivery.md`) and `<Logo>` cleanly via Rule R6's focus-safe deferred `router.refresh()`, preserving `ADR-38` and `tests/editor/imports.test.ts` (which forbids `src/editor/` client components from importing `src/theme.ts` or `src/url.ts`).
    - `EditorGraphStage.tsx` merges live node `position`, `title`, and `terminalLabel` from `EditorApi.nodes` directly into `liveTopology` (complementing `api.bubbleShape`), while ignoring remote `position` updates ONLY for the specific `nodeId` currently being dragged locally (`draggingNodeId === nodeId`) until drop/cancel (never yanking a node out from under the pointer). When a remote `draft-updated` has `structural === true` (added/deleted nodes or relations), `EditorGraphStage` / `EditorViewShell` triggers a lightweight re-fetch of `GET /admin/api/trees/[tree]/graph` so newly added nodes and edges appear live on the canvas too.
-6. **Rule R6 — Safe Deferred Structural Refresh & Deleted Current Node:**
-   - Non-structural updates (`structural === false`: all text edits, `position` drags, `theme` tweaks, `publish` toggles) apply 100% in client React state with **zero** `router.refresh()`.
-   - Structural updates (`structural === true`: added/removed relations, options, sources, images, explainers, nodes, languages, startPage toggle) update `EditorApi.nodes` / `manifest` immediately for client components AND schedule `router.refresh()` for Server-Component-rendered regions:
+6. **Rule R6 — Safe Deferred Structural Refresh, Deleted Current Node & Disabled Starting Page:**
+   - Non-structural updates (`structural === false`: node text edits, node `position` drags, `theme.bubbleShape`, `title.*`/`description.*`/`tags`/`startPage.*` field writes, and `publish` toggles) apply 100% in client React state with **zero** `router.refresh()`.
+   - Structural updates (`structural === true`: added/removed relations, options, sources, images, explainers, nodes, languages, `root`, `startPage` enable/disable, and server-rendered Theme changes `theme.logo`, `theme.fonts`, `theme.colours`, `theme.background-image`, `use-library-font`) update `EditorApi.nodes` / `manifest` immediately for client components AND schedule `router.refresh()` for Server-Component-rendered regions (`<ThemeStyle>`, `<Logo>`, navigation/panels):
      - If `focused === null` AND `!queue.busy()`: call `router.refresh()` immediately (debounced 150ms to coalesce bursts).
      - If `focused !== null` OR `queue.busy()`: set `pendingStructuralRefresh = true` and execute `router.refresh()` as soon as the active field blurs and the write queue drains to idle, so a structural refresh NEVER steals focus or interrupts an active keystroke.
-   - If `event.deletedNodeIds.includes(currentNodeId)`: surface a clear non-destructive notice (`collaboratorNodeDeleted`) in the status bar and redirect cleanly to the Tree's root Node (or parent) once any unrelated queued writes finish.
+   - If `event.deletedNodeIds.includes(currentNodeId)` (or on `scope === 'snapshot'`, `currentNodeId` is absent from `event.nodes`): surface a clear non-destructive notice (`collaboratorNodeDeleted`) in the status bar and redirect cleanly to the Tree's root Node (or parent) once any unrelated queued writes finish. Similarly, on `/admin/trees/[tree]`, if a collaborator disables the Starting Page (`api.manifest !== undefined && api.manifest.startPage === undefined`), Rule R6's deferred refresh (or direct navigation once idle) redirects cleanly to `rootEditorHref`.
 
 ### 4.3 Presence UI Contract & Chrome i18n Keys
 
@@ -415,10 +432,10 @@ All presence UI lives inside `[data-editor-ui]` (isolated in the neutral default
    - Lists active **remote** collaborators (`entry.clientId !== localClientId`), deduplicated by `accountId` (displaying each collaborator's initial avatar + `name`, e.g. `Anna`), with a subtle animated activity dot when any session of that collaborator has `typing === true`.
    - Displays a compact connection badge only when degraded (`coeditingReconnecting` / `coeditingOffline`), staying quiet and uncluttered during healthy `'connected'` state.
    - Never displays emails, account IDs, or `clientId` strings.
-2. **Per-Field Typing Badge (`Field.tsx`):**
-   - When one or more remote collaborators match `entry.nodeId === nodeId && entry.keyPath === keyPath`, renders a subtle non-interactive floating pill (`pointer-events: none`, outside text flow so zero layout shift) displaying `collaboratorTyping` (`"Anna is typing…"` / `"Anna typt…"`) if `typing === true`, else `collaboratorEditing` (`"Anna is editing"` / `"Anna bewerkt"`).
+2. **Per-Field Typing Badge (`Field.tsx` & `StartPageEditor.tsx`):**
+   - `api.presenceAt(nodeId, keyPath)` normalizes `nodeId === ''` to `MANIFEST_PRESENCE_NODE_ID` (`'__manifest__'`, typed via `import type { ManifestPresenceNodeId }` in `src/editor/` to preserve `tests/editor/imports.test.ts`). When one or more remote collaborators match `(normalizedNodeId, keyPath)`, renders a subtle non-interactive floating pill (`pointer-events: none`, outside text flow so zero layout shift) displaying `collaboratorTyping` (`"Anna is typing…"` / `"Anna typt…"`) if `typing === true`, else `collaboratorEditing` (`"Anna is editing"` / `"Anna bewerkt"`).
 3. **Per-Node Canvas Presence Pill (`EditorGraphStage.tsx`):**
-   - When one or more remote collaborators have `entry.nodeId === nodeId`, renders a compact name pill anchored on the Node card rim in the canvas showing who is currently working on that Node.
+   - When one or more remote collaborators have `entry.nodeId === nodeId` (which never matches `'__manifest__'`), renders a compact name pill anchored on the Node card rim in the canvas showing who is currently working on that Node.
 4. **Frozen Chrome Keys (`src/chrome.ts`, `en` and `nl`):**
 
 | Key | `en` | `nl` |
@@ -461,11 +478,11 @@ Issue #312 MUST implement an executable Python 3 stdlib `unittest` formal state-
 
 Minimal frozen dataclasses explored via exhaustive BFS (`collections.deque`):
 
-- **Domain bounds (for finite exhaustive state space):**
+- **Domain bounds (for finite, CI-tractable exhaustive state space):**
   - Two collaborators: `CLIENTS = ("A", "B")`
   - Two fields on a Node: indices `0` (`title.en`) and `1` (`description.en`)
-  - Bounded server revision ceiling: `MAX_REV = 4`
-  - Bounded server ring buffer capacity: `RING_CAP = 2` (small enough that exhaustive BFS MUST exercise both contiguous ring-buffer delta replay AND full-snapshot fallback on reconnect!)
+  - Bounded server revision ceiling: `MAX_REV = 2`
+  - Bounded server ring buffer capacity: `RING_CAP = 1` (small enough that exhaustive BFS remains fast in CI while still exercising **both** contiguous ring-buffer delta replay on a 1-revision gap AND full-snapshot fallback on a 2-revision gap, as well as out-of-order delivery when both revisions are in flight!)
 - **`ClientState` (frozen dataclass):**
   - `connected: bool`
   - `revoked: bool`
@@ -486,11 +503,11 @@ Minimal frozen dataclasses explored via exhaustive BFS (`collections.deque`):
 
 ### 6.2 Nondeterministic Actions Explored from Every Reachable State
 
-1. `focus_field(c, f)`: connected, permitted client `c` focuses field `f` (`0` or `1`).
+1. `focus_field(c, f)`: connected, permitted client `c` with `c.focused is None` focuses field `f` (`0` or `1`) (modelling DOM blur-before-focus ordering so switching fields always passes through `blur_field(c)`).
 2. `local_type(c, f, val)`: connected, permitted client `c` with `focused == f` and `in_flight is None` types a distinct value (`f"{c}{server_rev + 1}"`): sets `display[f] = val`, `dirty[f] = True`, `in_flight = (f, val)`.
 3. `server_commit(c)`: server processes `c`'s `in_flight` write:
    - If `c not in permitted`: rejects (`403`), clears `in_flight`, marks `c.revoked = True`, `c.connected = False`.
-   - If `c in permitted` and `server_rev < MAX_REV`: increments `server_rev`, updates `server_fields[f]`, appends to `history` (evicting oldest beyond `RING_CAP`), delivers HTTP write response to `c` (advancing `c.seen_rev`, updating `c.server_cache`, clearing `c.dirty[f]` and `c.in_flight`), and appends `(server_rev, server_fields, c)` to `in_transit` of every other connected permitted client.
+   - If `c in permitted` and `server_rev < MAX_REV`: increments `server_rev`, updates `server_fields[f]`, appends to `history` (evicting oldest beyond `RING_CAP`), delivers HTTP write response to `c` (advancing `c.seen_rev = server_rev`, updating `c.server_cache = server_fields`, clearing `c.dirty[f] = False` and `c.in_flight = None`, and — matching real `Editor.tsx` `apply()` + `Field.tsx` repaint semantics — updating `c.display[k] = server_fields[k]` for every field `k` where `c.focused != k` and `not c.dirty[k]`), and appends `(server_rev, server_fields, c)` to `in_transit` of every other connected permitted client.
 4. `deliver_sse_event(c, idx)`: nondeterministically delivers **any** element `idx` of `c.in_transit` (exercising out-of-order arrival!):
    - Monotonicity gate: if `enforce_monotonic_rev` and `ev.rev <= c.seen_rev`, drop cleanly.
    - Else update `c.seen_rev = ev.rev`, `c.server_cache = ev.fields`; for each field `f`: update `c.display[f]` iff `not protect_active_field` OR (`c.focused != f` AND `not c.dirty[f]`).
