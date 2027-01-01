@@ -173,6 +173,8 @@ describe('V2.1 three-zone Bubble & Overlay Interior (ADR-281)', () => {
 
       const bottomZone = container.querySelector('[data-bubble-zone="bottom"]')!
       expect(bottomZone.querySelector('section.sources--editing ul[data-scroll-body="true"]')).not.toBeNull()
+      expect(bottomZone.querySelector('section.sources--editing ul.sources-list .sources-add')).toBeNull()
+      expect(bottomZone.querySelector('section.sources--editing > .sources-add')).not.toBeNull()
     } finally {
       act(() => root.unmount())
       container.remove()
@@ -278,6 +280,54 @@ describe('V2.1 three-zone Bubble & Overlay Interior (ADR-281)', () => {
       })
       expect(container.querySelector('.sheet-page')?.textContent).toBe('Page 3')
     } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+
+  test('Field right-anchors lifted .editor-rim inside [4, innerWidth - 4] on narrow mobile viewports', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+    const draft: DraftNode = makeNode({ description: { en: 'x'.repeat(3488) } })
+    const words = editorWords(ui)
+    const originalWidth = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+
+    try {
+      act(() => {
+        root.render(
+          <Editor treeId="demo" lang="en" languages={['en']} words={words} loginWords={LOGIN_WORDS} adminHref="/admin" nodes={{ 'step-1': draft }} violations={[]} tree={TREE_STATE}>
+            <div className="bubble">
+              <Field nodeId="step-1" path="description" lang="en" value={'x'.repeat(3488)} limit={{ characters: 10000 }} rich words={{ characters: 'chars', lines: 'lines' }} />
+            </div>
+          </Editor>,
+        )
+      })
+      const bubble = container.querySelector('.bubble') as HTMLElement
+      bubble.getBoundingClientRect = () => ({ left: 16, right: 374, top: 80, bottom: 560, width: 358, height: 480, x: 16, y: 80, toJSON: () => ({}) })
+      const fieldRoot = container.querySelector('.editor-field') as HTMLElement
+      fieldRoot.getBoundingClientRect = () => ({ left: 38, right: 352, top: 180, bottom: 420, width: 314, height: 240, x: 38, y: 180, toJSON: () => ({}) })
+
+      const rendered = container.querySelector('.editor-rendered') as HTMLElement
+      act(() => {
+        rendered.click()
+      })
+      const textarea = container.querySelector('textarea.editor-input') as HTMLElement
+      textarea.getBoundingClientRect = () => ({ left: 38, right: 352, top: 180, bottom: 420, width: 314, height: 240, x: 38, y: 180, toJSON: () => ({}) })
+      act(() => {
+        window.dispatchEvent(new Event('resize'))
+      })
+
+      const rim = document.body.querySelector('.editor-rim') as HTMLElement
+      expect(rim).not.toBeNull()
+      expect(rim.style.left).toBe('')
+      expect(Number.parseInt(rim.style.right, 10)).toBeGreaterThanOrEqual(4)
+      expect(Number.parseInt(rim.style.right, 10)).toBe(38)
+      expect(rim.textContent).toContain('3488 / 10000')
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
       act(() => root.unmount())
       container.remove()
     }

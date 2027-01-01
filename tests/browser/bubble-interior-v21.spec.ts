@@ -406,10 +406,46 @@ test('editor view pins image+title (or compact Add picture pill) at top, Sources
     expect(blurred.middleShare, `${blurred.viewport}: blurred editor claims >= 45%`).toBeGreaterThanOrEqual(45)
     expect(blurred.descScrollable, `${blurred.viewport}: blurred description scrolls`).toBe(true)
 
+    // `+ Add a source` stays pinned outside `.sources-list`, unclipped inside Zone 3, and clear of `.carousel`
+    await expect(page.locator(`${bubbleSelector} .sources-list .sources-add`)).toHaveCount(0)
+    const addSourceBtn = page.locator(`${bubbleSelector} [data-bubble-zone="bottom"] section.sources--editing > .sources-add .source-sheet--add > .sheet-open`)
+    await expect(addSourceBtn, `${blurred.viewport}: + Add a source is visible`).toBeVisible()
+    const addMetrics = await page.evaluate((selector) => {
+      const interior = document.querySelector<HTMLElement>(selector)!
+      const bottomZone = interior.querySelector<HTMLElement>('[data-bubble-zone="bottom"]')!
+      const addBtn = bottomZone.querySelector<HTMLElement>('section.sources--editing > .sources-add .source-sheet--add > .sheet-open')!
+      const carousel = document.querySelector<HTMLElement>('.tree-frame:not([aria-hidden]) .carousel')!
+      const carouselTops = [carousel.getBoundingClientRect().top]
+      for (const child of carousel.querySelectorAll<HTMLElement>('.carousel-strip, .carousel-sheet > .sheet-open, .editor-picker--strip')) {
+        if (child.checkVisibility()) carouselTops.push(child.getBoundingClientRect().top)
+      }
+      const bRect = bottomZone.getBoundingClientRect()
+      const aRect = addBtn.getBoundingClientRect()
+      return {
+        addTop: Math.round(aRect.top),
+        addBottom: Math.round(aRect.bottom),
+        addHeight: Math.round(aRect.height),
+        bottomTop: Math.round(bRect.top),
+        bottomBottom: Math.round(bRect.bottom),
+        carouselTop: Math.round(Math.min(...carouselTops)),
+      }
+    }, bubbleSelector)
+    expect(addMetrics.addHeight, `${blurred.viewport}: + Add a source is not clipped`).toBeGreaterThanOrEqual(16)
+    expect(addMetrics.addTop, `${blurred.viewport}: + Add a source starts inside Zone 3`).toBeGreaterThanOrEqual(addMetrics.bottomTop - 1)
+    expect(addMetrics.addBottom, `${blurred.viewport}: + Add a source ends inside Zone 3`).toBeLessThanOrEqual(addMetrics.bottomBottom + 1)
+    expect(addMetrics.addBottom, `${blurred.viewport}: + Add a source clears Carousel cleanly`).toBeLessThanOrEqual(addMetrics.carouselTop - 2)
+
     // Focus the description field and verify the textarea fills the exact same expanded middle zone
     await page.locator(`${bubbleSelector} .editor-rendered`).click({ position: { x: 8, y: 8 } })
     const textarea = page.locator(`${bubbleSelector} textarea.editor-input[data-description-box][data-scroll-body="true"]`)
     await expect(textarea).toBeFocused()
+
+    // Floating `.editor-rim` counter pill stays strictly inside `[4, viewportWidth - 4]`
+    const rim = page.locator('.editor-rim')
+    await expect(rim).toBeVisible()
+    const rimBox = (await rim.boundingBox())!
+    expect(rimBox.x, `${blurred.viewport}: floating editor rim left >= 4`).toBeGreaterThanOrEqual(4)
+    expect(rimBox.x + rimBox.width, `${blurred.viewport}: floating editor rim right <= viewport - 4`).toBeLessThanOrEqual(width - 4)
 
     const focused = await measureZones(page, bubbleSelector)
     recordRow('Editor Focused (Image + Sources)', focused)
@@ -422,8 +458,17 @@ test('editor view pins image+title (or compact Add picture pill) at top, Sources
     await expect(page.locator(`${bubbleSelector} .editor-rendered`)).toBeVisible()
   }
 
-  // Editor on text-only Node shows compact single-row Add picture pill in top band
+  // 25 Sources in Editor mode still keep Zone 2 >= 45% height with scrollable Sources list
   await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(`${origin}/admin/trees/v21-showcase/many-sources`)
+  await page.waitForLoadState('networkidle')
+  const editorMany = await measureZones(page, bubbleSelector)
+  recordRow('Editor (25 Sources stress)', editorMany)
+  expect(editorMany.docOverflowX).toBeLessThanOrEqual(0)
+  expect(editorMany.sourcesScrollable).toBe(true)
+  expect(editorMany.middleShare).toBeGreaterThanOrEqual(45)
+
+  // Editor on text-only Node shows compact single-row Add picture pill in top band
   await page.goto(`${origin}/admin/trees/v21-showcase/text-only`)
   await page.waitForLoadState('networkidle')
   const pill = page.locator(`${bubbleSelector} .editor-picker--slot`)

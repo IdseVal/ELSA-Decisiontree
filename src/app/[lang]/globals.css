@@ -788,12 +788,6 @@ a.language:active,
   background: var(--elsa-background);
 }
 
-.main-image--empty {
-  aspect-ratio: 1;
-  border: 1px solid var(--rule);
-  border-radius: 50%;
-}
-
 .bubble h1 {
   margin: 0 0 8px;
   font-family: var(--elsa-font-heading);
@@ -1083,13 +1077,25 @@ a.language:active,
   scrollbar-color: var(--rule) transparent;
 }
 
+.sources--editing .sources-list {
+  max-height: 50px;
+}
+
 .bubble--shaped .sources-list {
   max-height: 30px;
+}
+
+.bubble--shaped .sources--editing .sources-list {
+  max-height: 22px;
 }
 
 @media (max-height: 680px) {
   .sources-list {
     max-height: 52px;
+  }
+
+  .sources--editing .sources-list {
+    max-height: 36px;
   }
 }
 
@@ -1100,10 +1106,6 @@ a.language:active,
 .sources li + li::before {
   content: "\00B7";
   margin: 0 8px;
-}
-
-.sources li.sources-add::before {
-  content: none;
 }
 
 .sources--editing ul {
@@ -1123,9 +1125,28 @@ a.language:active,
   content: none;
 }
 
+.sources--editing .kind {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .sources--editing .editor-field {
   flex: 0 1 auto;
   width: min(100%, 26em);
+}
+
+.sources--editing > .sources-add {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.bubble--shaped .sources--editing > .sources-add {
+  margin-top: 2px;
+}
+
+.bubble:not(.bubble--shaped) .sources--editing {
+  padding-bottom: 8px;
 }
 
 .kind {
@@ -2880,6 +2901,10 @@ fieldset:disabled .admin-submit {
     max-height: 64px;
   }
 
+  .sources--editing .sources-list {
+    max-height: 48px;
+  }
+
   .sheet-open {
     padding: 1px 12px;
   }
@@ -3183,9 +3208,7 @@ fieldset:disabled .admin-submit {
   }
 }
 
-.bubble-zone--middle > .editor-field--rich,
-.bubble-text > .editor-field--rich,
-.overlay-interior > .editor-field--rich {
+.bubble-zone--middle > .editor-field--rich {
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
@@ -3315,6 +3338,7 @@ fieldset:disabled .admin-submit {
   align-items: flex-start;
   gap: 2px;
   min-width: 56px;
+  max-width: calc(100vw - 8px);
   width: auto;
   pointer-events: auto;
 }

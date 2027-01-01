@@ -88,7 +88,7 @@ export function ImageSlot({
     if (file) void upload(file)
   }
 
-  const shape = place === 'slot' ? 'main-image main-image--empty editor-picker editor-picker--slot' : 'editor-picker editor-picker--strip'
+  const shape = place === 'slot' ? 'main-image editor-picker editor-picker--slot' : 'editor-picker editor-picker--strip'
   // The slot says "Add a picture"; the strip's `+` adds another and says so, beside it (#174).
   const name = place === 'slot' ? words.addPicture : words.addExtraPicture
   return (

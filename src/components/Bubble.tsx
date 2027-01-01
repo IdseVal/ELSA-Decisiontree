@@ -202,11 +202,12 @@ export function Interior({
 
 /**
  * The main image above the title (10.3): a link to its file, named by `enlarge` and its
- * description and described by its credit, which the enlarged view shows whole (12.3). The
- * empty slot stands in on a Node without Images, and in a neighbour frame, which carries no
- * image URL; both are decoration and say nothing to assistive technology. In an Overlay the
- * link stays a plain link to the file: the enlarged view is the centre Node's, and one Sheet
- * is open at a time (10.9). **[#138]** In edit mode the empty slot is the `imageSlot` slot's.
+ * description and described by its credit, which the enlarged view shows whole (12.3). Public
+ * Nodes without Images omit the image slot entirely (ADR-281); a neighbour frame for a Node
+ * with Images renders a withheld decorative slot with no image URL. In an Overlay the link
+ * stays a plain link to the file: the enlarged view is the centre Node's, and one Sheet is
+ * open at a time (10.9). **[#138]** In edit mode a Node without Images renders the `imageSlot`
+ * slot.
  */
 function MainImage({
   node,
@@ -269,16 +270,16 @@ function MainImage({
 
 /**
  * The Node's Sources under the heading `sources`, each opening in a new tab and prefixed by
- * its kind where the kind is not `legal`: inline on the heading line and two lines of the
- * text area, and, where `collapsible`, as the Sheet the block collapses to, titled by the
- * same key.
+ * its kind where the kind is not `legal`: inside the bottom-pinned zone's scrollable list,
+ * and, where `collapsible`, as the Sheet the block collapses to, titled by the same key.
  *
  * **[#138]** In edit mode each line is its label as a field beside the `...` control that
  * opens the Source's Sheet -- its kind, its URL and `removeSource` -- and `+ addSource`
- * follows the last one while there is room (28.1). The collapsed Sheet holds the same
- * editable lines, so a collapsed block is edited in its Sheet (28.6). **[#177]** An Overlay's
- * block has it too, in a group of its own: one of every Sheet's would close the Overlay around
- * it, and one of the Source Sheets' would be closed by the Sheets it holds.
+ * stays pinned below the scrollable list while there is room (28.1). The collapsed Sheet
+ * holds the same editable lines, so a collapsed block is edited in its Sheet (28.6).
+ * **[#177]** An Overlay's block has it too, in a group of its own: one of every Sheet's would
+ * close the Overlay around it, and one of the Source Sheets' would be closed by the Sheets
+ * it holds.
  */
 function Sources({
   node,
@@ -359,8 +360,8 @@ function Sources({
           </h2>
           <ul className="sources-list nowheel nodrag" data-scroll-body="true">
             {lines}
-            {add && <li className="sources-add">{add}</li>}
           </ul>
+          {add && <div className="sources-add">{add}</div>}
         </section>
         <div className="sources-collapsed">
           <Sheet

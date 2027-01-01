@@ -654,8 +654,9 @@ async function walkThrough(walk: Walk): Promise<void> {
   // A Source (28.1): its link, then its name.
   await addSource(walk, page.locator('main'), 'start', () => step(walk, '07-source-added'))
   await page.keyboard.press('Escape')
-  // **[#181]** `+ addSource` is no Source: no separator before it, which began its line as a lone dot.
-  const separators = await page.locator('.sources li.sources-add').evaluateAll((items) => items.map((item) => getComputedStyle(item, '::before').content))
+  // **[#181]** `+ addSource` is no Source: rendered outside the Sources `<ul>` with no dot separator.
+  expect(await page.locator('.sources ul .sources-add').count()).toBe(0)
+  const separators = await page.locator('.sources .sources-add').evaluateAll((items) => items.map((item) => getComputedStyle(item, '::before').content))
   expect(separators.length).toBeGreaterThan(0)
   for (const content of separators) expect(content).toBe('none')
 
