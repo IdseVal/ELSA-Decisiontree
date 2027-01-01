@@ -1,8 +1,8 @@
-# V2 Design System Specification
+# V2.1 Design System Specification
 
-> Authoritative styling, token, component, iconography, motion, and accessibility contract for ELSA-Decisiontree V2.
-> Frozen by issue #283 (`docs/adrs/ADR-283-v2-ui-design-system.md`).
-> All Wave 1--3 UI work (#285--#289 and subsequent V2 screens) builds on the modules and tokens defined here.
+> Authoritative styling, token, component, header, iconography, motion, and accessibility contract for ELSA-Decisiontree V2.1.
+> Frozen by issue #283 (`docs/adrs/ADR-283-v2-ui-design-system.md`) and extended for V2.1 by issue #306 (`docs/adrs/ADR-306-consistent-header-and-back-navigation.md`).
+> All UI work (#285--#292, #308--#313) builds on the modules and tokens defined here.
 
 ## 1. Architecture and Module Seams
 
@@ -167,7 +167,7 @@ Every primitive in `src/components/ui/` follows three shared interface rules:
 | `src/lib/cn.ts` | `cn` | `clsx` + `tailwind-merge` utility |
 | `src/components/ui/Button.tsx` | `Button`, `buttonVariants` | Variants: `primary`, `secondary`, `outline`, `ghost`, `danger`; Sizes: `sm`, `md`, `lg`, `icon`; `asChild` via Radix `Slot`; optional `trailingIcon` circular island; tactile `active:scale-[0.98]` |
 | `src/components/ui/Dialog.tsx` | `Dialog`, `DialogTrigger`, `DialogPortal`, `DialogOverlay`, `DialogContent`, `DialogHeader`, `DialogFooter`, `DialogTitle`, `DialogDescription`, `DialogClose`, `Sheet`, `SheetTrigger`, `SheetContent`, `SheetClose` | Double-Bezel modal & side-drawer (`side="right" \| "left" \| "bottom"`); `--veil` backdrop; Phosphor `X` light close button; focus-trapped; Escape & outside-click dismissal; `editorUi` portal isolation |
-| `src/components/ui/AlertDialog.tsx` | `AlertDialog`, `AlertDialogTrigger`, `AlertDialogPortal`, `AlertDialogOverlay`, `AlertDialogContent`, `AlertDialogHeader`, `AlertDialogFooter`, `AlertDialogTitle`, `AlertDialogDescription`, `AlertDialogAction`, `AlertDialogCancel` | Dedicated confirmation modal for cross-tree navigation popup (#287) and destructive editor confirmations; Double-Bezel surface; explicit action/cancel focus order; `editorUi` support |
+| `src/components/ui/AlertDialog.tsx` | `AlertDialog`, `AlertDialogTrigger`, `AlertDialogPortal`, `AlertDialogOverlay`, `AlertDialogContent`, `AlertDialogHeader`, `AlertDialogFooter`, `AlertDialogTitle`, `AlertDialogDescription`, `AlertDialogAction`, `AlertDialogCancel` | Dedicated confirmation modal for destructive editor/admin confirmations (unpublish, delete Tree/step/side-bubble/Lab); Double-Bezel surface; explicit action/cancel focus order; `editorUi` support *(note: cross-tree navigation is seamless in V2.1 and no longer uses `AlertDialog`)* |
 | `src/components/ui/Popover.tsx` | `Popover`, `PopoverTrigger`, `PopoverAnchor`, `PopoverContent`, `PopoverClose` | Compact Double-Bezel floating surface for Explainers, filter menus, and node metadata; collision-aware positioning; `editorUi` support |
 | `src/components/ui/Tooltip.tsx` | `TooltipProvider`, `Tooltip`, `TooltipTrigger`, `TooltipContent` | Crisp accessible hint bubble using `bg-elsa-text text-elsa-bg` (high contrast in both light and dark Themes); `editorUi` support |
 | `src/components/ui/Input.tsx` | `Input`, `Textarea` | Theme-aware text entry with `border-elsa-rule`, `bg-elsa-surface`, `text-elsa-text`, `placeholder:text-elsa-text-muted`, `aria-invalid` danger ring |
@@ -208,3 +208,39 @@ Every cherry-picked pattern must satisfy four gates before merge:
 | Zero external CDN font/icon/script fetches | **Architecture** (bundled `@phosphor-icons/react`, local `/theme/` fonts) + **Test** | `tests/design-system.test.tsx` + `tests/browser/theme.spec.ts` |
 | `[data-editor-ui]` isolation across Tailwind utilities & portaled overlays | **Architecture** (`@theme inline` + `editorUi` prop) + **DOM Test** | `tests/design-system.test.tsx` |
 | `prefers-reduced-motion` respected by all motion primitives | **Architecture** (`MotionProvider` -> `<MotionConfig reducedMotion="user">`) + **DOM Test** | `tests/design-system.test.tsx` |
+| Header contains zero back arrows; outer-right Logout uses danger tokens | **Architecture** (`<SiteHeader />` slot structure) + **DOM Test** | `tests/header-navigation.test.tsx` (#310) |
+| External cross-tree links render in target Tree's validated `ExternalThemePreview` tokens | **Architecture** (`externalThemePreview()` sink in `src/theme.ts`) + **Type** (`GraphTopologyExternalTarget` union) | `tests/theme.test.ts` + #309 Playwright tests |
+
+## 10. V2.1 Consistent Header, Back Button & Universal Start-Page-Grade Surface Standards (#306, #310, #313)
+
+V2.1 closes the remaining visual gap between the Starting Page (`StartPage.tsx` / `StartPageCover.tsx`) and every other surface in the application, guaranteeing one cohesive, Start-Page-grade aesthetic across public, admin, account, labs, login, and editor routes.
+
+### 10.1 Unified Thicker Header (`ADR-306-consistent-header-and-back-navigation.md`)
+
+Every route (`/`, `/<tree-id>`, `/<tree-id>/<node-id>`, `/admin`, `/admin/account`, `/admin/accounts`, `/admin/labs`, `/admin/new`, `/admin/trees/*`, `/admin/preview/*`, and `<LoginPage />`) shares one unified header shell:
+
+- **Dimensions & Surface:** Minimum height `64px` (`min-h-16`) on desktop (`>= 640px`) and `56px` (`min-h-14`) on mobile (`< 640px`); `sticky top-0 z-30 bg-elsa-bg/92 backdrop-blur-md border-b border-elsa-rule-soft px-5 sm:px-6 lg:px-8`.
+- **Palette Isolation:** Admin, Editor, Preview chrome controls, and Login headers carry `data-editor-ui=""` (always default palette); public Tree headers inherit the Tree's `--elsa-*` tokens.
+- **Top-Left Clickable Brand (`data-brand-home=""`):** Displays `ELSA Decisiontree` (`chrome.brandTitle`) linking cleanly to the main public overview page (`/` with non-default chrome `?lang`). Contains **zero** back arrow. On Tree pages, a subtle vertical hairline separates the brand link from the Tree's `<Logo />` / Tree title.
+- **No View-Mode Toggle:** The header never contains a Bubble View / Graph View segmented toggle (`ADR-281-graph-topology-and-picker-api.md`).
+- **Authenticated Control Order & Outer-Right Coloured Logout (`data-logout-button=""`):**
+  - Order left-to-right: `[Brand (+ Tree Logo)]` ... `[LanguageSwitch] [SaveIndicator (Editor)] [Admin Nav: Editor/Dashboard (-> /admin, visible to ALL signed-in accounts including non-admins), Account, (admin-only: Accounts, Labs), Website (-> /)] [LogoutButton]`.
+  - `<LogoutButton />` is ALWAYS the **outermost right-edge element** whenever signed in, styled as a distinct danger-tinted tactile pill (`rounded-full px-3.5 py-1.5 bg-elsa-wash-danger border border-elsa-danger/35 text-elsa-danger-read hover:bg-elsa-danger hover:text-elsa-on-danger hover:border-elsa-danger active:scale-[0.98]`) with Phosphor `SignOut` (`weight="light"`, `aria-hidden="true"`).
+
+### 10.2 Separate Page Top-Left Context-Aware Back Button (`<PageBackButton />`)
+
+- Placed **outside `<header>`** at the **page top-left** inside the page content/canvas area (`data-page-back=""`) on all sub-pages (absent on `/` and `/admin` root dashboards).
+- Styled as a clean Start-Page-grade tactile pill (`rounded-full border border-elsa-rule bg-elsa-surface/95 px-3.5 py-1.5 text-sm font-medium text-elsa-text shadow-elsa-soft hover:bg-elsa-wash-secondary hover:border-elsa-accent-secondary/40 active:scale-[0.98]`) with Phosphor `ArrowLeft` (`weight="light"`, `aria-hidden="true"`).
+- Destination computed exclusively by `resolvePageBackTarget()` (`src/navigation/back-context.ts`) — preserves editor/admin context and never kicks editor or `/admin/account` users back to the public website.
+
+### 10.3 Universal Start-Page-Grade Surface Contracts (#313)
+
+Every surface below must match the Starting Page's visual craft (Double-Bezel elevated enclosures, generous typography & whitespace, tactile pills, Phosphor `weight="light"` iconography, `ELSA_SPRINGS` physics under `<MotionConfig reducedMotion="user">`, and 100% `elsa-*` semantic tokens):
+
+| Surface | Target Modules | Mandatory V2.1 Visual Contract |
+|---|---|---|
+| **Login Window** | `LoginPage.tsx`, `LoginForm.tsx` | Centred Double-Bezel card (`SurfaceBezel`, `rounded-bezel-outer` + `rounded-bezel-inner` with inset `--bezel-highlight`), eyebrow `Badge variant="eyebrow"`, editorial `font-elsa-heading` display title, owned `Input` primitives with crisp focus rings, inline `role="alert"` danger wash banner (`bg-elsa-wash-danger border-elsa-danger/30 text-elsa-danger-read`), full-width tactile primary `Button`, calm helper text below card, `FluidPanel` entrance. |
+| **Editor Side Panels & Sheets** | `Panel.tsx`, `ThemePanel.tsx`, `Todo.tsx`, `ExplainerSheet.tsx`, `AttachSheet.tsx`, `RelationChooserSheet.tsx`, `PanelLogoSection.tsx` | Cohesive Double-Bezel containers (`rounded-panel-outer` / `rounded-panel-inner`), section eyebrow headers with `border-elsa-rule-soft` dividers, owned `Button`, `Input`, `Textarea`, `Select`, `Switch`, `Slider`, `Badge`, `ScrollArea`, `Sheet` primitives, `ELSA_SPRINGS.panel` transitions, Phosphor `weight="light"` icons, and strict `[data-editor-ui]` isolation (inline and on every portaled sheet/popover via `editorUi={true}`). |
+| **Admin Forms & Lists** | `NewTreeForm.tsx`, `AccountForms.tsx`, `AccountsList.tsx`, `LabsList.tsx` | Structured page header band (`font-elsa-heading` + primary action `Button`), Double-Bezel card containers (`SurfaceBezel`), crisp table/card rows with `--rule-soft` hairlines and subtle hover washes (`bg-elsa-wash-secondary/40`), semantic status `Badge` pills, zero unstyled raw browser form controls or flat V1 borders. |
+| **Individual Tree Bubbles & Overlays** | `Bubble.tsx`, `BubbleShape.tsx`, `Sheet.tsx`, `Explainer.tsx` | Layered Double-Bezel-inspired rim elevation on both classic circular Bubbles and Fourier SVG contours (soft outer `--bezel-ring` halo + crisp `--elsa-surface` core + `--elevation-float` shadow from `--elsa-scrim`), clear editorial hierarchy across the V2.1 three-zone interior (compact top image+title, expanded `flex-1 min-h-0` middle scrollable text box with subtle overflow fades, bottom-pinned Sources), polished Side-Bubble Overlays and portalled Explainer cards, verified for WCAG 2.2 AA contrast across both light and dark Lab Themes. |
+| **External Cross-Tree Links & Portals** | `RelationTray.tsx`, `SpatialTreeCanvas.tsx` / `GraphCanvas.tsx` | Styled in the **target external Tree's own colour scheme** via scoped inline CSS variables (`--ext-bg`, `--ext-surface`, `--ext-text`, `--ext-accent`, `--ext-accent-secondary`, `--ext-on-accent`, `--ext-on-accent-secondary`) emitted exclusively by `externalThemePreview()` in `src/theme.ts`, visibly showing the target Tree's localised title + `ArrowSquareOut` (`weight="light"`), with WCAG 2.2 AA contrast preserved independently of the source Tree's palette. |
