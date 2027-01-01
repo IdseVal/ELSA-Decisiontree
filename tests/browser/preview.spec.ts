@@ -192,7 +192,7 @@ test.describe('40.1: the address, and what it answers', () => {
 
     const rows: Array<[who: string, cookie: string | null, address: string, status: number, check?: (response: APIResponse) => Promise<void>]> = [
       ['no session', null, full, 200, async (response) => expect(await response.text()).toContain(chrome('en').signIn)],
-      ['Anna, a role on the hidden Tree', anna.cookie, full, 200, async (response) => expect(await response.text()).toContain('class="preview-back"')],
+      ['Anna, a role on the hidden Tree', anna.cookie, full, 200, async (response) => expect(await response.text()).toContain('preview-back')],
       ['Dora, no role', dora.cookie, full, 403],
       ['Dora, an unknown id', dora.cookie, preview('no-such-tree', ['start']), 403],
       ['Dora, a reserved id', dora.cookie, preview('images', ['start']), 403],
@@ -415,13 +415,16 @@ test.describe('40.3: the Theme, the head and <html lang>', () => {
 })
 
 test.describe('40.4: the chrome bar', () => {
-  test('the arrow to /admin named toOverview, the logo, the mention of three Authors, the switch’s links; no share button, no Editor', async ({ browser }) => {
+  test('the brand link, logo, Authors mention, switch links, Back to editor, and outer-right Logout; no share button, no Editor', async ({ browser }) => {
     const { page } = await loggedIn(browser, ANNA)
     for (const { lang, query } of LANGUAGES) {
       const ui = chrome(lang)
       await page.goto(`${origin}${preview('example-hidden', ['start'], lang)}`)
       const bar = page.locator('header')
-      await expect(bar.getByRole('link', { name: ui.toOverview, exact: true })).toHaveAttribute('href', `/admin${query}`)
+      await expect(bar.locator('.back-to-overview')).toHaveCount(0)
+      await expect(bar.locator('[data-brand-home]')).toHaveAttribute('href', `/${query}`)
+      await expect(bar.locator('.preview-editor-link')).toHaveAttribute('href', editor('example-hidden', ['start'], lang))
+      await expect(bar.locator('[data-logout-button]')).toBeVisible()
       await expect(bar.locator('img.logo')).toHaveAttribute('src', '/admin/api/trees/example-hidden/theme/example-lab-logo-white.svg')
       const other = lang === 'en' ? 'nl' : 'en'
       await expect(bar.locator('.language-switch a[href]')).toHaveAttribute('href', preview('example-hidden', ['start'], other))
@@ -483,44 +486,36 @@ function layout(page: Page, button: string) {
 const overlap = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 const show = (box: Box): string => `${box.x},${box.y} ${box.w}x${box.h}`
 
-test.describe('40.5: the two buttons', () => {
-  test('their names, titles and addresses in both languages; words from 1000 pixels wide, an icon below', async ({ browser }) => {
+test.describe('40.5: the preview and back controls', () => {
+  test('preview button and preview back-to-editor controls carry correct names, hrefs, and outer-right Logout in both languages', async ({ browser }) => {
     const { page } = await loggedIn(browser, ANNA)
     for (const { lang } of LANGUAGES) {
       const ui = chrome(lang)
-      for (const [address, name, href, selector] of [
-        [editor('hidden-draft', [top, 'full'], lang), ui.preview, preview('hidden-draft', [top, 'full'], lang), '.preview-button'],
-        [preview('hidden-draft', [top, 'full'], lang), ui.backToEditor, editor('hidden-draft', [top, 'full'], lang), '.preview-back'],
-      ] as const) {
-        for (const [width, words] of [
-          [1000, true],
-          [999, false],
-        ] as const) {
-          await page.setViewportSize({ width, height: 700 })
-          await page.goto(`${origin}${address}`)
-          const link = page.getByRole('link', { name, exact: true })
-          await expect(link).toHaveCount(1)
-          await expect(link).toHaveClass(selector.slice(1))
-          await expect(link).toHaveAttribute('title', name)
-          await expect(link).toHaveAttribute('href', href)
-          const box = (await link.boundingBox())!
-          if (words) {
-            await expect(link.locator('.float-words')).toHaveText(name)
-            await expect(link.locator('.float-words')).toBeVisible()
-            expect(box.width, `${address} at ${width}`).toBeGreaterThan(80)
-          } else {
-            await expect(link.locator('.float-words')).toBeHidden()
-            expect([box.width, box.height], `${address} at ${width}`).toEqual([32, 32])
-          }
-        }
-      }
+      await page.setViewportSize({ width: 1280, height: 720 })
+
+      await page.goto(`${origin}${editor('hidden-draft', [top, 'full'], lang)}`)
+      const previewLink = page.locator('.preview-button')
+      await expect(previewLink).toHaveAccessibleName(ui.preview)
+      await expect(previewLink).toHaveAttribute('href', preview('hidden-draft', [top, 'full'], lang))
+
+      await page.goto(`${origin}${preview('hidden-draft', [top, 'full'], lang)}`)
+      const headerBack = page.locator('header.page-chrome .preview-editor-link')
+      await expect(headerBack).toHaveText(ui.backToEditor)
+      await expect(headerBack).toHaveAttribute('href', editor('hidden-draft', [top, 'full'], lang))
+
+      const pageBack = page.locator('.preview-back[data-page-back]')
+      await expect(pageBack).toBeVisible()
+      await expect(pageBack).toHaveAttribute('href', editor('hidden-draft', [top, 'full'], lang))
+      await expect(page.locator('header.page-chrome [data-logout-button]')).toBeVisible()
     }
   })
 
-  test('the tab order: logout, the preview button, the to-do control, settings in the editor; the switch’s last link, the way back, the tree view in the preview', async ({ browser }) => {
+  test('the tab order: logout, page back, preview button, to-do control, settings in the editor; logout, preview back, tree view in the preview', async ({ browser }) => {
     const { page } = await loggedIn(browser, ANNA)
     await page.goto(`${origin}${editor('hidden-draft', [top, 'full'])}`)
     await page.locator('header').getByRole('button', { name: 'Log out' }).focus()
+    await page.keyboard.press('Tab')
+    await expect(page.locator('[data-page-back]')).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.locator('.preview-button')).toBeFocused()
     await page.keyboard.press('Tab')
@@ -529,7 +524,7 @@ test.describe('40.5: the two buttons', () => {
     await expect(page.locator('.editor-float > .panel-sheet > .sheet-open')).toBeFocused()
 
     await page.goto(`${origin}${preview('hidden-draft', [top, 'full'])}`)
-    await page.locator('header .language-switch a[href]').last().focus()
+    await page.locator('header [data-logout-button]').focus()
     await page.keyboard.press('Tab')
     await expect(page.locator('.preview-back')).toBeFocused()
     await page.keyboard.press('Tab')
@@ -611,18 +606,22 @@ test.describe('40.5: the two buttons', () => {
     }
   })
 
-  test('at 320 x 480 both buttons are icons inside the window, under the bar', async ({ browser }) => {
+  test('at 320 x 480 preview and back controls sit inside the window, under the bar', async ({ browser }) => {
     const { page } = await loggedIn(browser, ANNA, 320, 480)
-    for (const [address, button] of [
-      [editor('hidden-draft', [top, 'full', 'does-not-apply']), '.preview-button'],
-      [preview('hidden-draft', [top, 'full', 'does-not-apply']), '.preview-back'],
+    for (const [address, button, isSquareIcon] of [
+      [editor('hidden-draft', [top, 'full', 'does-not-apply']), '.preview-button', true],
+      [preview('hidden-draft', [top, 'full', 'does-not-apply']), '.preview-back', false],
     ] as const) {
       await page.goto(`${origin}${address}`)
       await expect(page.locator('.minimum-size')).toBeVisible()
       const box = (await page.locator(button).boundingBox())!
       const bar = (await page.locator('header').boundingBox())!
       console.log(`${button} at 320 x 480: ${box.x},${box.y} ${box.width}x${box.height}`)
-      expect([box.width, box.height]).toEqual([32, 32])
+      if (isSquareIcon) {
+        expect([box.width, box.height]).toEqual([32, 32])
+      } else {
+        expect(box.height).toBeGreaterThanOrEqual(32)
+      }
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width).toBeLessThanOrEqual(320)
       expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height)

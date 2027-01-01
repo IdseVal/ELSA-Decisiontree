@@ -5,11 +5,12 @@ import type { ThemeHref } from '../theme.ts'
 import type { Readable } from '../tree/loader.ts'
 import { imageHref, startPageHref, themeHref as publicThemeHref } from '../url.ts'
 import { Authors } from './Authors.tsx'
-import { BackToOverview } from './BackToOverview.tsx'
 import { Disclaimer } from './Disclaimer.tsx'
 import { endonym } from './LanguageSwitch.tsx'
 import { Logo } from './Logo.tsx'
+import { PageBackButton } from './PageBackButton.tsx'
 import { ShareButton } from './ShareButton.tsx'
+import { SiteHeader } from './SiteHeader.tsx'
 import { StartPageCover, type StartPageCoverImage } from './StartPageCover.tsx'
 import { ToEditor } from './ToEditor.tsx'
 
@@ -25,7 +26,9 @@ export interface StartPageProps {
   imageUrl?: (treeId: string, file: string) => string
   themeUrl?: ThemeHref
   draft?: boolean
-  floatingAction?: ReactNode
+  pageBack?: ReactNode
+  previewBackHref?: string
+  logout?: ReactNode
 }
 
 export function StartPage({
@@ -40,7 +43,9 @@ export function StartPage({
   imageUrl = imageHref,
   themeUrl = publicThemeHref,
   draft = false,
-  floatingAction,
+  pageBack,
+  previewBackHref,
+  logout,
 }: StartPageProps) {
   const startPage = tree.manifest.startPage
   if (!startPage) return null
@@ -97,11 +102,19 @@ export function StartPage({
   const version = tree.manifest.metadata.version
   const versionLabel = version && version !== '0' ? `${ui.version} ${version}` : undefined
 
+  const resolvedPageBack =
+    pageBack !== undefined ? (
+      pageBack
+    ) : (
+      <PageBackButton href={overviewHref} lang={lang} ariaLabel={ui.backTo(ui.toOverview)} />
+    )
+
   return (
     <>
-      <header className="page-chrome node-chrome start-page-chrome sticky top-0 z-20 bg-elsa-bg/92 backdrop-blur-md">
-        <div className="page-brand">
-          <BackToOverview href={overviewHref} lang={lang} />
+      <SiteHeader
+        lang={lang}
+        className={logout ? 'node-chrome start-page-chrome preview-chrome' : 'node-chrome start-page-chrome'}
+        treeMark={
           <Logo
             treeId={tree.id}
             theme={tree.manifest.theme}
@@ -110,44 +123,61 @@ export function StartPage({
             href={themeUrl}
             draft={draft}
           />
-        </div>
-        <Authors names={authors} lang={lang} />
-        <div className="page-controls">
-          <nav className="language-switch" aria-labelledby="language-label">
-            <span hidden id="language-label" lang={uiLang}>
-              {ui.language}
-            </span>
-            <ul>
-              {tree.manifest.languages.map((language) => (
-                <li key={language}>
-                  {language === lang ? (
-                    <span className="language language--current" lang={language} aria-current="true">
-                      {endonym(language)}
-                    </span>
-                  ) : (
-                    <a className="language" href={langHref(language)} lang={language}>
-                      {endonym(language)}
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </nav>
-          {shareAndEditor && (
-            <>
-              <ShareButton
-                ui={{ share: ui.share, copied: ui.copied, copyFailed: ui.copyFailed }}
-                uiLang={uiLang}
-                canonicalHref={startPageHref(tree, lang)}
-                variant="pill"
-              />
-              <ToEditor lang={lang} />
-            </>
-          )}
-        </div>
-      </header>
-      {floatingAction}
-      <main className={floatingAction ? 'start-page-main flex-1 pt-6' : 'start-page-main flex-1'} data-start-page="">
+        }
+        authors={<Authors names={authors} lang={lang} />}
+        controls={
+          <>
+            <nav className="language-switch" aria-labelledby="language-label">
+              <span hidden id="language-label" lang={uiLang}>
+                {ui.language}
+              </span>
+              <ul>
+                {tree.manifest.languages.map((language) => (
+                  <li key={language}>
+                    {language === lang ? (
+                      <span className="language language--current" lang={language} aria-current="true">
+                        {endonym(language)}
+                      </span>
+                    ) : (
+                      <a className="language" href={langHref(language)} lang={language}>
+                        {endonym(language)}
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </nav>
+            {shareAndEditor && (
+              <>
+                <ShareButton
+                  ui={{ share: ui.share, copied: ui.copied, copyFailed: ui.copyFailed }}
+                  uiLang={uiLang}
+                  canonicalHref={startPageHref(tree, lang)}
+                  variant="pill"
+                />
+                <ToEditor lang={lang} />
+              </>
+            )}
+            {previewBackHref && (
+              <a
+                className="admin-link preview-editor-link"
+                href={previewBackHref}
+                lang={uiLang}
+                data-editor-ui=""
+              >
+                {ui.backToEditor}
+              </a>
+            )}
+          </>
+        }
+        logout={logout}
+      />
+      <main className="start-page-main flex-1" data-start-page="">
+        {resolvedPageBack && (
+          <div className="page-back-bar mx-auto flex w-full max-w-[1200px] items-center justify-start px-5 pt-4 sm:px-8 lg:px-10">
+            {resolvedPageBack}
+          </div>
+        )}
         <StartPageCover
           title={titleValue}
           titleLang={titleLang}

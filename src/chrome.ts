@@ -67,6 +67,9 @@ export interface Chrome {
   minimumHeight: (pixels: number) => string
   /** **[#134]** The deployment's name: the overview's chrome bar and title, the H1 of `llms.txt` (23.2, 23.5, 24.3). */
   siteTitle: string
+  brandTitle: string
+  back: string
+  backTo: (destination: string) => string
   /** **[#134]** What this site is, in one sentence: the overview's description meta tag and the blockquote of `llms.txt`. */
   siteDescription: string
   /** **[#134]** The overview when no Tree is published (23.2). */
@@ -555,6 +558,9 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     minimumWidth: 'Make it wider than 320 pixels.',
     minimumHeight: (pixels) => `Make it taller than ${pixels} pixels.`,
     siteTitle: 'ELSA decision trees',
+    brandTitle: 'ELSA Decisiontree',
+    back: 'Back',
+    backTo: (destination) => `Back to ${destination}`,
     siteDescription:
       'Interactive legal decision trees: answer one question at a time and arrive at an outcome, with the legal sources of every step.',
     noTrees: 'No decision tree is published here yet.',
@@ -911,6 +917,9 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     minimumWidth: 'Maak het breder dan 320 pixels.',
     minimumHeight: (pixels) => `Maak het hoger dan ${pixels} pixels.`,
     siteTitle: 'ELSA-beslisbomen',
+    brandTitle: 'ELSA Decisiontree',
+    back: 'Terug',
+    backTo: (destination) => `Terug naar ${destination}`,
     siteDescription:
       'Interactieve juridische beslisbomen: beantwoord één vraag tegelijk en kom tot een uitkomst, met de juridische bronnen van elke stap.',
     noTrees: 'Hier is nog geen beslisboom gepubliceerd.',

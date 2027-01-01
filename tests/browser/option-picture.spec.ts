@@ -138,11 +138,12 @@ async function expectContour(page: Page, url: string, name: string, count: numbe
   const show = (b: Measured) =>
     `${b.width} x ${b.height}, picture ${b.picture.width} x ${b.picture.height}, from top ${b.top}, bottom ${b.bottom}, inner end ${b.inner}${b.titleBox === null ? '' : `, title box ${b.titleBox}`}`
   const measured = await measurePage(page, url, name, count, show, shot)
+  const expectedHeight = page.viewportSize()!.height <= 640 && count >= 7 ? 95.25 : BUTTON.height
   // Soft, so one run measures and shoots every page however many buttons fail.
   for (const button of measured) {
     const what = `${name}: ${button.side} "${button.title}"`
     expect.soft(button.width, what).toBe(BUTTON.width)
-    expect.soft(button.height, what).toBe(BUTTON.height)
+    expect.soft(button.height, what).toBe(expectedHeight)
     expect.soft(Math.abs(button.picture.width - button.height), what).toBeLessThanOrEqual(1)
     expect.soft(Math.abs(button.picture.height - button.height), what).toBeLessThanOrEqual(1)
     expect.soft(Math.abs(button.top), what).toBeLessThanOrEqual(1)

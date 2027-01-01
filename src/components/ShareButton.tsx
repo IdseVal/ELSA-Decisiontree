@@ -2,7 +2,8 @@
 
 import { Check } from '@phosphor-icons/react/dist/ssr/Check'
 import { LinkSimple } from '@phosphor-icons/react/dist/ssr/LinkSimple'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { cn } from '../lib/cn.ts'
 
 async function copyToClipboard(text: string): Promise<boolean> {
@@ -51,6 +52,12 @@ export function ShareButton({
 }) {
   const [copied, setCopied] = useState(false)
   const [byHand, setByHand] = useState<string | null>(null)
+  const [portalToBody, setPortalToBody] = useState(false)
+  const controlRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setPortalToBody(Boolean(controlRef.current?.closest('header')))
+  }, [])
 
   const handleCopy = async (): Promise<void> => {
     let link: string
@@ -60,6 +67,7 @@ export function ShareButton({
       const current = new URL(window.location.href)
       current.searchParams.delete('view')
       current.searchParams.delete('trail')
+      current.searchParams.delete('from')
       link = current.href
     }
     const done = await copyToClipboard(link)
@@ -69,7 +77,7 @@ export function ShareButton({
 
   if (variant === 'pill') {
     return (
-      <div className="share-control relative flex items-center gap-2">
+      <div ref={controlRef} className="share-control relative flex items-center gap-2">
         <button
           className={cn(
             'share share--pill elsa-motion inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-elsa-body text-xs font-medium whitespace-nowrap',
@@ -91,20 +99,36 @@ export function ShareButton({
           )}
           <span>{copied ? ui.copied : ui.share}</span>
         </button>
-        <div className="share-said" role="status" aria-live="polite" lang={uiLang}>
-          {copied && <span className="sr-only">{ui.copied}</span>}
-          {byHand !== null && (
-            <p className="share-by-hand">
-              {ui.copyFailed} <code>{byHand}</code>
-            </p>
-          )}
-        </div>
+        {(() => {
+          const said = (
+            <div className="share-said" role="status" aria-live="polite" lang={uiLang}>
+              {copied && <span className="sr-only">{ui.copied}</span>}
+              {byHand !== null && (
+                <p className="share-by-hand">
+                  {ui.copyFailed} <code>{byHand}</code>
+                </p>
+              )}
+            </div>
+          )
+          return portalToBody ? createPortal(said, document.body) : said
+        })()}
       </div>
     )
   }
 
+  const said = (
+    <div className="share-said" role="status" aria-live="polite" lang={uiLang}>
+      {copied && ui.copied}
+      {byHand !== null && (
+        <p className="share-by-hand">
+          {ui.copyFailed} <code>{byHand}</code>
+        </p>
+      )}
+    </div>
+  )
+
   return (
-    <div className="share-control">
+    <div ref={controlRef} className="share-control">
       <button
         className="share"
         type="button"
@@ -115,14 +139,7 @@ export function ShareButton({
         {copied && <Check className="share-icon" size={13} weight="light" aria-hidden="true" />}
         {ui.share}
       </button>
-      <div className="share-said" role="status" aria-live="polite" lang={uiLang}>
-        {copied && ui.copied}
-        {byHand !== null && (
-          <p className="share-by-hand">
-            {ui.copyFailed} <code>{byHand}</code>
-          </p>
-        )}
-      </div>
+      {portalToBody ? createPortal(said, document.body) : said}
     </div>
   )
 }

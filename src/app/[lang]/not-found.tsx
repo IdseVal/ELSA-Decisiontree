@@ -3,7 +3,9 @@ import { chrome, chromeLanguage, CHROME_LANGUAGES, type ChromeLanguage } from '.
 import { Branch } from '../../components/Branch.tsx'
 import { Disclaimer } from '../../components/Disclaimer.tsx'
 import { ChromeLanguageSwitch } from '../../components/LanguageSwitch.tsx'
+import { SiteHeader } from '../../components/SiteHeader.tsx'
 import { ThemeStyle } from '../../components/ThemeStyle.tsx'
+import { ToEditor } from '../../components/ToEditor.tsx'
 import { overviewHref, REQUEST_PATH_HEADER, requested } from '../../url.ts'
 
 export const dynamic = 'force-dynamic'
@@ -17,12 +19,15 @@ export default async function NotFound() {
   return (
     <>
       <ThemeStyle tree={null} />
-      <header className="page-chrome">
-        <span className="tree-title">{ui.siteTitle}</span>
-        <div className="page-controls">
-          <ChromeLanguageSwitch lang={lang} href={inLang} />
-        </div>
-      </header>
+      <SiteHeader
+        lang={lang}
+        controls={
+          <>
+            <ChromeLanguageSwitch lang={lang} href={inLang} />
+            <ToEditor lang={lang} />
+          </>
+        }
+      />
       <main lang={lang}>
         <article className="bubble bubble--notice">
           <div className="bubble-text">

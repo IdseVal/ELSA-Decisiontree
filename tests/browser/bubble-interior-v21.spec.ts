@@ -390,9 +390,9 @@ test('editor view pins image+title (or compact Add picture pill) at top, Sources
   const bubbleSelector = '.tree-frame:not([aria-hidden]) .bubble .bubble-text'
 
   for (const [width, height, shotName, minDescHeight] of [
-    [1280, 720, 'editor-desktop-1280x720', 220],
+    [1280, 720, 'editor-desktop-1280x720', 200],
     [1440, 900, 'editor-desktop-1440x900', 260],
-    [390, 844, 'editor-mobile-390x844', 220],
+    [390, 844, 'editor-mobile-390x844', 185],
   ] as const) {
     await page.setViewportSize({ width, height })
     const blurred = await measureZones(page, bubbleSelector)

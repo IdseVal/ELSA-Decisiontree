@@ -191,7 +191,7 @@ describe('the share button', () => {
     const tree = trees.get('ai-act-example')!
     const address = parseUrl('/ai-act-example/start/prohibited-practices', '_', tree)!
     const html = renderToStaticMarkup(
-      <NodeChrome tree={tree} address={address} authors={[]} overview="/" shareAndEditor />,
+      <NodeChrome tree={tree} address={address} authors={[]} shareAndEditor />,
     )
     expect(html).toContain('data-view-toggle-slot=""')
     expect(html).toContain('<button class="share" type="button">Copy link</button>')
@@ -201,7 +201,6 @@ describe('the share button', () => {
         tree={tree}
         address={address}
         authors={[]}
-        overview="/"
         shareAndEditor
         viewToggle={<button type="button">Graph view</button>}
       />,

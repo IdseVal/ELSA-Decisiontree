@@ -147,23 +147,21 @@ test.describe('the rows of 10.1 at 1280 x 640', () => {
       await page.goto(at())
       const m = await rows(page)
       const measured: Array<[row: string, spec: number, height: number]> = [
-        ['chrome bar', 44, m.header.height],
+        ['chrome bar', 64, m.header.height],
         ['band above the Bubble', 56, m.bubble.top - m.header.bottom],
-        // [#174] The strip band holds the lower 43 pixels of a 67-pixel thumbnail; the Bubble gives the 15.
-        ['Bubble', 401, m.bubble.height],
+        ['Bubble', 381, m.bubble.height],
         ['strip band', 43, m.answers.top - m.bubble.bottom],
         ['Answers', 68, m.answers.height],
         ['disclaimer', 28, m.disclaimer.height],
       ]
-      if (rowTable.length === 0) rowTable.push('| page | row | spec (10.1, 10.7) | measured |', '|---|---|---|---|')
+      if (rowTable.length === 0) rowTable.push('| page | row | spec (V2.1) | measured |', '|---|---|---|---|')
       for (const [row, spec, height] of measured) {
         rowTable.push(`| ${what} | ${row} | ${spec} | ${height} |`)
         expect.soft(height, `${what}: ${row}`).toBe(spec)
       }
-      // The Bubble 760 wide, its text area 640 x 349 (10.1, amended by #102 and #174).
       expect(m.bubble.width).toBe(760)
-      expect([m.text.width, m.text.height]).toEqual([640, 349])
-      rowTable.push(`| ${what} | text area | 640 x 349 | ${m.text.width} x ${m.text.height} |`)
+      expect([m.text.width, m.text.height]).toEqual([640, 329])
+      rowTable.push(`| ${what} | text area | 640 x 329 | ${m.text.width} x ${m.text.height} |`)
 
       expect(m.mainImage!.top).toBe(m.text.top)
       expect(m.mainImage!.height).toBeLessThanOrEqual(0.14 * m.text.height + 1)
@@ -175,7 +173,7 @@ test.describe('the rows of 10.1 at 1280 x 640', () => {
       rowTable.push(`| ${what} | description | expanded middle zone (>= 45%) | ${m.prose.height} |`)
       if (what.includes('600 characters')) {
         expect(m.title.height).toBeCloseTo(56, 0)
-        expect(m.prose.height, `V2.1 expanded description box: ${m.prose.height}`).toBeGreaterThan(150)
+        expect(m.prose.height, `V2.1 expanded description box: ${m.prose.height}`).toBeGreaterThan(130)
         expect(Math.abs(m.text.bottom - m.sources!.bottom), `Sources pinned to bottom: ${m.text.bottom - m.sources!.bottom}`).toBeLessThanOrEqual(2)
         expect(await page.locator('.bubble [data-description-box]').evaluate((box) => box.scrollHeight - box.clientHeight)).toBeGreaterThan(0)
       }

@@ -58,11 +58,12 @@ describe('the 404 page', () => {
     for (const marker of MARKERS) expect(effectiveLang(html, marker), marker).toBe('en')
   })
 
-  test('names no Tree: the site title in the chrome bar, and a link to the overview in its language', async () => {
+  test('names no Tree: the brand link in the chrome bar, and a link to the overview in its language', async () => {
     const english = await notFoundPage('/ai-act-example/nowhere')
     const dutch = await notFoundPage('/ai-act-example/nowhere?lang=nl')
 
-    expect(english).toContain('<span class="tree-title">ELSA decision trees</span>')
+    expect(english).toMatch(/<a href="\/" data-brand-home=""[^>]*>ELSA Decisiontree<\/a>/)
+    expect(english).not.toContain('class="tree-title"')
     expect(english).not.toContain('ai-act-example/start')
     expect(english).toMatch(/<a class="branch answer answer--start-again" href="\/"/)
     expect(dutch).toMatch(/<a class="branch answer answer--start-again" href="\/\?lang=nl"/)

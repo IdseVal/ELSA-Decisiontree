@@ -7,7 +7,7 @@ import { ThemeStyle } from './ThemeStyle.tsx'
 
 export function LoginPage({
   lang,
-  website = false,
+  website = true,
 }: {
   lang: ChromeLanguage
   website?: boolean

@@ -4,15 +4,16 @@ import { TodoSheet, TopPanel } from '../../../../../admin/editor-chrome.tsx'
 import { editorWords } from '../../../../../admin/slots.tsx'
 import { loginWords } from '../../../../../admin/words.ts'
 import { chrome, chromeLang, chromeLanguage, shown } from '../../../../../chrome.ts'
-import { BackToOverview } from '../../../../../components/BackToOverview.tsx'
 import { Disclaimer } from '../../../../../components/Disclaimer.tsx'
 import { endonym } from '../../../../../components/LanguageSwitch.tsx'
 import { LoginPage } from '../../../../../components/LoginPage.tsx'
 import { Logo } from '../../../../../components/Logo.tsx'
+import { SiteHeader } from '../../../../../components/SiteHeader.tsx'
 import { ThemeStyle } from '../../../../../components/ThemeStyle.tsx'
 import { Uneditable } from '../../../../../components/Uneditable.tsx'
 import { store } from '../../../../../config.ts'
 import { Editor, SaveIndicator } from '../../../../../editor/Editor.tsx'
+import { EditorBackButton } from '../../../../../editor/EditorBackButton.tsx'
 import { editorLinks, editorStartPageHref, previewStartPageHref } from '../../../../../editor/links.ts'
 import { LogoutButton } from '../../../../../editor/LogoutButton.tsx'
 import type { PanelRole } from '../../../../../editor/Panel.tsx'
@@ -20,6 +21,8 @@ import { PresenceBar } from '../../../../../editor/PresenceBar.tsx'
 import { PreviewButton } from '../../../../../editor/PreviewButton.tsx'
 import { StartPageEditor } from '../../../../../editor/StartPageEditor.tsx'
 import { StartPageLangSwitch } from '../../../../../editor/StartPageLangSwitch.tsx'
+import { resolvePageBackTarget, withFromParam } from '../../../../../navigation/back-context.ts'
+import { requestBackContext } from '../../../../../navigation/request-back.ts'
 import { authorsOf } from '../../../../../store/authors.ts'
 import { isStoreError } from '../../../../../store/errors.ts'
 import type { Draft } from '../../../../../tree/loader.ts'
@@ -27,7 +30,13 @@ import { adminHref, adminImageHref, adminThemeHref, contentLanguage } from '../.
 
 export const dynamic = 'force-dynamic'
 
-export default async function EditorRoot({ params }: { params: Promise<{ lang: string; tree: string }> }) {
+export default async function EditorRoot({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ lang: string; tree: string }>
+  searchParams?: Promise<{ from?: string | string[] }>
+}) {
   const { lang: segment, tree: treeId } = await params
   const session = await pageSession()
   if (!session) return <LoginPage lang={chromeLanguage(segment)} />
@@ -68,6 +77,16 @@ export default async function EditorRoot({ params }: { params: Promise<{ lang: s
   const version = draft.manifest.metadata.version
   const versionLabel = version && version !== '0' ? `${ui.version} ${version}` : undefined
 
+  const search = searchParams ? await searchParams : {}
+  const backContext = await requestBackContext(search.from)
+  const backTarget = resolvePageBackTarget({
+    ...backContext,
+    fallbackHref: adminHref('/admin', uiLang),
+    fallbackLabel: ui.backTo(ui.editor),
+    returnLabel: ui.backTo(ui.editor),
+    context: 'editor',
+  })
+
   return (
     <Editor
       treeId={treeId}
@@ -85,9 +104,11 @@ export default async function EditorRoot({ params }: { params: Promise<{ lang: s
       currentAccountId={session.account.id}
     >
       <ThemeStyle tree={draft} href={adminThemeHref} revision={entry.meta.revision} editor />
-      <header className="page-chrome admin-chrome editor-chrome sticky top-0 z-20 bg-elsa-bg" data-editor-ui="">
-        <div className="page-brand">
-          <BackToOverview href={adminHref('/admin', uiLang)} lang={lang} />
+      <SiteHeader
+        lang={lang}
+        editorUi
+        className="admin-chrome editor-chrome"
+        treeMark={
           <Logo
             treeId={draft.id}
             theme={draft.manifest.theme && { ...draft.manifest.theme, colours: undefined }}
@@ -96,34 +117,67 @@ export default async function EditorRoot({ params }: { params: Promise<{ lang: s
             href={adminThemeHref}
             draft
           />
-        </div>
-        <div className="page-controls">
-          <StartPageLangSwitch
-            current={lang}
-            label={ui.language}
-            uiLang={uiLangAttr}
-            options={draft.manifest.languages.map((language) => ({
-              tag: language,
-              label: endonym(language),
-              href: editorStartPageHref(draft, language),
-            }))}
-          />
-          <PresenceBar />
-          <SaveIndicator words={words} />
-          <nav className="admin-nav" aria-label={ui.account} lang={uiLangAttr}>
-            <a className="admin-link" href={adminHref('/admin/account', uiLang)} title={session.account.name}>
-              {ui.account}
-            </a>
-            <LogoutButton label={ui.logout} to={adminHref('/admin', uiLang)} />
-          </nav>
-        </div>
-      </header>
-      <PreviewButton href={previewStartPageHref(draft, lang)} word={ui.preview} uiLang={uiLangAttr} />
+        }
+        controls={
+          <>
+            <StartPageLangSwitch
+              current={lang}
+              label={ui.language}
+              uiLang={uiLangAttr}
+              options={draft.manifest.languages.map((language) => ({
+                tag: language,
+                label: endonym(language),
+                href: editorStartPageHref(draft, language),
+              }))}
+            />
+            <PresenceBar />
+            <SaveIndicator words={words} />
+            <nav className="admin-nav" aria-label={ui.account} lang={uiLangAttr}>
+              <a className="admin-link" href={adminHref('/admin', uiLang)}>
+                {ui.editor}
+              </a>
+              <a
+                className="admin-link"
+                href={withFromParam(adminHref('/admin/account', uiLang), backContext.currentPath)}
+                title={session.account.name}
+              >
+                {ui.account}
+              </a>
+              {session.account.administrator && (
+                <>
+                  <a
+                    className="admin-link"
+                    href={withFromParam(adminHref('/admin/accounts', uiLang), backContext.currentPath)}
+                  >
+                    {ui.accounts}
+                  </a>
+                  <a
+                    className="admin-link"
+                    href={withFromParam(adminHref('/admin/labs', uiLang), backContext.currentPath)}
+                  >
+                    {ui.labs}
+                  </a>
+                </>
+              )}
+            </nav>
+          </>
+        }
+        logout={<LogoutButton label={ui.logout} to={adminHref('/admin', uiLang)} uiLang={uiLangAttr} />}
+      />
+      <div className="page-top-left-float" data-editor-ui="">
+        <EditorBackButton
+          href={backTarget.href}
+          label={ui.back}
+          ariaLabel={backTarget.ariaLabel}
+          uiLang={uiLangAttr}
+        />
+        <PreviewButton href={previewStartPageHref(draft, lang)} word={ui.preview} uiLang={uiLangAttr} />
+      </div>
       <div className="editor-float" data-editor-ui="">
         <TodoSheet entry={entry} draft={draft} lang={lang} role={role} ui={ui} />
         <TopPanel entry={entry} draft={draft} lang={lang} role={role} accounts={accounts} labs={labs} ui={ui} panelLogo={panelLogo} onStartPagePage />
       </div>
-      <main className="start-page-main flex-1" data-start-page="">
+      <main className="start-page-main flex-1 pt-8" data-start-page="">
         <noscript>
           <p className="admin-note">{ui.needsJavaScript}</p>
         </noscript>

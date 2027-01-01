@@ -2,8 +2,9 @@ import { headers } from 'next/headers'
 import { chrome, chromeLanguage, CHROME_LANGUAGES } from '../../chrome.ts'
 import { Disclaimer } from '../../components/Disclaimer.tsx'
 import { ChromeLanguageSwitch } from '../../components/LanguageSwitch.tsx'
+import { SiteHeader } from '../../components/SiteHeader.tsx'
 import { ThemeStyle } from '../../components/ThemeStyle.tsx'
-import { adminHref, REQUEST_PATH_HEADER, requested } from '../../url.ts'
+import { adminHref, overviewHref, REQUEST_PATH_HEADER, requested } from '../../url.ts'
 
 export default async function Forbidden() {
   const asked = requested((await headers()).get(REQUEST_PATH_HEADER))
@@ -12,12 +13,19 @@ export default async function Forbidden() {
   return (
     <>
       <ThemeStyle tree={null} />
-      <header className="page-chrome admin-chrome">
-        <span className="tree-title">{ui.siteTitle}</span>
-        <div className="page-controls">
-          <ChromeLanguageSwitch lang={lang} href={(language) => adminHref(asked.path, language)} />
-        </div>
-      </header>
+      <SiteHeader
+        lang={lang}
+        editorUi
+        className="admin-chrome"
+        controls={
+          <>
+            <ChromeLanguageSwitch lang={lang} href={(language) => adminHref(asked.path, language)} />
+            <a className="admin-link" href={overviewHref(lang)}>
+              {ui.website}
+            </a>
+          </>
+        }
+      />
       <main className="admin-page admin-page--centred" lang={lang}>
         <section className="admin-card" aria-labelledby="forbidden">
           <h1 id="forbidden">{ui.forbiddenTitle}</h1>
