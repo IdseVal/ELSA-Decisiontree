@@ -26,15 +26,18 @@ function normalizePathname(pathname: string): string {
 }
 
 function isAdminPath(pathname: string): boolean {
-  return pathname === '/admin' || pathname.startsWith('/admin/')
+  const lower = pathname.toLowerCase()
+  return lower === '/admin' || lower.startsWith('/admin/')
 }
 
 function isAdminApiPath(pathname: string): boolean {
-  return pathname === '/admin/api' || pathname.startsWith('/admin/api/')
+  const lower = pathname.toLowerCase()
+  return lower === '/admin/api' || lower.startsWith('/admin/api/')
 }
 
 function isPreviewPath(pathname: string): boolean {
-  return pathname === '/admin/preview' || pathname.startsWith('/admin/preview/')
+  const lower = pathname.toLowerCase()
+  return lower === '/admin/preview' || lower.startsWith('/admin/preview/')
 }
 
 function stripFromParam(cleanPath: string): string {
@@ -56,10 +59,21 @@ export function sanitizeReturnPath(raw: string | null | undefined): string | nul
     return null
   }
   if (parsed.origin !== PLACEHOLDER_ORIGIN) return null
-  if (!parsed.pathname.startsWith('/')) return null
+  if (!parsed.pathname.startsWith('/') || parsed.pathname.startsWith('//')) return null
   if (isAdminApiPath(parsed.pathname)) return null
 
-  return parsed.pathname + parsed.search
+  const candidate = parsed.pathname + parsed.search
+  let reparsed: URL
+  try {
+    reparsed = new URL(candidate, PLACEHOLDER_ORIGIN)
+  } catch {
+    return null
+  }
+  if (reparsed.origin !== PLACEHOLDER_ORIGIN) return null
+  if (!reparsed.pathname.startsWith('/') || reparsed.pathname.startsWith('//')) return null
+  if (isAdminApiPath(reparsed.pathname)) return null
+
+  return candidate
 }
 
 export function sameOriginReferrerPath(
@@ -123,6 +137,7 @@ function isAllowedCandidate(
   fromExplicit: boolean,
 ): boolean {
   const parsed = new URL(candidate, PLACEHOLDER_ORIGIN)
+  if (parsed.origin !== PLACEHOLDER_ORIGIN) return false
   const candidatePathname = normalizePathname(parsed.pathname)
   if (candidatePathname === currentPathname) return false
   if (isAdminApiPath(candidatePathname)) return false

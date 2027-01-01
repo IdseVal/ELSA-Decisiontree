@@ -33,8 +33,16 @@ describe('sanitizeReturnPath', () => {
       '/admin/api/logout',
       '/admin/api/accounts',
       '/admin/api',
+      '/ADMIN/api/logout',
+      '/Admin/API/accounts',
       '/admin\r\nSet-Cookie: x=1',
       '/admin/\u0000evil',
+      '/.//evil.example',
+      '/a/..//evil.example',
+      '/%2e//evil.example',
+      '/%2e%2e//evil.example',
+      '/.//evil.example/admin',
+      '/a/..//evil.example/admin/trees/ai-act/start',
     ]) {
       expect(sanitizeReturnPath(bad), String(bad)).toBeNull()
     }
@@ -220,6 +228,105 @@ describe('resolvePageBackTarget', () => {
       href: '/admin/trees/hidden-draft/start?lang=nl',
       ariaLabel: 'Back to the editor',
       source: 'from-param',
+    })
+  })
+
+  test('rejects dot-segment protocol-relative open redirects across all route contexts', () => {
+    const payloads = [
+      '/.//evil.example',
+      '/a/..//evil.example',
+      '/%2e//evil.example',
+      '/%2e%2e//evil.example',
+      '/.//evil.example/admin',
+    ]
+
+    const cases = [
+      {
+        context: 'public' as const,
+        currentPath: '/ai-act-example/start',
+        fallbackHref: '/',
+        fallbackLabel: 'Back to All decision trees',
+      },
+      {
+        context: 'admin' as const,
+        currentPath: '/admin/account',
+        fallbackHref: '/admin',
+        fallbackLabel: 'Back to Editor',
+      },
+      {
+        context: 'editor' as const,
+        currentPath: '/admin/trees/ai-act-example/start',
+        fallbackHref: '/admin',
+        fallbackLabel: 'Back to Editor',
+      },
+      {
+        context: 'preview' as const,
+        currentPath: '/admin/preview/ai-act-example/start',
+        fallbackHref: '/admin/trees/ai-act-example/start',
+        fallbackLabel: 'Back to the editor',
+      },
+    ]
+
+    for (const c of cases) {
+      for (const payload of payloads) {
+        const fromResult = resolvePageBackTarget({
+          currentPath: c.currentPath,
+          fromParam: payload,
+          referrerPath: null,
+          fallbackHref: c.fallbackHref,
+          fallbackLabel: c.fallbackLabel,
+          context: c.context,
+        })
+        expect(fromResult, `${c.context} fromParam=${payload}`).toEqual({
+          href: c.fallbackHref,
+          ariaLabel: c.fallbackLabel,
+          source: 'fallback',
+        })
+
+        const refResult = resolvePageBackTarget({
+          currentPath: c.currentPath,
+          fromParam: null,
+          referrerPath: payload,
+          fallbackHref: c.fallbackHref,
+          fallbackLabel: c.fallbackLabel,
+          context: c.context,
+        })
+        expect(refResult, `${c.context} referrerPath=${payload}`).toEqual({
+          href: c.fallbackHref,
+          ariaLabel: c.fallbackLabel,
+          source: 'fallback',
+        })
+      }
+    }
+  })
+
+  test('enforces case-insensitive admin and preview path guards', () => {
+    const publicTarget = resolvePageBackTarget({
+      currentPath: '/ai-act-example',
+      fromParam: '/ADMIN/trees/ai-act-example/start',
+      referrerPath: '/Admin',
+      fallbackHref: '/',
+      fallbackLabel: 'Back to All decision trees',
+      context: 'public',
+    })
+    expect(publicTarget).toEqual({
+      href: '/',
+      ariaLabel: 'Back to All decision trees',
+      source: 'fallback',
+    })
+
+    const previewTarget = resolvePageBackTarget({
+      currentPath: '/admin/preview/hidden-draft/start/step-2',
+      fromParam: '/ADMIN/PREVIEW/hidden-draft/start',
+      referrerPath: null,
+      fallbackHref: '/admin/trees/hidden-draft/start/step-2',
+      fallbackLabel: 'Back to the editor',
+      context: 'preview',
+    })
+    expect(previewTarget).toEqual({
+      href: '/admin/trees/hidden-draft/start/step-2',
+      ariaLabel: 'Back to the editor',
+      source: 'fallback',
     })
   })
 })
