@@ -4,11 +4,15 @@ import { pageSession } from '../../../../../admin/authenticated.ts'
 import { previewDraft } from '../../../../../admin/preview.ts'
 import { chrome, chromeLang, chromeLanguage } from '../../../../../chrome.ts'
 import { LoginPage } from '../../../../../components/LoginPage.tsx'
+import { PageBackButton } from '../../../../../components/PageBackButton.tsx'
 import { StartPage } from '../../../../../components/StartPage.tsx'
 import { ThemeStyle } from '../../../../../components/ThemeStyle.tsx'
 import { Uneditable } from '../../../../../components/Uneditable.tsx'
 import { store } from '../../../../../config.ts'
 import { editorLinks, editorStartPageHref, previewLinks, previewStartPageHref } from '../../../../../editor/links.ts'
+import { LogoutButton } from '../../../../../editor/LogoutButton.tsx'
+import { resolvePageBackTarget } from '../../../../../navigation/back-context.ts'
+import { requestBackContext } from '../../../../../navigation/request-back.ts'
 import { authorsOf } from '../../../../../store/authors.ts'
 import { isStoreError } from '../../../../../store/errors.ts'
 import type { Draft } from '../../../../../tree/loader.ts'
@@ -18,9 +22,10 @@ export const dynamic = 'force-dynamic'
 
 interface Props {
   params: Promise<{ lang: string; tree: string }>
+  searchParams?: Promise<{ from?: string | string[] }>
 }
 
-export default async function PreviewRoot({ params }: Props) {
+export default async function PreviewRoot({ params, searchParams }: Props) {
   const { lang: segment, tree: treeId } = await params
   const session = await pageSession()
   if (!session) return <LoginPage lang={chromeLanguage(segment)} />
@@ -63,6 +68,18 @@ export default async function PreviewRoot({ params }: Props) {
 
   const shown = previewDraft(draft, lang)
   const ui = chrome(lang)
+  const uiLang = chromeLanguage(lang)
+  const uiLangAttr = chromeLang(lang)
+  const editorHref = editorStartPageHref(draft, lang)
+  const search = searchParams ? await searchParams : {}
+  const backContext = await requestBackContext(search.from)
+  const backTarget = resolvePageBackTarget({
+    ...backContext,
+    fallbackHref: editorHref,
+    fallbackLabel: ui.backTo(ui.editor),
+    returnLabel: ui.backTo(ui.editor),
+    context: 'preview',
+  })
 
   return (
     <>
@@ -71,28 +88,23 @@ export default async function PreviewRoot({ params }: Props) {
         tree={shown}
         lang={lang}
         authors={authorsOf(entry.meta, accounts)}
-        overviewHref={adminHref('/admin', chromeLanguage(lang))}
+        overviewHref={adminHref('/admin', uiLang)}
         startHref={rootPreviewHref}
         langHref={(language) => previewStartPageHref(draft, language)}
         shareAndEditor={false}
         imageUrl={adminImageHref}
         themeUrl={adminThemeHref}
         draft
-        floatingAction={
-          <a
+        previewBackHref={editorHref}
+        logout={<LogoutButton label={ui.logout} to={adminHref('/admin', uiLang)} uiLang={uiLangAttr} editorUi />}
+        pageBack={
+          <PageBackButton
+            href={backTarget.href}
+            lang={lang}
+            ariaLabel={backTarget.ariaLabel}
             className="preview-back"
-            href={editorStartPageHref(draft, lang)}
-            aria-label={ui.backToEditor}
-            title={ui.backToEditor}
-            lang={chromeLang(lang)}
-            data-editor-ui=""
-          >
-            <svg className="float-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M2.5 13.5l.7-3.1 7.6-7.6a1.4 1.4 0 0 1 2 0l.4.4a1.4 1.4 0 0 1 0 2l-7.6 7.6-3.1.7Z" />
-              <path d="M9.6 4l2.4 2.4" />
-            </svg>
-            <span className="float-words">{ui.backToEditor}</span>
-          </a>
+            editorUi
+          />
         }
       />
     </>

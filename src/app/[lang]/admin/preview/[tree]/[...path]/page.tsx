@@ -8,13 +8,16 @@ import { Disclaimer } from '../../../../../../components/Disclaimer.tsx'
 import { LoginPage } from '../../../../../../components/LoginPage.tsx'
 import { NodeChrome } from '../../../../../../components/NodeChrome.tsx'
 import { SpatialNodeProvider, SpatialNodeStage } from '../../../../../../components/NodeViewShell.tsx'
-import { PreviewBackLink } from '../../../../../../components/PreviewBackLink.tsx'
+import { PageBackButton } from '../../../../../../components/PageBackButton.tsx'
 import type { CameraMode } from '../../../../../../components/spatial-wheel.ts'
 import { ThemeStyle } from '../../../../../../components/ThemeStyle.tsx'
 import { TreeView } from '../../../../../../components/TreeView.tsx'
 import { Uneditable } from '../../../../../../components/Uneditable.tsx'
 import { store } from '../../../../../../config.ts'
 import { editorLinks } from '../../../../../../editor/links.ts'
+import { LogoutButton } from '../../../../../../editor/LogoutButton.tsx'
+import { resolvePageBackTarget } from '../../../../../../navigation/back-context.ts'
+import { requestBackContext } from '../../../../../../navigation/request-back.ts'
 import { authorsOf } from '../../../../../../store/authors.ts'
 import { isStoreError } from '../../../../../../store/errors.ts'
 import type { Draft } from '../../../../../../tree/loader.ts'
@@ -31,7 +34,7 @@ export const dynamic = 'force-dynamic'
 
 interface Props {
   params: Promise<{ lang: string; tree: string; path: string[] }>
-  searchParams?: Promise<{ view?: string | string[] }>
+  searchParams?: Promise<{ view?: string | string[]; from?: string | string[] }>
 }
 
 export default async function PreviewPage({ params, searchParams }: Props) {
@@ -68,6 +71,18 @@ export default async function PreviewPage({ params, searchParams }: Props) {
   const topology = currentStore.draftGraphTopology(session.account, treeId)
   const edit = previewMode(address, draft.manifest.languages)
   const ui = chrome(address.lang)
+  const uiLang = chromeLanguage(address.lang)
+  const uiLangAttr = chromeLang(address.lang)
+  const editorHref = editorLinks().node(page.centre.address)
+
+  const backContext = await requestBackContext(search.from)
+  const backTarget = resolvePageBackTarget({
+    ...backContext,
+    fallbackHref: editorHref,
+    fallbackLabel: ui.backTo(ui.editor),
+    returnLabel: ui.backTo(ui.editor),
+    context: 'preview',
+  })
 
   const externalTargets: Record<string, CrossTreeResolution> = {}
   for (const relation of linksOf(page.centre.node).relations) {
@@ -102,16 +117,21 @@ export default async function PreviewPage({ params, searchParams }: Props) {
           tree={shownDraft}
           address={page.centre.address}
           authors={authorsOf(entry.meta, accounts)}
-          overview={adminHref('/admin', chromeLanguage(address.lang))}
           shareAndEditor={false}
           edit={edit}
           themeHref={adminThemeHref}
+          previewBackHref={editorHref}
+          logout={<LogoutButton label={ui.logout} to={adminHref('/admin', uiLang)} uiLang={uiLangAttr} editorUi />}
         />
-        <PreviewBackLink
-          initialAddress={page.centre.address}
-          label={ui.backToEditor}
-          uiLang={chromeLang(address.lang)}
-        />
+        <div className="page-top-left-float" data-editor-ui="">
+          <PageBackButton
+            href={backTarget.href}
+            lang={address.lang}
+            ariaLabel={backTarget.ariaLabel}
+            className="preview-back"
+            editorUi
+          />
+        </div>
         <main>
           <SpatialNodeStage
             topology={topology}

@@ -1,12 +1,15 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
-import { chromeLanguage, shown } from '../../../chrome.ts'
+import { chrome, chromeLanguage, shown } from '../../../chrome.ts'
+import { PageBackButton } from '../../../components/PageBackButton.tsx'
 import { StartPage } from '../../../components/StartPage.tsx'
 import { ThemeStyle } from '../../../components/ThemeStyle.tsx'
 import { baseUrl, store } from '../../../config.ts'
 import { graphScript, startPageGraph } from '../../../findability/jsonld.ts'
 import { plainDescription } from '../../../markdown.ts'
+import { resolvePageBackTarget } from '../../../navigation/back-context.ts'
+import { requestBackContext } from '../../../navigation/request-back.ts'
 import {
   absolute,
   contentLanguage,
@@ -36,6 +39,16 @@ export default async function TreeRoot({ params }: Props) {
   const script = graphScript(await startPageGraph(tree, root, lang, baseUrl(await headers())))
   const authors = currentStore.authors(tree.id)
   const labs = currentStore.labsOfTree(tree.id)
+  const ui = chrome(lang)
+  const uiLang = chromeLanguage(lang)
+  const backContext = await requestBackContext()
+  const backTarget = resolvePageBackTarget({
+    ...backContext,
+    fallbackHref: overviewHref(uiLang),
+    fallbackLabel: ui.backTo(ui.toOverview),
+    returnLabel: ui.back,
+    context: 'public',
+  })
 
   return (
     <>
@@ -46,10 +59,11 @@ export default async function TreeRoot({ params }: Props) {
         lang={lang}
         authors={authors}
         labs={labs}
-        overviewHref={overviewHref(chromeLanguage(lang))}
+        overviewHref={overviewHref(uiLang)}
         startHref={rootHref(tree, lang)}
         langHref={(language) => startPageHref(tree, language)}
         shareAndEditor
+        pageBack={<PageBackButton href={backTarget.href} lang={lang} ariaLabel={backTarget.ariaLabel} />}
       />
     </>
   )

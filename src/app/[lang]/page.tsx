@@ -4,6 +4,7 @@ import { chrome, chromeLanguage } from '../../chrome.ts'
 import { Disclaimer } from '../../components/Disclaimer.tsx'
 import { ChromeLanguageSwitch } from '../../components/LanguageSwitch.tsx'
 import { Overview } from '../../components/Overview.tsx'
+import { SiteHeader } from '../../components/SiteHeader.tsx'
 import { ThemeStyle } from '../../components/ThemeStyle.tsx'
 import { ToEditor } from '../../components/ToEditor.tsx'
 import { baseUrl, store } from '../../config.ts'
@@ -46,16 +47,19 @@ export default async function Home({
   return (
     <>
       <ThemeStyle tree={null} />
-      <header className="page-chrome">
-        <h1 className="tree-title site-title" id="site-title">
+      <SiteHeader
+        lang={lang}
+        controls={
+          <>
+            <ChromeLanguageSwitch lang={lang} href={overviewHref} />
+            <ToEditor lang={lang} />
+          </>
+        }
+      />
+      <main className="overview-page">
+        <h1 hidden id="site-title">
           {chrome(lang).siteTitle}
         </h1>
-        <div className="page-controls">
-          <ChromeLanguageSwitch lang={lang} href={overviewHref} />
-          <ToEditor lang={lang} />
-        </div>
-      </header>
-      <main className="overview-page">
         <Overview
           tiles={entries.map(({ tree, shown, authors, labs, panelLogo }) => ({
             tree,

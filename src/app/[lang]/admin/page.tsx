@@ -44,7 +44,7 @@ export default async function AdminHome({ params }: { params: Promise<{ lang: st
   return (
     <>
       <ThemeStyle tree={null} />
-      <AdminChrome lang={lang} account={session.account} website />
+      <AdminChrome lang={lang} account={session.account} activeNav="admin" website />
       <main className="overview-page">
         <noscript>
           <p className="admin-note">{chrome(lang).needsJavaScript}</p>

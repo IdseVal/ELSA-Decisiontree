@@ -90,7 +90,7 @@ test('the up arrow is reached and followed by the keyboard alone', async ({ page
   // whole bar first; the up arrow is the first thing in the content itself. The bar is
   // counted rather than written down, so a Tree with no logo and a Tree with one both walk
   // the same way here.
-  const chrome = await page.locator('.page-chrome a, .page-chrome button').count()
+  const chrome = await page.locator('.page-chrome a, .page-chrome button, .page-top-left-float a, .page-top-left-float button').count()
   for (let i = 0; i < chrome + 1; i++) await page.keyboard.press('Tab')
   await expect(upArrow(page)).toBeFocused()
 

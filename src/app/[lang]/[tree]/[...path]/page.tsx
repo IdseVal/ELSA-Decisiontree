@@ -1,16 +1,19 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
-import { chromeLanguage, shown } from '../../../../chrome.ts'
+import { chrome, chromeLanguage, shown } from '../../../../chrome.ts'
 import { Disclaimer } from '../../../../components/Disclaimer.tsx'
 import { NodeChrome } from '../../../../components/NodeChrome.tsx'
 import { SpatialNodeProvider, SpatialNodeStage } from '../../../../components/NodeViewShell.tsx'
+import { PageBackButton } from '../../../../components/PageBackButton.tsx'
 import type { CameraMode } from '../../../../components/spatial-wheel.ts'
 import { ThemeStyle } from '../../../../components/ThemeStyle.tsx'
 import { TreeView, type CrossTreeBackTarget } from '../../../../components/TreeView.tsx'
 import { baseUrl, store } from '../../../../config.ts'
 import { graphScript, pageGraph } from '../../../../findability/jsonld.ts'
 import { plainDescription } from '../../../../markdown.ts'
+import { resolvePageBackTarget } from '../../../../navigation/back-context.ts'
+import { requestBackContext } from '../../../../navigation/request-back.ts'
 import { loadPage } from '../../../../neighbourhood.ts'
 import type { Tree } from '../../../../tree/loader.ts'
 import {
@@ -141,6 +144,49 @@ export default async function NodePage(props: Props) {
     externalTargets,
   }
 
+  const ui = chrome(address.lang)
+  const uiLang = chromeLanguage(address.lang)
+  const backContext = await requestBackContext()
+  const pageBack = (() => {
+    const resolvedCross = resolveBackTarget(crossTrail, currentStore.resolveCrossTreeTarget)
+    if (resolvedCross) {
+      const ancestorTitle =
+        shown(
+          resolvedCross.resolution.nodeTitle,
+          address.lang,
+          `${resolvedCross.target.treeId}:${resolvedCross.target.nodeId}.title`,
+        ).value || resolvedCross.target.nodeId
+      return {
+        href: crossTreeNodeHref({
+          treeId: resolvedCross.target.treeId,
+          nodeId: resolvedCross.target.nodeId,
+          targetLanguages: resolvedCross.resolution.languages,
+          targetDefaultLang: resolvedCross.resolution.defaultLanguage,
+          currentLang: address.lang,
+          trail: resolvedCross.remainingTrail,
+        }),
+        ariaLabel: ui.up(ancestorTitle),
+      }
+    }
+    if (address.nodeId === found.tree.manifest.root && found.tree.manifest.startPage) {
+      const coverTitle =
+        shown(found.tree.manifest.startPage.title, address.lang, 'startPage.title').value ||
+        shown(found.tree.manifest.title, address.lang, 'tree.title').value ||
+        found.tree.id
+      return {
+        href: startPageHref(found.tree, address.lang),
+        ariaLabel: ui.up(coverTitle),
+      }
+    }
+    return resolvePageBackTarget({
+      ...backContext,
+      fallbackHref: overviewHref(uiLang),
+      fallbackLabel: ui.backTo(ui.toOverview),
+      returnLabel: ui.back,
+      context: 'public',
+    })
+  })()
+
   return (
     <>
       {script !== null && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: script }} />}
@@ -150,9 +196,11 @@ export default async function NodePage(props: Props) {
           tree={found.tree}
           address={page.centre.address}
           authors={authors}
-          overview={overviewHref(chromeLanguage(address.lang))}
           shareAndEditor
         />
+        <div className="page-top-left-float">
+          <PageBackButton href={pageBack.href} lang={address.lang} ariaLabel={pageBack.ariaLabel} />
+        </div>
         <main>
           <SpatialNodeStage
             topology={topology}

@@ -1,21 +1,44 @@
 'use client'
 
-/**
- * The logout button of the admin chrome bar (docs/specs/application.md 24.1): it posts to
- * `/admin/api/logout` and then goes to `/admin`, which shows the login page. A button and not
- * a link, because a `GET` changes nothing (20.6).
- */
+import { SignOut } from '@phosphor-icons/react/dist/ssr/SignOut'
+import { cn } from '../lib/cn.ts'
 import { send } from './request.ts'
 
-export function LogoutButton({ label, to }: { label: string; /** `/admin` in the page's language. */ to: string }) {
+export function LogoutButton({
+  label,
+  to,
+  uiLang,
+  editorUi = false,
+  className,
+}: {
+  label: string
+  to: string
+  uiLang?: string
+  editorUi?: boolean
+  className?: string
+}) {
   const logout = async (): Promise<void> => {
     await send('POST', '/admin/api/logout')
-    // Whatever the answer: a session that is already gone is as logged out as this one.
     window.location.assign(to)
   }
+
   return (
-    <button type="button" className="admin-link" onClick={logout}>
-      {label}
+    <button
+      type="button"
+      data-logout-button=""
+      data-editor-ui={editorUi ? '' : undefined}
+      lang={uiLang}
+      className={cn(
+        'logout-button elsa-motion inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-elsa-danger/35 bg-elsa-wash-danger px-3.5 py-1.5 font-elsa-body text-sm leading-5 font-medium whitespace-nowrap text-elsa-danger-read',
+        'transition-[color,border-color,background-color,transform] duration-200 ease-elsa-tactile',
+        'hover:border-elsa-danger hover:bg-elsa-danger hover:text-elsa-on-danger active:scale-[0.98]',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elsa-accent-secondary-read',
+        className,
+      )}
+      onClick={logout}
+    >
+      <SignOut size={15} weight="light" aria-hidden="true" />
+      <span>{label}</span>
     </button>
   )
 }

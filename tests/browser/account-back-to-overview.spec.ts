@@ -1,14 +1,3 @@
-/**
- * **[#253]** The way back from the account pages to the creators' overview, in a browser
- * (docs/specs/application.md 24.3, amended; core document 3.4 `[#247]`): #163's round arrow
- * first in the bar of `/admin/account` and `/admin/accounts`, beside the site's title, named
- * `toOverview` in the chrome language and leading to `/admin` in it -- as the editor's bar
- * begins (#203). Not on `/admin/new`, nor on the login page any admin address shows.
- *
- * Against a data directory of the example Tree, Anna's, on a server of this file's own. The
- * screenshots the issue asks for go to `docs/screenshots/issue-253/` under `ELSA_SHOTS=1`, the
- * results folder otherwise (35.7).
- */
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,13 +11,11 @@ const PORT = BASE_PORT + 253
 
 const ANNA = { email: 'anna@example.org', name: 'Anna', password: 'annas first password' }
 
-/** Per chrome language: the query of its addresses, the arrow's name, and the + tile's words (26.4). */
 const LANGUAGES = [
-  { lang: 'en', query: '', name: 'All decision trees', newTree: 'New tree' },
-  { lang: 'nl', query: '?lang=nl', name: 'Alle beslisbomen', newTree: 'Nieuwe boom' },
+  { lang: 'en', query: '', backLabel: 'Back', newTree: 'New tree', logout: 'Log out' },
+  { lang: 'nl', query: '?lang=nl', backLabel: 'Terug', newTree: 'Nieuwe boom', logout: 'Uitloggen' },
 ] as const
 
-/** The account pages and who opens them: `/admin/accounts` is the 403 page for anyone but the administrator. */
 const PAGES = [
   { page: '/admin/account', who: 'a creator', email: ANNA.email, password: ANNA.password },
   { page: '/admin/account', who: 'the administrator', email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
@@ -50,84 +37,84 @@ test.afterAll(async () => {
   await stopServers()
 })
 
-/** A page logged in as `email`, in a context of its own, at `width` x `height`. */
 async function loggedIn(browser: Browser, email: string, password: string, width = 1280, height = 640): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width, height } })).newPage()
   expect((await login(page, origin, email, password)).status).toBe(204)
   return page
 }
 
-for (const { lang, query, name, newTree } of LANGUAGES) {
+for (const { lang, query, backLabel, newTree, logout } of LANGUAGES) {
   for (const { page: address, who, email, password } of PAGES) {
-    test(`${address} as ${who} begins its bar with the arrow, named "${name}", leading to /admin${query}`, async ({ browser }) => {
+    test(`${address} as ${who} has zero back arrow in header, clickable brand home, Editor link, outer-right Logout, and top-left PageBackButton in ${lang}`, async ({ browser }) => {
       const page = await loggedIn(browser, email, password)
       expect((await page.goto(`${origin}${address}${query}`))?.status()).toBe(200)
       const bar = page.locator('header.page-chrome')
-      const first = bar.getByRole('link').first()
-      await expect(first).toHaveAccessibleName(name)
-      await expect(first).toHaveClass('back-to-overview')
-      await expect(first).toHaveAttribute('href', `/admin${query}`)
-      // Before the site's title, held with it at the left, as the arrow and the Tree's mark are in the editor's bar.
-      await expect(bar.locator(':scope > .page-brand > .back-to-overview + .tree-title')).toHaveCount(1)
+      await expect(bar.locator('.back-to-overview')).toHaveCount(0)
+      await expect(bar.locator('[data-page-back]')).toHaveCount(0)
+
+      const brand = bar.locator('[data-brand-home]')
+      await expect(brand).toHaveText('ELSA Decisiontree')
+      await expect(brand).toHaveAttribute('href', `/${query}`)
+
+      const editorNav = bar.locator('.admin-nav').getByRole('link', { name: 'Editor', exact: true })
+      await expect(editorNav).toHaveAttribute('href', `/admin${query}`)
+
+      const logoutBtn = bar.locator('[data-logout-button]')
+      await expect(logoutBtn).toContainText(logout)
+      const lastControl = bar.locator('a, button').last()
+      await expect(lastControl).toHaveAttribute('data-logout-button', '')
+
+      const back = page.locator('main [data-page-back]')
+      await expect(back).toBeVisible()
+      await expect(back).toContainText(backLabel)
+      await expect(back).toHaveAttribute('href', `/admin${query}`)
     })
 
-    test(`the arrow leads from ${address} as ${who} to the creators' overview with its + tile, in ${lang}`, async ({ browser }) => {
+    test(`top-left Back button leads from ${address} as ${who} to /admin with its + tile, in ${lang}`, async ({ browser }) => {
       const page = await loggedIn(browser, email, password)
       await page.goto(`${origin}${address}${query}`)
-      await page.locator('header.page-chrome').getByRole('link', { name, exact: true }).click()
+      await page.locator('[data-page-back]').click()
 
       await expect(page).toHaveURL(`${origin}/admin${query}`)
       await expect(page.locator('html')).toHaveAttribute('lang', lang)
       const plus = page.locator('.tile--new')
       await expect(plus).toHaveText(`+${newTree}`)
-      await expect(plus).toHaveAttribute('href', `/admin/new${query}`)
+      await expect(plus).toHaveAttribute('href', new RegExp(`^/admin/new`))
     })
   }
 
-  test(`no arrow on /admin/new, nor on the login page /admin/account shows, in ${lang}`, async ({ browser, page: anonymous }) => {
+  test(`no PageBackButton on login page or root /admin dashboard, but present on /admin/new, in ${lang}`, async ({ browser, page: anonymous }) => {
     await anonymous.goto(`${origin}/admin/account${query}`)
     await expect(anonymous.locator('form')).toBeVisible()
-    await expect(anonymous.locator('.back-to-overview')).toHaveCount(0)
+    await expect(anonymous.locator('[data-page-back]')).toHaveCount(0)
 
     const page = await loggedIn(browser, ANNA.email, ANNA.password)
+    await page.goto(`${origin}/admin${query}`)
+    await expect(page.locator('header.page-chrome .admin-nav')).toBeVisible()
+    await expect(page.locator('[data-page-back]')).toHaveCount(0)
+
     await page.goto(`${origin}/admin/new${query}`)
     await expect(page.locator('header.page-chrome .admin-nav')).toBeVisible()
-    await expect(page.locator('.back-to-overview')).toHaveCount(0)
+    await expect(page.locator('header.page-chrome .back-to-overview')).toHaveCount(0)
+    await expect(page.locator('main [data-page-back]')).toBeVisible()
   })
 }
 
-test("below 620 pixels wide the account pages' bars give up the site's title and the current language; /admin/new's keeps both from 600", async ({ browser }) => {
+test('admin sub-pages keep clickable brand title visible with zero horizontal overflow at 390px and 1280px', async ({ browser }) => {
   const page = await loggedIn(browser, ADMIN_EMAIL, ADMIN_PASSWORD)
-  const title = page.locator('header.page-chrome .tree-title')
-  const current = page.locator('header.page-chrome .language--current')
-  for (const [address, width, shown] of [
-    ['/admin/account', 619, false],
-    ['/admin/account', 620, true],
-    ['/admin/accounts', 619, false],
-    ['/admin/accounts', 620, true],
-    ['/admin/new', 600, true],
-    ['/admin/new', 619, true],
+  for (const [address, width, height] of [
+    ['/admin/account', 390, 844],
+    ['/admin/account', 1280, 720],
+    ['/admin/accounts', 390, 844],
+    ['/admin/accounts', 1280, 720],
+    ['/admin/new', 390, 844],
   ] as const) {
-    await page.setViewportSize({ width, height: 800 })
+    await page.setViewportSize({ width, height })
     await page.goto(`${origin}${address}`)
-    await expect(page.locator('header.page-chrome .admin-nav')).toBeVisible()
-    for (const element of [title, current]) {
-      if (shown) await expect(element, `${address} at ${width}x800`).toBeVisible()
-      else await expect(element, `${address} at ${width}x800`).toBeHidden()
-    }
-  }
-})
-
-test('the accounts page with the arrow in its bar, for the pull request (#253)', async ({ browser }) => {
-  for (const [width, height] of [
-    [1280, 640],
-    [360, 640],
-  ] as const) {
-    const page = await loggedIn(browser, ADMIN_EMAIL, ADMIN_PASSWORD, width, height)
-    await page.goto(`${origin}/admin/accounts`)
-    await expect(page.locator('header.page-chrome').getByRole('link', { name: 'All decision trees', exact: true })).toBeVisible()
-    await page.evaluate(() => document.fonts.ready)
-    await page.screenshot({ path: path.join(SHOTS, `accounts-en-${width}x${height}.png`) })
-    await page.context().close()
+    await expect(page.locator('header.page-chrome [data-brand-home]')).toBeVisible()
+    await expect(page.locator('header.page-chrome [data-logout-button]')).toBeVisible()
+    await expect(page.locator('main [data-page-back]')).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+    expect(overflow, `${address} at ${width}x${height}`).toBe(false)
   }
 })

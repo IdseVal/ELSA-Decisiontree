@@ -84,7 +84,7 @@
 }
 
 :root {
-  --chrome-row: 44px;
+  --chrome-row: 64px;
   --strip-row: 43px;
   --answers-row: 68px;
   --disclaimer-row: 28px;
@@ -131,7 +131,7 @@
   body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: var(--chrome-row) minmax(0, 1fr) var(--disclaimer-row);
+    grid-template-rows: minmax(var(--chrome-row), auto) minmax(0, 1fr) var(--disclaimer-row);
     background: var(--elsa-background);
     color: var(--elsa-text);
     font-family: var(--elsa-font-body);
@@ -186,17 +186,22 @@
   }
 }
 
-/* --- the chrome bar: the Tree's mark, its languages, the share button ------------- */
+/* --- the chrome bar: unified V2.1 thicker Start-Page-grade header ---------------- */
 
 .page-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   min-width: 0;
-  height: var(--chrome-row);
-  padding: 0 16px;
+  min-height: var(--chrome-row);
+  padding: 0 24px;
   border-bottom: 1px solid var(--rule-soft);
+  background: color-mix(in srgb, var(--elsa-background) 92%, transparent);
+  backdrop-filter: blur(12px);
 }
 
 .logo {
@@ -215,41 +220,30 @@
 .page-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
-.back-to-overview {
-  display: grid;
+.brand-home {
   flex: none;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  color: var(--elsa-on-accent-secondary);
-  background: var(--elsa-accent-secondary);
-  transition: transform 180ms var(--ease-elsa-tactile), opacity 180ms var(--ease-elsa-tactile);
+  font-family: var(--elsa-font-heading);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--elsa-text);
+  text-decoration: none;
+  white-space: nowrap;
 }
 
-.back-to-overview svg {
-  width: 60%;
-  height: 60%;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.back-to-overview:hover {
-  box-shadow: 0 0 0 2px var(--elsa-background), 0 0 0 4px var(--elsa-accent-secondary);
-}
-
-.back-to-overview:active {
-  transform: scale(0.94);
+.brand-divider {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: var(--rule);
 }
 
 .tree-title {
+  min-width: 0;
   font-family: var(--elsa-font-heading);
   font-size: var(--small);
   line-height: var(--small-line);
@@ -266,6 +260,7 @@
 
 .page-controls {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 10px;
 }
@@ -306,15 +301,18 @@
 .language,
 .share,
 .to-editor,
-.admin-chrome:not(.editor-chrome) .admin-link {
-  display: inline-block;
-  padding: 3px 12px;
+header.page-chrome .admin-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
   white-space: nowrap;
   border: 1px solid transparent;
   border-radius: 999px;
   font: inherit;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
   color: var(--elsa-text-muted);
   background: transparent;
   text-decoration: none;
@@ -329,7 +327,7 @@
 a.language:hover,
 .share:hover,
 .to-editor:hover,
-.admin-chrome:not(.editor-chrome) .admin-link:hover {
+header.page-chrome .admin-link:hover {
   color: var(--elsa-text);
   border-color: var(--accent-secondary-read);
   background: var(--wash-secondary);
@@ -337,7 +335,7 @@ a.language:hover,
 
 a.language:active,
 .to-editor:active,
-.admin-chrome:not(.editor-chrome) .admin-link:active {
+header.page-chrome .admin-link:active {
   transform: scale(0.98);
 }
 
@@ -349,8 +347,17 @@ a.language:active,
 
 .share,
 .to-editor,
-.admin-chrome:not(.editor-chrome) .admin-link {
+header.page-chrome .admin-link {
   border-color: var(--rule);
+  color: var(--elsa-text);
+  background: var(--elsa-surface);
+}
+
+header.page-chrome .admin-link[aria-current='page'] {
+  border-color: color-mix(in srgb, var(--elsa-accent-secondary) 45%, transparent);
+  background: var(--wash-secondary);
+  color: var(--elsa-text);
+  font-weight: 600;
 }
 
 @media (max-width: 767px) {
@@ -404,7 +411,6 @@ a.language:active,
   position: absolute;
 }
 
-.page-chrome,
 .disclaimer {
   position: relative;
   z-index: 1;
@@ -1494,10 +1500,18 @@ a.language:active,
   transform: scale(0.98);
 }
 
+.carousel:has(.sheet[open], .editor-attach-panel),
+.bubble:has(.sheet[open], .step-confirm, .explainer-sheet, .editor-attach-panel),
+.options:has(.sheet[open], .editor-attach-panel),
+.options > li:has(.sheet[open], .editor-attach-panel),
+.options-collapsed:has(.sheet[open]) {
+  z-index: 50;
+}
+
 .sheet-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9;
+  z-index: 50;
   background: var(--veil);
   backdrop-filter: blur(4px);
 }
@@ -1509,13 +1523,13 @@ a.language:active,
 
 .sheet[open]:not(:has(> .sheet-backdrop)) > .sheet-open {
   position: relative;
-  z-index: 11;
+  z-index: 52;
 }
 
 .sheet-panel {
   position: fixed;
   inset: 16px;
-  z-index: 10;
+  z-index: 51;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1904,6 +1918,28 @@ a.language:active,
 
 .admin-page--centred {
   justify-content: center;
+}
+
+.admin-page--centred:has(.page-back-bar) {
+  justify-content: flex-start;
+}
+
+.page-back-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 1440px;
+}
+
+.admin-centred-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-block: auto;
 }
 
 .admin-heading {
@@ -2447,69 +2483,373 @@ fieldset:disabled .admin-submit {
   margin-left: auto;
 }
 
-@media (max-width: 599px) {
-  .admin-chrome:not(.editor-chrome):has(.admin-nav) .tree-title,
-  .admin-chrome:not(.editor-chrome):has(.admin-nav) .language--current {
-    display: none;
+@media (max-width: 1439px) {
+  header.editor-chrome {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+
+  header.editor-chrome .brand-home {
+    font-size: 13.5px;
+    line-height: 18px;
+  }
+
+  header.editor-chrome .logo {
+    max-width: min(8rem, 14vw, 100%);
+  }
+
+  header.editor-chrome .page-controls {
+    gap: 6px;
+  }
+
+  header.editor-chrome .admin-nav {
+    gap: 4px;
+  }
+
+  header.editor-chrome .admin-link,
+  header.editor-chrome .language,
+  header.editor-chrome .logout-button {
+    padding: 3px 7px;
+    font-size: 11.5px;
+    line-height: 18px;
   }
 }
 
-@media (max-width: 659px) {
-  .admin-home:has(.admin-nav) .tree-title,
-  .admin-home:has(.admin-nav) .language--current {
-    display: none;
+@media (max-width: 1023px) {
+  header.admin-chrome,
+  header.preview-chrome {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
+    padding-inline: 10px;
+  }
+
+  header.admin-chrome .brand-home,
+  header.preview-chrome .brand-home {
+    font-size: 13.5px;
+    line-height: 18px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
+    font-size: 12.5px;
+    line-height: 18px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-brand {
+    gap: 6px;
+  }
+
+  header.admin-chrome .page-controls,
+  header.preview-chrome .page-controls {
+    gap: 6px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
+    gap: 4px;
+  }
+
+  header.admin-chrome .admin-nav {
+    gap: 4px;
+  }
+
+  header.admin-chrome .admin-link,
+  header.admin-chrome .language,
+  header.admin-chrome .logout-button,
+  header.preview-chrome .admin-link,
+  header.preview-chrome .language,
+  header.preview-chrome .logout-button {
+    padding: 3px 8px;
+    font-size: 11.5px;
+    line-height: 18px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
+    padding: 3px 6px;
+    font-size: 11px;
+    line-height: 16px;
   }
 }
 
-@media (max-width: 619px) {
-  .admin-chrome:not(.editor-chrome):has(.back-to-overview) .tree-title,
-  .admin-chrome:not(.editor-chrome):has(.back-to-overview) .language--current {
-    display: none;
+@media (max-width: 766px) {
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
+    max-width: min(6.5rem, 18vw);
+    height: 24px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .tree-title {
+    font-size: 11px;
+    line-height: 14px;
+  }
+}
+
+@media (max-width: 959px) {
+  :root:has(header.editor-chrome) {
+    --chrome-row: 76px;
+  }
+
+  header.editor-chrome {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    column-gap: 6px;
+    padding: 6px 10px;
+  }
+
+  header.editor-chrome .page-controls {
+    display: contents;
+  }
+
+  header.editor-chrome .page-brand {
+    flex: 1 1 55%;
+    min-width: 0;
+  }
+
+  header.editor-chrome .logo {
+    max-width: min(7rem, 20vw, 100%);
+    height: 24px;
+  }
+
+  header.editor-chrome .tree-title[data-clamp] {
+    -webkit-line-clamp: 1;
+  }
+
+  header.editor-chrome .admin-nav {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  header.editor-chrome .logout-button {
+    margin-left: auto;
+    padding: 3px 9px;
+    font-size: 11px;
+    line-height: 16px;
   }
 }
 
 @media (max-width: 767px) {
-  .admin-chrome:not(.editor-chrome) {
-    padding: 0 10px;
-    gap: 8px;
+  :root:has(header.admin-chrome .admin-nav),
+  :root:has(header.editor-chrome),
+  :root:has(header.preview-chrome) {
+    --chrome-row: 76px;
   }
 
-  .admin-chrome:not(.editor-chrome) .page-brand,
-  .admin-chrome:not(.editor-chrome) .page-controls {
-    gap: 6px;
+  header.admin-chrome:has(.admin-nav),
+  header.editor-chrome,
+  header.preview-chrome {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    column-gap: 6px;
+    padding: 6px 10px;
   }
 
-  .admin-chrome:not(.editor-chrome) .admin-nav {
-    gap: 5px;
+  header.admin-chrome:has(.admin-nav) .page-controls,
+  header.editor-chrome .page-controls,
+  header.preview-chrome .page-controls {
+    display: contents;
   }
 
-  .admin-chrome:not(.editor-chrome) .admin-link,
-  .admin-chrome:not(.editor-chrome) .language {
-    padding: 3px 7px;
-    font-size: 11px;
+  header.admin-chrome:has(.admin-nav) .page-brand,
+  header.editor-chrome .page-brand,
+  header.preview-chrome .page-brand {
+    flex: 1 1 55%;
+    min-width: 0;
   }
-}
 
-@media (max-width: 479px) {
-  .admin-chrome:not(.editor-chrome) {
-    padding: 0 6px;
+  header.preview-chrome .authors-room {
+    display: none;
+  }
+
+  header.preview-chrome .tree-title[data-clamp] {
+    -webkit-line-clamp: 1;
+  }
+
+  header.admin-chrome:has(.admin-nav) .language-switch,
+  header.editor-chrome .language-switch,
+  header.preview-chrome .language-switch {
+    margin-left: auto;
+  }
+
+  header.admin-chrome:has(.admin-nav) .language-switch li:has(> .language--current) {
+    display: none;
+  }
+
+  header.admin-chrome:has(.admin-nav) .admin-nav,
+  header.editor-chrome .admin-nav {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
     gap: 4px;
   }
 
-  .admin-chrome:not(.editor-chrome) .page-controls,
-  .admin-chrome:not(.editor-chrome) .admin-nav {
-    gap: 3px;
+  header.admin-chrome:has(.admin-nav) .logout-button,
+  header.editor-chrome .logout-button,
+  header.preview-chrome .logout-button {
+    margin-left: auto;
+    padding: 3px 9px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  header.admin-chrome .admin-link,
+  header.admin-chrome .language,
+  header.editor-chrome .admin-link,
+  header.editor-chrome .language,
+  header.preview-chrome .admin-link,
+  header.preview-chrome .language {
+    padding: 3px 7px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --chrome-row: 56px;
+  }
+
+  .page-chrome {
+    padding-inline: 12px;
+  }
+
+  .brand-home {
+    font-size: 12.5px;
+    line-height: 18px;
+  }
+
+  .brand-divider {
+    height: 16px;
+  }
+
+  .page-controls {
+    gap: 6px;
+  }
+
+  .language,
+  .share,
+  .to-editor,
+  header.page-chrome .admin-link {
+    padding: 3px 8px;
+    font-size: 11.5px;
+    line-height: 16px;
+  }
+
+  .page-back-button {
+    padding: 4px 11px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
+    padding-inline: 8px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-brand {
+    gap: 5px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
+    max-width: min(5rem, 16vw);
+    height: 22px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
+    gap: 4px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
+    padding: 2.5px 5px;
+    font-size: 10.5px;
+    line-height: 16px;
+  }
+
+  header.start-page-chrome:not(.preview-chrome) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    column-gap: 8px;
+    padding: 8px 14px;
+  }
+
+  header.start-page-chrome:not(.preview-chrome) .page-brand {
+    flex: 1 1 100%;
+    min-width: 0;
+    justify-content: flex-start;
+  }
+
+  header.start-page-chrome:not(.preview-chrome) .logo {
+    max-width: min(12rem, 45vw);
+    height: 24px;
+  }
+
+  header.start-page-chrome:not(.preview-chrome) .tree-title[data-clamp] {
+    -webkit-line-clamp: 1;
+    min-width: 0;
+  }
+
+  header.start-page-chrome:not(.preview-chrome) .page-controls {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 }
 
 @media (max-width: 479px) {
-  .admin-chrome .tree-title,
-  .admin-chrome .language--current {
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
+    padding-inline: 4px;
+    gap: 8px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-brand {
+    gap: 4px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
+    font-size: 9px;
+    line-height: 14px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-divider {
+    height: 12px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
+    max-width: min(3rem, 10.5vw);
+    height: 18px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .tree-title {
+    font-size: 9.5px;
+    line-height: 13px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
+    gap: 2px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
+    padding: 2px 3px;
+    font-size: 9px;
+    line-height: 14px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share-icon {
     display: none;
   }
 
   .admin-nav {
-    gap: 8px;
+    gap: 4px;
   }
 
   .admin-page {
@@ -2537,7 +2877,7 @@ fieldset:disabled .admin-submit {
   }
 }
 
-@media (max-width: 763px) and (max-height: 639px) {
+@media (max-width: 763px) and (max-height: 660px) {
   .admin-page:has(.admin-cards) {
     padding-block: 4px;
   }
@@ -2575,6 +2915,56 @@ fieldset:disabled .admin-submit {
   .admin-cards .admin-card h2 {
     font-size: 14px;
     line-height: 18px;
+  }
+}
+
+@media (max-width: 479px) and (max-height: 520px) {
+  .admin-page:has(.admin-cards) {
+    padding-block: 2px;
+    gap: 2px;
+  }
+
+  .admin-page:has(.admin-cards) .page-back-button {
+    padding: 1px 8px;
+    font-size: 10px;
+    line-height: 14px;
+  }
+
+  .admin-page:has(.admin-cards) .admin-centred-body {
+    gap: 2px;
+  }
+
+  .admin-cards {
+    gap: 2px;
+  }
+
+  .admin-cards .admin-card {
+    padding: 2px 8px;
+    gap: 2px;
+  }
+
+  .admin-cards .admin-card h1,
+  .admin-cards .admin-card h2 {
+    font-size: 12.5px;
+    line-height: 15px;
+  }
+
+  .admin-cards .admin-field input,
+  .admin-cards .admin-field select {
+    height: 20px;
+    font-size: 11px;
+  }
+
+  .admin-cards .admin-submit {
+    min-height: 22px;
+    padding: 1px 10px;
+    font-size: 11px;
+  }
+
+  .admin-cards .admin-hint,
+  .admin-cards .admin-note {
+    font-size: 9.5px;
+    line-height: 11px;
   }
 }
 
@@ -2888,7 +3278,6 @@ fieldset:disabled .admin-submit {
     --rim-y: 10px;
     --bubble-radius: 48px;
     --main-image: 44px;
-    --chrome-row: 36px;
     --disclaimer-row: auto;
     --sheet-open: 24px;
   }
@@ -2969,7 +3358,7 @@ fieldset:disabled .admin-submit {
   }
 
   .page-chrome {
-    padding: 0 8px;
+    padding-inline: 10px;
     gap: 8px;
   }
 
@@ -3000,22 +3389,18 @@ fieldset:disabled .admin-submit {
   .language,
   .share,
   .to-editor,
-  .admin-chrome:not(.editor-chrome) .admin-link {
-    padding: 3px 5px;
+  header.page-chrome .admin-link {
+    padding: 3px 7px;
     font-size: 11px;
+    line-height: 16px;
   }
 
   .logo {
-    max-width: calc(22vw - 12px);
+    max-width: calc(20vw - 8px);
   }
 
   .page-brand {
     gap: 6px;
-  }
-
-  .back-to-overview {
-    width: 24px;
-    height: 24px;
   }
 
   .tree-title {
@@ -3026,37 +3411,83 @@ fieldset:disabled .admin-submit {
 }
 
 @media (max-width: 395px) {
-  .admin-chrome:not(.editor-chrome) {
-    padding: 0 5px;
+  header.admin-chrome:has(.admin-nav),
+  header.editor-chrome,
+  header.preview-chrome {
+    padding: 6px 6px;
+    column-gap: 4px;
+  }
+
+  header.admin-chrome .brand-home,
+  header.editor-chrome .brand-home,
+  header.preview-chrome .brand-home {
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  header.admin-chrome .admin-link,
+  header.admin-chrome .language,
+  header.editor-chrome .admin-link,
+  header.editor-chrome .language,
+  header.preview-chrome .admin-link,
+  header.preview-chrome .language {
+    padding: 2px 5px;
+    font-size: 9.5px;
+    line-height: 14px;
+  }
+
+  header.admin-chrome .logout-button,
+  header.editor-chrome .logout-button,
+  header.preview-chrome .logout-button {
+    padding: 2px 6px;
+    font-size: 9.5px;
+    line-height: 14px;
     gap: 3px;
   }
 
-  .admin-chrome:not(.editor-chrome) .page-controls,
-  .admin-chrome:not(.editor-chrome) .admin-nav {
-    gap: 3px;
-  }
-
-  .admin-chrome:not(.editor-chrome) .admin-link,
-  .admin-chrome:not(.editor-chrome) .language {
-    padding: 2px 3px;
-    font-size: 10px;
+  header.admin-chrome .logout-button svg,
+  header.editor-chrome .logout-button svg,
+  header.preview-chrome .logout-button svg {
+    width: 11px;
+    height: 11px;
   }
 }
 
 @media (max-width: 359px) {
-  .admin-chrome:not(.editor-chrome) {
-    padding: 0 4px;
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
+    padding-inline: 4px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
+    font-size: 8.5px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
+    max-width: 24px;
+    height: 16px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
     gap: 2px;
   }
 
-  .admin-chrome:not(.editor-chrome) .page-controls,
-  .admin-chrome:not(.editor-chrome) .admin-nav {
-    gap: 2px;
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
+    padding: 1.5px 2.5px;
+    font-size: 8.5px;
   }
 
-  .admin-chrome:not(.editor-chrome) .admin-link,
-  .admin-chrome:not(.editor-chrome) .language {
-    padding: 2px 3px;
+  header.admin-chrome .admin-link,
+  header.admin-chrome .language,
+  header.admin-chrome .logout-button,
+  header.editor-chrome .admin-link,
+  header.editor-chrome .language,
+  header.editor-chrome .logout-button,
+  header.preview-chrome .admin-link,
+  header.preview-chrome .language,
+  header.preview-chrome .logout-button {
+    padding: 2px 4px;
     font-size: 9px;
   }
 }
@@ -3514,10 +3945,6 @@ fieldset:disabled .admin-submit {
   text-align: start;
 }
 
-.editor-chrome .page-controls {
-  min-width: 0;
-}
-
 .editor-chrome .page-brand {
   flex: 1 1 0;
 }
@@ -3528,17 +3955,18 @@ fieldset:disabled .admin-submit {
 }
 
 .editor-chrome .logo {
-  max-width: min(18rem, 45vw, 100%);
+  max-width: min(14rem, 22vw, 100%);
 }
 
 @media (max-width: 479px) {
   .editor-chrome .logo {
-    max-width: min(22vw - 12px, 100%);
+    max-width: min(5rem, 18vw, 100%);
   }
 }
 
 @media (max-width: 479px) {
-  .editor-chrome .language-switch li:has(> .language--current) {
+  .editor-chrome .language-switch li:has(> .language--current),
+  header.preview-chrome .language-switch li:has(> .language--current) {
     display: none;
   }
 
@@ -4178,7 +4606,7 @@ fieldset:disabled .admin-submit {
   top: 8px;
   left: 0;
   right: 0;
-  z-index: 10;
+  z-index: 51;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4417,7 +4845,7 @@ fieldset:disabled .admin-submit {
 }
 
 .editor-float:has(> .sheet[open]) {
-  z-index: 12;
+  z-index: 50;
 }
 
 .editor-float > .sheet > .sheet-open {
@@ -4577,8 +5005,28 @@ fieldset:disabled .admin-submit {
   }
 }
 
-:root:has(.editor-float, .preview-button, .preview-back) .minimum-size {
+:root:has(.editor-float, .preview-button, .preview-back, .page-top-left-float) .minimum-size {
   padding-top: calc(var(--float-top) + var(--float-size) + 8px - var(--chrome-row));
+}
+
+.page-top-left-float {
+  position: fixed;
+  top: var(--float-top);
+  left: var(--float-right);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.page-top-left-float .preview-button,
+.page-top-left-float .preview-back {
+  position: static;
+}
+
+.page-top-left-float .page-back-button {
+  height: var(--float-size);
+  padding: 0 14px 0 11px;
 }
 
 /* --- the preview of a hidden Tree: its button and the way back (40.5) ---------------- */
@@ -4629,6 +5077,20 @@ fieldset:disabled .admin-submit {
     padding: 0 4px;
     justify-content: center;
   }
+
+  .page-top-left-float:has(.preview-button) {
+    gap: 4px;
+  }
+
+  .page-top-left-float:has(.preview-button) .page-back-button {
+    width: var(--float-size);
+    padding: 0;
+    justify-content: center;
+  }
+
+  .page-top-left-float:has(.preview-button) .page-back-label {
+    display: none;
+  }
 }
 
 .step-end-glyph {
@@ -4642,7 +5104,7 @@ fieldset:disabled .admin-submit {
 
 @media (max-width: 999px) {
   :root:has(.preview-button) .step-end {
-    max-width: calc(50vw - var(--up-size) / 2 - 2 * var(--step-gap) - var(--float-right) - var(--float-size));
+    max-width: calc(50vw - var(--up-size) / 2 - 2 * var(--step-gap) - var(--float-right) - 2 * var(--float-size) - 6px);
   }
 }
 
@@ -5207,13 +5669,14 @@ body:has([data-start-page]) {
 }
 
 body:has([data-start-page]) .editor-float,
+body:has([data-start-page]) .page-top-left-float,
 body:has([data-start-page]) .preview-button,
 body:has([data-start-page]) .preview-back {
   z-index: 25;
 }
 
 body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
-  z-index: 45;
+  z-index: 50;
 }
 
 .share.share--pill {
@@ -5708,14 +6171,17 @@ body:has(.answers--unbounded):not(:has([data-spatial-stage])) .tree-frame {
   overflow: hidden;
 }
 
-body:has(.preview-back) [data-graph-search] {
+body:has(.preview-back) [data-graph-search],
+body:has(.page-top-left-float) [data-graph-search] {
   left: auto;
   right: 12px;
 }
 
+body:has(.page-top-left-float) [data-editor-graph-stage] [data-graph-search],
 [data-editor-graph-stage] [data-graph-search] {
   top: 56px;
   left: 12px;
+  right: auto;
 }
 
 body:has([data-editor-graph-stage]) main {

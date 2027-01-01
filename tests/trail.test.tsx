@@ -191,7 +191,7 @@ describe('the share button', () => {
     const tree = trees.get('ai-act-example')!
     const address = parseUrl('/ai-act-example/start/prohibited-practices', '_', tree)!
     const html = renderToStaticMarkup(
-      <NodeChrome tree={tree} address={address} authors={[]} overview="/" shareAndEditor />,
+      <NodeChrome tree={tree} address={address} authors={[]} shareAndEditor />,
     )
     expect(html).not.toContain('data-view-toggle-slot')
     expect(html).not.toContain('data-view-toggle')
