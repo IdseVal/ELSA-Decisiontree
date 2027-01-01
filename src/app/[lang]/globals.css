@@ -1384,11 +1384,11 @@ header.page-chrome .admin-link[aria-current='page'] {
   transform: scale(0.98);
 }
 
-.carousel:has(.sheet[open]),
-.bubble:has(.sheet[open]),
-.options:has(.sheet[open]),
-.options > li:has(.sheet[open]),
-.options-collapsed:has(.sheet[open]) {
+.carousel:has(.sheet[open], .sheet-backdrop, .sheet-panel),
+.bubble:has(.sheet[open], .sheet-backdrop, .step-confirm, .explainer-sheet, .editor-attach-panel),
+.options:has(.sheet[open], .sheet-backdrop),
+.options > li:has(.sheet[open], .sheet-backdrop),
+.options-collapsed:has(.sheet[open], .sheet-backdrop) {
   z-index: 50;
 }
 
@@ -2388,11 +2388,13 @@ fieldset:disabled .admin-submit {
 
 @media (max-width: 767px) {
   body:has(header.admin-chrome .admin-nav),
+  body:has(header.editor-chrome),
   body:has(header.preview-chrome) {
     --chrome-row: 86px;
   }
 
   header.admin-chrome:has(.admin-nav),
+  header.editor-chrome,
   header.preview-chrome {
     flex-wrap: wrap;
     row-gap: 6px;
@@ -2401,30 +2403,36 @@ fieldset:disabled .admin-submit {
   }
 
   header.admin-chrome:has(.admin-nav) .page-controls,
+  header.editor-chrome .page-controls,
   header.preview-chrome .page-controls {
     display: contents;
   }
 
-  header.admin-chrome:has(.admin-nav) .page-brand {
+  header.admin-chrome:has(.admin-nav) .page-brand,
+  header.editor-chrome .page-brand {
     flex: 1 1 55%;
   }
 
   header.admin-chrome:has(.admin-nav) .language-switch,
+  header.editor-chrome .language-switch,
   header.preview-chrome .language-switch {
     margin-left: auto;
   }
 
-  header.admin-chrome:has(.admin-nav) .language--current {
+  header.admin-chrome:has(.admin-nav) .language--current,
+  header.editor-chrome .language--current {
     display: none;
   }
 
-  header.admin-chrome:has(.admin-nav) .admin-nav {
+  header.admin-chrome:has(.admin-nav) .admin-nav,
+  header.editor-chrome .admin-nav {
     flex: 1 1 auto;
     flex-wrap: wrap;
     gap: 4px;
   }
 
   header.admin-chrome:has(.admin-nav) .logout-button,
+  header.editor-chrome .logout-button,
   header.preview-chrome .logout-button {
     margin-left: auto;
     padding: 4px 10px;
@@ -2434,6 +2442,8 @@ fieldset:disabled .admin-submit {
 
   header.admin-chrome .admin-link,
   header.admin-chrome .language,
+  header.editor-chrome .admin-link,
+  header.editor-chrome .language,
   header.preview-chrome .admin-link,
   header.preview-chrome .language {
     padding: 4px 8px;
@@ -2445,6 +2455,10 @@ fieldset:disabled .admin-submit {
 @media (max-width: 639px) {
   :root {
     --chrome-row: 56px;
+  }
+
+  body:has(header.node-chrome:not(.start-page-chrome):not(.preview-chrome)) {
+    --chrome-row: 80px;
   }
 
   .page-chrome {
@@ -2479,24 +2493,30 @@ fieldset:disabled .admin-submit {
     line-height: 18px;
   }
 
-  header.start-page-chrome {
+  header.node-chrome:not(.preview-chrome) {
     flex-wrap: wrap;
     row-gap: 6px;
     column-gap: 8px;
     padding: 8px 14px;
   }
 
-  header.start-page-chrome .page-brand {
+  header.node-chrome:not(.preview-chrome) .page-brand {
     flex: 1 1 100%;
+    min-width: 0;
     justify-content: flex-start;
   }
 
-  header.start-page-chrome .logo {
+  header.node-chrome:not(.preview-chrome) .logo {
     max-width: min(12rem, 45vw);
     height: 24px;
   }
 
-  header.start-page-chrome .page-controls {
+  header.node-chrome:not(.preview-chrome) .tree-title[data-clamp] {
+    -webkit-line-clamp: 1;
+    min-width: 0;
+  }
+
+  header.node-chrome:not(.preview-chrome) .page-controls {
     width: 100%;
     justify-content: flex-end;
     flex-wrap: wrap;
@@ -5704,25 +5724,25 @@ body:has([data-editor-graph-stage]) main {
 
 @media (max-width: 599px) {
   .node-chrome:has(.view-toggle) {
-    padding: 0 10px;
+    padding: 6px 10px;
   }
 
   .node-chrome:has(.view-toggle) .logo {
-    max-width: min(14rem, 36vw);
+    max-width: min(12rem, 42vw);
   }
 }
 
 @media (max-width: 479px) {
   .node-chrome:has(.view-toggle) {
-    padding: 0 6px;
+    padding: 6px 8px;
   }
 
   .node-chrome:has(.view-toggle) .page-brand {
-    gap: 4px;
+    gap: 6px;
   }
 
   .node-chrome:has(.view-toggle) .logo {
-    max-width: calc(16vw - 6px);
+    max-width: min(10rem, 40vw);
   }
 
   .node-chrome:has(.view-toggle) .page-controls {
