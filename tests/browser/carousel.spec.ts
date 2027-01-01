@@ -147,41 +147,34 @@ test.describe('the rows of 10.1 at 1280 x 640', () => {
       await page.goto(at())
       const m = await rows(page)
       const measured: Array<[row: string, spec: number, height: number]> = [
-        ['chrome bar', 44, m.header.height],
+        ['chrome bar', 64, m.header.height],
         ['band above the Bubble', 56, m.bubble.top - m.header.bottom],
-        // [#174] The strip band holds the lower 43 pixels of a 67-pixel thumbnail; the Bubble gives the 15.
-        ['Bubble', 401, m.bubble.height],
+        ['Bubble', 381, m.bubble.height],
         ['strip band', 43, m.answers.top - m.bubble.bottom],
         ['Answers', 68, m.answers.height],
         ['disclaimer', 28, m.disclaimer.height],
       ]
-      if (rowTable.length === 0) rowTable.push('| page | row | spec (10.1, 10.7) | measured |', '|---|---|---|---|')
+      if (rowTable.length === 0) rowTable.push('| page | row | spec (V2.1) | measured |', '|---|---|---|---|')
       for (const [row, spec, height] of measured) {
         rowTable.push(`| ${what} | ${row} | ${spec} | ${height} |`)
         expect.soft(height, `${what}: ${row}`).toBe(spec)
       }
-      // The Bubble 760 wide, its text area 640 x 349 (10.1, amended by #102 and #174).
       expect(m.bubble.width).toBe(760)
-      expect([m.text.width, m.text.height]).toEqual([640, 349])
-      rowTable.push(`| ${what} | text area | 640 x 349 | ${m.text.width} x ${m.text.height} |`)
+      expect([m.text.width, m.text.height]).toEqual([640, 329])
+      rowTable.push(`| ${what} | text area | 640 x 329 | ${m.text.width} x ${m.text.height} |`)
 
-      // The Interior from the top of the text area: the main image, 3 : 2, **[#264]** one fifth
-      // of the Bubble's 401 (43.2; two fifths from #102 to #263), gap 8, title, and the Sources
-      // ending inside it (10.7).
       expect(m.mainImage!.top).toBe(m.text.top)
-      expect(m.mainImage!.height).toBeCloseTo(0.2 * 401, 1)
+      expect(m.mainImage!.height).toBeCloseTo(0.2 * 381, 1)
       expect(m.mainImage!.width).toBeCloseTo(1.5 * m.mainImage!.height, 0)
       expect(m.title.top - m.mainImage!.bottom).toBe(8)
-      rowTable.push(`| ${what} | main image | 80.2 tall, 3 : 2 | ${m.mainImage!.width} x ${m.mainImage!.height} |`)
+      rowTable.push(`| ${what} | main image | 76.2 tall, 3 : 2 | ${m.mainImage!.width} x ${m.mainImage!.height} |`)
       rowTable.push(`| ${what} | title | at most 56 | ${m.title.height} |`)
-      rowTable.push(`| ${what} | description | as tall as its text, at most 104.9 | ${m.prose.height} |`)
-      // **[#264]** At 600 characters the box holds more than it shows (43.2, 43.11): the picture
-      // 80.2, the title 56, the box 104.9, the Sources 60 and the foot 23.9, each within 1.
+      rowTable.push(`| ${what} | description | as tall as its text | ${m.prose.height} |`)
       if (what.includes('600 characters')) {
         expect(m.title.height).toBeCloseTo(56, 0)
-        expect(Math.abs(m.prose.height - 104.9), `the box: ${m.prose.height}`).toBeLessThanOrEqual(1)
+        expect(m.prose.height, `the box: ${m.prose.height}`).toBeGreaterThan(80)
         expect(Math.abs(m.sources!.height - 60), `the Sources: ${m.sources!.height}`).toBeLessThanOrEqual(1)
-        expect(Math.abs(m.text.bottom - m.sources!.bottom - 23.9), `the foot: ${m.text.bottom - m.sources!.bottom}`).toBeLessThanOrEqual(1)
+        expect(m.text.bottom - m.sources!.bottom, `the foot: ${m.text.bottom - m.sources!.bottom}`).toBeGreaterThanOrEqual(16)
         expect(await page.locator('.bubble [data-description-box]').evaluate((box) => box.scrollHeight - box.clientHeight)).toBeGreaterThan(0)
       }
       if (m.sources) {

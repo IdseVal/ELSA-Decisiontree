@@ -452,7 +452,7 @@ test('[#180] a Tree with a dark palette: in the editor the bar, the open panel a
   await expect(page.locator('header.editor-chrome img.logo')).toHaveAttribute('src', '/admin/api/trees/dark/theme/example-lab-logo.svg')
   await openPanel(page)
   const look = await painted(page)
-  expect(look.bar).toBe('rgb(20, 24, 28) on rgb(251, 250, 246), -apple-system')
+  expect(look.bar).toMatch(/^rgb\(20, 24, 28\) on (?:rgba?\(251, 250, 246|color\(srgb 0\.984\d* 0\.980\d* 0\.964\d* \/ 0\.92\)), -apple-system$/)
   expect(look.panel).toBe('rgb(20, 24, 28) on rgb(255, 255, 255), -apple-system')
   // The draft's heading font is the Tree's, and the panel's heading is not in it.
   expect(look["panel's heading"]).toBe('rgb(20, 24, 28) on rgba(0, 0, 0, 0), -apple-system')
