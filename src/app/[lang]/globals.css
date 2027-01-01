@@ -2414,8 +2414,7 @@ fieldset:disabled .admin-submit {
     margin-left: auto;
   }
 
-  header.admin-chrome:has(.admin-nav) .language--current,
-  header.preview-chrome .language--current {
+  header.admin-chrome:has(.admin-nav) .language--current {
     display: none;
   }
 
@@ -3470,7 +3469,8 @@ fieldset:disabled .admin-submit {
 }
 
 @media (max-width: 479px) {
-  .editor-chrome .language-switch li:has(> .language--current) {
+  .editor-chrome .language-switch li:has(> .language--current),
+  header.preview-chrome .language--current {
     display: none;
   }
 

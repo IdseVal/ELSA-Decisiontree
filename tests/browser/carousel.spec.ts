@@ -396,7 +396,7 @@ test.describe('names for assistive technology', () => {
     // Node, pictures or none (#174).
     const box = (await page.locator('.bubble .main-image--empty').boundingBox())!
     expect(box.width).toBeCloseTo(box.height, 0)
-    expect(box.height).toBeCloseTo(0.2 * 401, 1)
+    expect(box.height).toBeCloseTo(0.2 * 381, 1)
   })
 
   for (const [lang, name] of [

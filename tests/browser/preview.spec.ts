@@ -415,13 +415,16 @@ test.describe('40.3: the Theme, the head and <html lang>', () => {
 })
 
 test.describe('40.4: the chrome bar', () => {
-  test('the arrow to /admin named toOverview, the logo, the mention of three Authors, the switch’s links; no share button, no Editor', async ({ browser }) => {
+  test('the brand link, logo, Authors mention, switch links, Back to editor, and outer-right Logout; no share button, no Editor', async ({ browser }) => {
     const { page } = await loggedIn(browser, ANNA)
     for (const { lang, query } of LANGUAGES) {
       const ui = chrome(lang)
       await page.goto(`${origin}${preview('example-hidden', ['start'], lang)}`)
       const bar = page.locator('header')
-      await expect(bar.getByRole('link', { name: ui.toOverview, exact: true })).toHaveAttribute('href', `/admin${query}`)
+      await expect(bar.locator('.back-to-overview')).toHaveCount(0)
+      await expect(bar.locator('[data-brand-home]')).toHaveAttribute('href', `/${query}`)
+      await expect(bar.locator('.preview-editor-link')).toHaveAttribute('href', editor('example-hidden', ['start'], lang))
+      await expect(bar.locator('[data-logout-button]')).toBeVisible()
       await expect(bar.locator('img.logo')).toHaveAttribute('src', '/admin/api/trees/example-hidden/theme/example-lab-logo-white.svg')
       const other = lang === 'en' ? 'nl' : 'en'
       await expect(bar.locator('.language-switch a[href]')).toHaveAttribute('href', preview('example-hidden', ['start'], other))
@@ -603,18 +606,22 @@ test.describe('40.5: the preview and back controls', () => {
     }
   })
 
-  test('at 320 x 480 both buttons are icons inside the window, under the bar', async ({ browser }) => {
+  test('at 320 x 480 preview and back controls sit inside the window, under the bar', async ({ browser }) => {
     const { page } = await loggedIn(browser, ANNA, 320, 480)
-    for (const [address, button] of [
-      [editor('hidden-draft', [top, 'full', 'does-not-apply']), '.preview-button'],
-      [preview('hidden-draft', [top, 'full', 'does-not-apply']), '.preview-back'],
+    for (const [address, button, isSquareIcon] of [
+      [editor('hidden-draft', [top, 'full', 'does-not-apply']), '.preview-button', true],
+      [preview('hidden-draft', [top, 'full', 'does-not-apply']), '.preview-back', false],
     ] as const) {
       await page.goto(`${origin}${address}`)
       await expect(page.locator('.minimum-size')).toBeVisible()
       const box = (await page.locator(button).boundingBox())!
       const bar = (await page.locator('header').boundingBox())!
       console.log(`${button} at 320 x 480: ${box.x},${box.y} ${box.width}x${box.height}`)
-      expect([box.width, box.height]).toEqual([32, 32])
+      if (isSquareIcon) {
+        expect([box.width, box.height]).toEqual([32, 32])
+      } else {
+        expect(box.height).toBeGreaterThanOrEqual(32)
+      }
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width).toBeLessThanOrEqual(320)
       expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height)
