@@ -570,12 +570,36 @@ a.language:active,
 }
 
 .bubble--shaped {
-  --main-image: 46px;
+  --main-image: 32px;
   padding: 0;
   border: none;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+}
+
+.bubble.bubble--shaped h1 {
+  margin-bottom: 3px;
+  font-size: 17px;
+  line-height: 20px;
+}
+
+.bubble.bubble--shaped .main-image {
+  margin-bottom: 3px;
+}
+
+.bubble.bubble--shaped .bubble-zone--bottom {
+  padding-top: 3px;
+}
+
+.bubble.bubble--shaped .sources {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.bubble.bubble--shaped .sources h2 {
+  font-size: 11px;
+  line-height: 14px;
 }
 
 .bubble-shape-svg {
@@ -702,8 +726,14 @@ a.language:active,
   padding-inline: 24px;
 }
 
+.bubble:not(.bubble--shaped) .bubble-zone--middle:last-child {
+  padding-inline: 40px;
+  padding-bottom: 24px;
+}
+
 .bubble:not(.bubble--shaped) .bubble-zone--bottom {
-  padding-inline: 102px;
+  margin-inline: 88px;
+  padding-inline: 14px;
 }
 
 @media (max-height: 680px) {
@@ -715,12 +745,15 @@ a.language:active,
     padding-inline: 16px;
   }
 
-  .bubble:not(.bubble--shaped) .bubble-zone--middle {
+  .bubble:not(.bubble--shaped) .bubble-zone--middle,
+  .bubble:not(.bubble--shaped) .bubble-zone--middle:last-child {
     padding-inline: 0;
+    padding-bottom: 0;
   }
 
   .bubble:not(.bubble--shaped) .bubble-zone--bottom {
-    padding-inline: 52px;
+    margin-inline: 44px;
+    padding-inline: 8px;
   }
 }
 
@@ -1049,7 +1082,7 @@ a.language:active,
 }
 
 .bubble--shaped .sources-list {
-  max-height: 58px;
+  max-height: 30px;
 }
 
 @media (max-height: 680px) {
@@ -1069,6 +1102,28 @@ a.language:active,
 
 .sources li.sources-add::before {
   content: none;
+}
+
+.sources--editing ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sources--editing li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sources--editing li + li::before {
+  content: none;
+}
+
+.sources--editing .editor-field {
+  flex: 0 1 auto;
+  width: min(100%, 26em);
 }
 
 .kind {
@@ -2793,8 +2848,14 @@ fieldset:disabled .admin-submit {
 
   .bubble:not(.bubble--shaped) .bubble-zone--top,
   .bubble:not(.bubble--shaped) .bubble-zone--middle,
+  .bubble:not(.bubble--shaped) .bubble-zone--middle:last-child,
   .bubble:not(.bubble--shaped) .bubble-zone--bottom {
+    margin-inline: 0;
     padding-inline: 0;
+  }
+
+  .bubble:not(.bubble--shaped) .bubble-zone--middle:last-child {
+    padding-bottom: 0;
   }
 }
 

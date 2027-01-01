@@ -9,12 +9,19 @@ import { Editor } from '../src/editor/Editor.tsx'
 import { Field } from '../src/editor/Field.tsx'
 import { ImageSlot } from '../src/editor/ImageSlot.tsx'
 import { editMode } from '../src/admin/slots.tsx'
-import type { DraftNode, Node, NodeId } from '../src/tree/types.ts'
+import type { DraftNode, NodeId, StepNode } from '../src/tree/types.ts'
+import type { TreeState } from '../src/editor/Editor.tsx'
 import { editorWords } from '../src/admin/slots.tsx'
 
 const ui = chrome('en')
+const LOGIN_WORDS = { email: 'Email', password: 'Password', signIn: 'Sign in', loginFailed: 'Failed', loginLocked: 'Locked', requestFailed: 'Failed', sessionNotKept: 'Expired' }
+const TREE_STATE: TreeState = {
+  published: false,
+  advisory: 0,
+  servable: true,
+}
 
-function makeNode(overrides: Partial<Node> = {}): Node {
+function makeNode(overrides: Partial<StepNode> = {}): StepNode {
   return {
     id: 'step-1' as NodeId,
     kind: 'step',
@@ -121,7 +128,7 @@ describe('V2.1 three-zone Bubble & Overlay Interior (ADR-281)', () => {
   })
 
   test('renders compact single-row Add picture pill in Editor mode when Node has no images', () => {
-    const address = { lang: 'en', treeId: 'demo', nodeId: 'step-1', trail: [], aside: [] }
+    const address = { lang: 'en', defaultLang: 'en', treeId: 'demo', nodeId: 'step-1', trail: [], aside: [] }
     const edit = editMode(address, ['en'], {
       addresses: { 'step-1': address },
       root: 'step-1',
@@ -137,13 +144,11 @@ describe('V2.1 three-zone Bubble & Overlay Interior (ADR-281)', () => {
     ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
     const draft: DraftNode = makeNode({ images: [] })
     const words = editorWords(ui)
-    const loginWords = { email: 'Email', password: 'Password', signIn: 'Sign in', wrongCredentials: 'Wrong', notValid: 'Invalid', requestFailed: 'Failed' }
-    const tree = { title: { en: 'Demo' }, description: {}, metadata: { version: '1.0' }, languages: ['en'], published: false, theme: {}, collaborators: [], tags: [], labs: [] }
 
     try {
       act(() => {
         root.render(
-          <Editor treeId="demo" lang="en" languages={['en']} words={words} loginWords={loginWords} adminHref="/admin" nodes={{ 'step-1': draft }} violations={[]} tree={tree}>
+          <Editor treeId="demo" lang="en" languages={['en']} words={words} loginWords={LOGIN_WORDS} adminHref="/admin" nodes={{ 'step-1': draft }} violations={[]} tree={TREE_STATE}>
             <Bubble node={draft} treeId="demo" lang="en" ui={ui} uiLang={undefined} up={null} edit={edit} />
           </Editor>,
         )
@@ -175,10 +180,8 @@ describe('V2.1 three-zone Bubble & Overlay Interior (ADR-281)', () => {
 
   test('ImageSlot place="slot" renders compact pill label while preserving input aria-label and title', () => {
     const words = editorWords(ui)
-    const loginWords = { email: 'Email', password: 'Password', signIn: 'Sign in', wrongCredentials: 'Wrong', notValid: 'Invalid', requestFailed: 'Failed' }
-    const tree = { title: { en: 'Demo' }, description: {}, metadata: { version: '1.0' }, languages: ['en'], published: false, theme: {}, collaborators: [], tags: [], labs: [] }
     const html = renderToStaticMarkup(
-      <Editor treeId="demo" lang="en" languages={['en']} words={words} loginWords={loginWords} adminHref="/admin" nodes={{ 'step-1': makeNode() }} violations={[]} tree={tree}>
+      <Editor treeId="demo" lang="en" languages={['en']} words={words} loginWords={LOGIN_WORDS} adminHref="/admin" nodes={{ 'step-1': makeNode() }} violations={[]} tree={TREE_STATE}>
         <ImageSlot
           nodeId="step-1"
           place="slot"
@@ -212,13 +215,11 @@ describe('V2.1 three-zone Bubble & Overlay Interior (ADR-281)', () => {
     ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
     const draft: DraftNode = makeNode()
     const words = editorWords(ui)
-    const loginWords = { email: 'Email', password: 'Password', signIn: 'Sign in', wrongCredentials: 'Wrong', notValid: 'Invalid', requestFailed: 'Failed' }
-    const tree = { title: { en: 'Demo' }, description: {}, metadata: { version: '1.0' }, languages: ['en'], published: false, theme: {}, collaborators: [], tags: [], labs: [] }
 
     try {
       act(() => {
         root.render(
-          <Editor treeId="demo" lang="en" languages={['en']} words={words} loginWords={loginWords} adminHref="/admin" nodes={{ 'step-1': draft }} violations={[]} tree={tree}>
+          <Editor treeId="demo" lang="en" languages={['en']} words={words} loginWords={LOGIN_WORDS} adminHref="/admin" nodes={{ 'step-1': draft }} violations={[]} tree={TREE_STATE}>
             <Field nodeId="step-1" path="description" lang="en" value="Hello" limit={{ characters: 10000 }} rich words={{ characters: 'chars', lines: 'lines' }} />
           </Editor>,
         )

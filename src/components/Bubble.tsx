@@ -1,36 +1,9 @@
 /**
- * One Node as the Bubble (docs/specs/application.md 10.1, 10.3): the round element in the
- * centre of the tree view, holding the Node's Interior in its text area; above it the up
- * arrow where the page has a way back; and on its rim -- outside the text area, so the
- * format's length limits stand -- the one element a Node kind adds: a Terminal's ending
- * badge above, **[#179]** holding the Terminal's own words. (An explanation Node's hint went with the side slide,
- * 10.9: an explanation Node opens in an Overlay, and is the centre only when a path names
- * no parent for it.)
- *
- * The Interior (10.3, ADR-78-main-image-and-row-budget, ADR-78-sources-heading) is what a
- * Node shows inside its text area, in order -- the main image, the title, the description
- * and the Sources under their chrome heading. It is exported because the Overlay (10.9)
- * renders it too, so a change here reaches both. In the Bubble the title is the page's `h1`;
- * in an Overlay it is an `h2` that links to the explanation Node's own address, the one plain
- * link on the page that names the aside.
- *
- * The main image is the Node's first Image, a link to its file that opens the enlarged view
- * (12.3). It is **[#264]** one fifth of the Bubble's height (43.2; two fifths from #102). A Node without
- * Images keeps the same box as an empty slot, and a neighbour frame as a withheld one, so a
- * slide has nothing to reflow.
- *
- * The Sources are rendered twice, once inline and once inside a Sheet, and the stylesheet
- * shows one or the other: below the guaranteed viewport they collapse to one control (10.5,
- * step 6), and the markup must be present either way so the page is correct without
- * JavaScript (section 14). In the Bubble only: an Overlay is a Sheet already, and one Sheet
- * is open at a time, so its Sources stay inline at every size. **[#177]** Except in the
- * editor, where below the guarantee a side bubble's Sources are edited in their Sheet as the
- * Bubble's are (28.6): the stylesheet hides every inline block there, and an Overlay without
- * the copy left them nowhere to be entered.
- *
- * **[#138]** With `edit` (34.1) every text is drawn by the `field` slot where the public
- * text stands, the pictures come from `edit.links`, and the slots of 34.2 are called where
- * their controls belong; absent, not one attribute differs from the public page.
+ * Renders one Node inside a `<BubbleShape />` shell and exports `<Interior />` so both primary
+ * Bubbles and Side-Bubble Overlays share the V2.1 three-zone flex interior
+ * (`ADR-281-scroll-limits-and-bubble-interior.md`, `docs/specs/application.md` Section 7.1):
+ * compact top band (main image + title), expanded scrollable middle description box, and
+ * bottom-pinned Sources.
  */
 import type { ReactNode } from 'react'
 import { shown, type Chrome, type ChromeString, type Shown } from '../chrome.ts'
