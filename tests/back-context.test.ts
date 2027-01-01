@@ -132,6 +132,19 @@ describe('resolvePageBackTarget', () => {
       ariaLabel: 'Back to Editor',
       source: 'fallback',
     })
+    const editorFromAccountReferrer = resolvePageBackTarget({
+      currentPath: '/admin/trees/ai-act-example/start',
+      fromParam: null,
+      referrerPath: '/admin/account',
+      fallbackHref: '/admin',
+      fallbackLabel: 'Back to Editor',
+      context: 'editor',
+    })
+    expect(editorFromAccountReferrer).toEqual({
+      href: '/admin',
+      ariaLabel: 'Back to Editor',
+      source: 'fallback',
+    })
   })
 
   test('rejects same-pathname language-switch self-loops', () => {

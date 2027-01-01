@@ -1,19 +1,19 @@
 'use client'
 
 import { useState, type MouseEvent } from 'react'
-import { PageBackButton } from '../components/PageBackButton.tsx'
+import { PageBackButtonView } from '../components/ui/PageBackButton.tsx'
 import { useEditor } from './Editor.tsx'
 
 export function EditorBackButton({
   href,
-  lang,
-  ariaLabel,
   label,
+  ariaLabel,
+  uiLang,
 }: {
   href: string
-  lang: string
+  label: string
   ariaLabel: string
-  label?: string
+  uiLang?: string
 }) {
   const api = useEditor()
   const [waiting, setWaiting] = useState(false)
@@ -27,11 +27,11 @@ export function EditorBackButton({
   }
 
   return (
-    <PageBackButton
+    <PageBackButtonView
       href={href}
-      lang={lang}
-      ariaLabel={ariaLabel}
       label={label}
+      ariaLabel={ariaLabel}
+      uiLang={uiLang}
       editorUi
       busy={waiting}
       onClick={onClick}

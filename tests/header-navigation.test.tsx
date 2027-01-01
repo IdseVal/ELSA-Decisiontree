@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
-import { AdminHeaderBar } from '../src/components/AdminHeaderBar.tsx'
+import { AdminHeaderBar } from '../src/components/AdminChrome.tsx'
+import { NodeChrome } from '../src/components/NodeChrome.tsx'
 import { PageBackButton } from '../src/components/PageBackButton.tsx'
 import { SiteHeader } from '../src/components/SiteHeader.tsx'
+import { StartPage } from '../src/components/StartPage.tsx'
 import { LogoutButton } from '../src/editor/LogoutButton.tsx'
 import type { Account } from '../src/store/accounts.ts'
+import type { LanguageTag, Manifest, NodeId, TreeId } from '../src/tree/types.ts'
 
 function parseHtml(markup: string): Document {
   return new DOMParser().parseFromString(markup, 'text/html')
@@ -211,5 +214,101 @@ describe('PageBackButton contract', () => {
     expect(nlLink.getAttribute('aria-label')).toBe('Terug naar Alle beslisbomen')
     expect(nlLink.textContent).toContain('Terug')
     expect(nlLink.hasAttribute('data-editor-ui')).toBe(false)
+  })
+})
+
+const SAMPLE_TREE: { id: TreeId; manifest: Manifest } = {
+  id: 'sample-tree' as TreeId,
+  manifest: {
+    format: 'elsa-graph/1',
+    languages: ['en', 'nl'] as LanguageTag[],
+    defaultLanguage: 'en' as LanguageTag,
+    root: 'start' as NodeId,
+    title: { en: 'Sample AI Act Tree', nl: 'Voorbeeld AI-boom' },
+    metadata: { version: '1.0' },
+    startPage: {
+      title: { en: 'Welcome Cover', nl: 'Welkomstpagina' },
+      description: { en: 'Intro.', nl: 'Inleiding.' },
+      explainers: [],
+    },
+  },
+}
+
+describe('NodeChrome and StartPage V2.1 header and page-back placement', () => {
+  test('NodeChrome renders clickable ELSA Decisiontree brand home and zero back arrow in header', () => {
+    const html = renderToStaticMarkup(
+      <NodeChrome
+        tree={SAMPLE_TREE}
+        address={{
+          treeId: 'sample-tree',
+          trail: [],
+          nodeId: 'start',
+          lang: 'en',
+          defaultLang: 'en',
+        }}
+        authors={['Anna de Vries']}
+        shareAndEditor
+      />,
+    )
+    const doc = parseHtml(html)
+    const header = doc.querySelector('header')!
+
+    expect(header.querySelector('.back-to-overview')).toBeNull()
+    expect(header.querySelector('[data-page-back]')).toBeNull()
+    expect(header.querySelector('[data-brand-home]')?.getAttribute('href')).toBe('/')
+    expect(header.querySelector('[data-brand-home]')?.textContent).toBe('ELSA Decisiontree')
+    expect(header.querySelector('.brand-divider')).not.toBeNull()
+    expect(header.querySelector('.tree-title')?.textContent).toBe('Sample AI Act Tree')
+  })
+
+  test('NodeChrome preview mode puts Back to the editor and outer-right Logout inside header', () => {
+    const html = renderToStaticMarkup(
+      <NodeChrome
+        tree={SAMPLE_TREE}
+        address={{
+          treeId: 'sample-tree',
+          trail: [],
+          nodeId: 'start',
+          lang: 'en',
+          defaultLang: 'en',
+        }}
+        authors={['Anna de Vries']}
+        shareAndEditor={false}
+        previewBackHref="/admin/trees/sample-tree/start"
+        logout={<LogoutButton label="Log out" to="/admin" editorUi />}
+      />,
+    )
+    const doc = parseHtml(html)
+    const header = doc.querySelector('header')!
+    const focusables = [...header.querySelectorAll('a, button')]
+    const last = focusables[focusables.length - 1]!
+
+    expect(header.querySelector('a[href="/admin/trees/sample-tree/start"]')?.textContent).toBe(
+      'Back to the editor',
+    )
+    expect(last.hasAttribute('data-logout-button')).toBe(true)
+    expect(last.hasAttribute('data-editor-ui')).toBe(true)
+  })
+
+  test('StartPage renders zero back arrow in header and mounts PageBackButton outside header inside main', () => {
+    const html = renderToStaticMarkup(
+      <StartPage
+        tree={SAMPLE_TREE}
+        lang="en"
+        authors={['Anna de Vries']}
+        overviewHref="/"
+        startHref="/sample-tree/start"
+        langHref={(l) => (l === 'en' ? '/sample-tree' : `/sample-tree?lang=${l}`)}
+        shareAndEditor
+      />,
+    )
+    const doc = parseHtml(html)
+    const header = doc.querySelector('header')!
+    const main = doc.querySelector('main')!
+
+    expect(header.querySelector('.back-to-overview')).toBeNull()
+    expect(header.querySelector('[data-page-back]')).toBeNull()
+    expect(header.querySelector('[data-brand-home]')?.getAttribute('href')).toBe('/')
+    expect(main.querySelector('[data-page-back]')?.getAttribute('href')).toBe('/')
   })
 })

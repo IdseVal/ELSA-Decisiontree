@@ -50,7 +50,7 @@ export function SiteHeader({
         {treeMark && (
           <>
             <span className="brand-divider h-5 w-px shrink-0 bg-elsa-rule" aria-hidden="true" />
-            <div className="brand-tree-mark flex min-w-0 items-center">{treeMark}</div>
+            {treeMark}
           </>
         )}
       </div>

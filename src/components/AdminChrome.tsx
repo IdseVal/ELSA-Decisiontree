@@ -1,60 +1,121 @@
 import { headers } from 'next/headers'
 import { chrome, type ChromeLanguage } from '../chrome.ts'
 import { LogoutButton } from '../editor/LogoutButton.tsx'
+import { extractFromParam, withFromParam, withPreservedFrom } from '../navigation/back-context.ts'
 import type { Account } from '../store/accounts.ts'
 import { adminHref, overviewHref, REQUEST_PATH_HEADER, requested } from '../url.ts'
-import { BackToOverview } from './BackToOverview.tsx'
 import { ChromeLanguageSwitch } from './LanguageSwitch.tsx'
+import { SiteHeader } from './SiteHeader.tsx'
+
+export type AdminActiveNav = 'admin' | 'account' | 'accounts' | 'labs' | null
+
+export interface AdminHeaderBarProps {
+  lang: ChromeLanguage
+  account: Account | null
+  currentPath: string
+  activeNav?: AdminActiveNav
+  website?: boolean
+}
+
+export function AdminHeaderBar({
+  lang,
+  account,
+  currentPath,
+  activeNav = null,
+  website = true,
+}: AdminHeaderBarProps) {
+  const ui = chrome(lang)
+  const pathname = requested(currentPath).path
+  const existingFrom = extractFromParam(currentPath)
+
+  const languageHref = (language: ChromeLanguage): string =>
+    withPreservedFrom(adminHref(pathname, language), existingFrom)
+
+  const subPageHref = (targetPath: string): string =>
+    withFromParam(adminHref(targetPath, lang), currentPath)
+
+  return (
+    <SiteHeader
+      lang={lang}
+      editorUi
+      className={activeNav === 'admin' ? 'admin-chrome admin-home' : 'admin-chrome'}
+      controls={
+        <>
+          <ChromeLanguageSwitch lang={lang} href={languageHref} />
+          {account ? (
+            <nav className="admin-nav" aria-label={ui.account}>
+              <a
+                className="admin-link"
+                href={adminHref('/admin', lang)}
+                aria-current={activeNav === 'admin' ? 'page' : undefined}
+              >
+                {ui.editor}
+              </a>
+              <a
+                className="admin-link"
+                href={subPageHref('/admin/account')}
+                title={account.name}
+                aria-current={activeNav === 'account' ? 'page' : undefined}
+              >
+                {ui.account}
+              </a>
+              {account.administrator && (
+                <>
+                  <a
+                    className="admin-link"
+                    href={subPageHref('/admin/accounts')}
+                    aria-current={activeNav === 'accounts' ? 'page' : undefined}
+                  >
+                    {ui.accounts}
+                  </a>
+                  <a
+                    className="admin-link"
+                    href={subPageHref('/admin/labs')}
+                    aria-current={activeNav === 'labs' ? 'page' : undefined}
+                  >
+                    {ui.labs}
+                  </a>
+                </>
+              )}
+              {website && (
+                <a className="admin-link" href={overviewHref(lang)}>
+                  {ui.website}
+                </a>
+              )}
+            </nav>
+          ) : (
+            website && (
+              <a className="admin-link" href={overviewHref(lang)}>
+                {ui.website}
+              </a>
+            )
+          )}
+        </>
+      }
+      logout={account ? <LogoutButton label={ui.logout} to={adminHref('/admin', lang)} /> : undefined}
+    />
+  )
+}
 
 export async function AdminChrome({
   lang,
   account,
-  website = false,
-  back = false,
+  website = true,
+  activeNav = null,
 }: {
   lang: ChromeLanguage
   account: Account | null
   website?: boolean
-  back?: boolean
+  activeNav?: AdminActiveNav
 }) {
-  const ui = chrome(lang)
-  const here = requested((await headers()).get(REQUEST_PATH_HEADER)).path
+  const currentPath = (await headers()).get(REQUEST_PATH_HEADER) ?? '/admin'
   return (
-    <header className={website ? 'page-chrome admin-chrome admin-home' : 'page-chrome admin-chrome'}>
-      {back ? (
-        <div className="page-brand">
-          <BackToOverview href={adminHref('/admin', lang)} lang={lang} />
-          <span className="tree-title">{ui.siteTitle}</span>
-        </div>
-      ) : (
-        <span className="tree-title">{ui.siteTitle}</span>
-      )}
-      <div className="page-controls">
-        <ChromeLanguageSwitch lang={lang} href={(language) => adminHref(here, language)} />
-        {account && (
-          <nav className="admin-nav" aria-label={ui.account}>
-            <a className="admin-link" href={adminHref('/admin/account', lang)} title={account.name}>
-              {ui.account}
-            </a>
-            {account.administrator && (
-              <>
-                <a className="admin-link" href={adminHref('/admin/accounts', lang)}>
-                  {ui.accounts}
-                </a>
-                <a className="admin-link" href={adminHref('/admin/labs', lang)}>
-                  {ui.labs}
-                </a>
-              </>
-            )}
-            <LogoutButton label={ui.logout} to={adminHref('/admin', lang)} />
-          </nav>
-        )}
-        {website && (
-          <a className="admin-link" href={overviewHref(lang)}>
-            {ui.website}
-          </a>
-        )}
-      </div>
-    </header>
+    <AdminHeaderBar
+      lang={lang}
+      account={account}
+      currentPath={currentPath}
+      activeNav={activeNav}
+      website={website}
+    />
   )
 }

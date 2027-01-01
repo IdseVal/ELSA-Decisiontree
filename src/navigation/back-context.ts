@@ -129,9 +129,15 @@ function isAllowedCandidate(
 
   switch (context) {
     case 'admin':
+      if (!isAdminPath(candidatePathname)) return false
+      if (isPreviewPath(candidatePathname) && !fromExplicit) return false
+      return true
     case 'editor':
       if (!isAdminPath(candidatePathname)) return false
       if (isPreviewPath(candidatePathname) && !fromExplicit) return false
+      if (!fromExplicit && candidatePathname !== '/admin' && !candidatePathname.startsWith('/admin/trees/')) {
+        return false
+      }
       return true
     case 'preview':
       if (!isAdminPath(candidatePathname)) return false

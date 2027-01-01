@@ -8,11 +8,15 @@ import { Disclaimer } from '../../../../../../components/Disclaimer.tsx'
 import { LoginPage } from '../../../../../../components/LoginPage.tsx'
 import { NodeChrome } from '../../../../../../components/NodeChrome.tsx'
 import { NodeViewMain, NodeViewProvider, type ReaderViewMode } from '../../../../../../components/NodeViewShell.tsx'
+import { PageBackButton } from '../../../../../../components/PageBackButton.tsx'
 import { ThemeStyle } from '../../../../../../components/ThemeStyle.tsx'
 import { TreeView } from '../../../../../../components/TreeView.tsx'
 import { Uneditable } from '../../../../../../components/Uneditable.tsx'
 import { store } from '../../../../../../config.ts'
 import { editorLinks } from '../../../../../../editor/links.ts'
+import { LogoutButton } from '../../../../../../editor/LogoutButton.tsx'
+import { resolvePageBackTarget } from '../../../../../../navigation/back-context.ts'
+import { requestBackContext } from '../../../../../../navigation/request-back.ts'
 import { authorsOf } from '../../../../../../store/authors.ts'
 import { isStoreError } from '../../../../../../store/errors.ts'
 import type { Draft } from '../../../../../../tree/loader.ts'
@@ -23,7 +27,7 @@ export const dynamic = 'force-dynamic'
 
 interface Props {
   params: Promise<{ lang: string; tree: string; path: string[] }>
-  searchParams?: Promise<{ view?: string | string[] }>
+  searchParams?: Promise<{ view?: string | string[]; from?: string | string[] }>
 }
 
 export default async function PreviewPage({ params, searchParams }: Props) {
@@ -58,6 +62,19 @@ export default async function PreviewPage({ params, searchParams }: Props) {
   if (initialView !== 'graph' && !page) notFound()
   const edit = previewMode(address, draft.manifest.languages)
   const ui = chrome(address.lang)
+  const uiLang = chromeLanguage(address.lang)
+  const uiLangAttr = chromeLang(address.lang)
+  const editorHref = editorLinks().node(address)
+
+  const backContext = await requestBackContext(search.from)
+  const backTarget = resolvePageBackTarget({
+    ...backContext,
+    fallbackHref: editorHref,
+    fallbackLabel: ui.backTo(ui.editor),
+    returnLabel: ui.backTo(ui.editor),
+    context: 'preview',
+  })
+
   const externalTargets: Record<string, CrossTreeResolution> = {}
   if (page) {
     for (const relation of linksOf(page.centre.node).relations) {
@@ -76,7 +93,7 @@ export default async function PreviewPage({ params, searchParams }: Props) {
         nodeId={address.nodeId as NodeId}
         lang={address.lang}
         defaultLang={address.defaultLang}
-        uiLang={chromeLang(address.lang)}
+        uiLang={uiLangAttr}
         loadingLabel={ui.graphLoading}
         initialView={initialView}
         hasBubble={page !== null}
@@ -88,19 +105,22 @@ export default async function PreviewPage({ params, searchParams }: Props) {
           tree={shown}
           address={address}
           authors={authorsOf(entry.meta, accounts)}
-          overview={adminHref('/admin', chromeLanguage(address.lang))}
           shareAndEditor={false}
           showViewToggle
           edit={edit}
           themeHref={adminThemeHref}
+          previewBackHref={editorHref}
+          logout={<LogoutButton label={ui.logout} to={adminHref('/admin', uiLang)} uiLang={uiLangAttr} editorUi />}
         />
-        <a className="preview-back" href={editorLinks().node(address)} aria-label={ui.backToEditor} title={ui.backToEditor} lang={chromeLang(address.lang)} data-editor-ui="">
-          <svg className="float-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2.5 13.5l.7-3.1 7.6-7.6a1.4 1.4 0 0 1 2 0l.4.4a1.4 1.4 0 0 1 0 2l-7.6 7.6-3.1.7Z" />
-            <path d="M9.6 4l2.4 2.4" />
-          </svg>
-          <span className="float-words">{ui.backToEditor}</span>
-        </a>
+        <div className="page-top-left-float" data-editor-ui="">
+          <PageBackButton
+            href={backTarget.href}
+            lang={address.lang}
+            ariaLabel={backTarget.ariaLabel}
+            className="preview-back"
+            editorUi
+          />
+        </div>
         <main>
           <NodeViewMain>
             {page ? <TreeView page={page} tree={shown} edit={edit} externalTargets={externalTargets} /> : null}
@@ -112,12 +132,6 @@ export default async function PreviewPage({ params, searchParams }: Props) {
   )
 }
 
-/**
- * The head (40.3): the public Node page's `<title>`, the step's title and the Tree's, a
- * placeholder standing in where the draft has none -- and nothing else of that page's head: no
- * crawler reads this page, and its canonical, `hreflang` and dataset links would name public
- * addresses that answer 404 while the Tree is hidden. `noindex` is the admin layout's.
- */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang: segment, tree: treeId, path } = await params
   const session = await pageSession()
@@ -128,7 +142,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     drafts.permitted(session.account, treeId, 'read')
     draft = drafts.draft(session.account, treeId)
   } catch {
-    // The page answers the refusal itself; the head keeps the admin layout's.
     return {}
   }
   const address = parseUrl(`/${[treeId, ...path].join('/')}`, segment, draft)
