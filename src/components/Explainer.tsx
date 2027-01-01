@@ -65,11 +65,21 @@ function panelOf(term: Element): HTMLElement | null {
  * listeners of another away.
  */
 function close(): void {
-  openPanel?.removeAttribute('data-open')
-  openPanel?.style.removeProperty('position')
-  openPanel?.style.removeProperty('top')
-  openPanel?.style.removeProperty('left')
-  openPanel?.style.removeProperty('max-width')
+  if (openPanel) {
+    if (typeof openPanel.hidePopover === 'function') {
+      try {
+        if (openPanel.matches(':popover-open')) openPanel.hidePopover()
+      } catch {
+        void 0
+      }
+      openPanel.removeAttribute('popover')
+    }
+    openPanel.removeAttribute('data-open')
+    openPanel.style.removeProperty('position')
+    openPanel.style.removeProperty('top')
+    openPanel.style.removeProperty('left')
+    openPanel.style.removeProperty('max-width')
+  }
   openPanel = null
   document.removeEventListener('keydown', onEscape, true)
   window.removeEventListener('resize', close)
@@ -95,6 +105,17 @@ function open(term: Element): void {
   if (!first || !last) return
 
   if (panel.classList.contains('explainer')) {
+    if (
+      typeof panel.showPopover === 'function' &&
+      (panel.closest('.react-flow__viewport') !== null || panel.closest('[popover]') !== null)
+    ) {
+      panel.setAttribute('popover', 'manual')
+      try {
+        if (!panel.matches(':popover-open')) panel.showPopover()
+      } catch {
+        void 0
+      }
+    }
     panel.style.position = 'fixed'
     const margin = 8
     const container = panel.closest('.bubble-text, .overlay-interior, .start-page-prose')
