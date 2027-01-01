@@ -27,8 +27,8 @@ Additionally, inspecting `src/editor/Field.tsx#L164-L169` surfaced a real pre-ex
    - Client-to-server focus/typing heartbeats and unload leave notifications use `POST /admin/api/trees/[tree]/presence` protected by the existing `authenticated(request)` CSRF + session door (`fetch(..., { keepalive: true })` on `pagehide`/unmount, backed up by immediate server-side cleanup on SSE `request.signal` abort and a 15s presence TTL sweep).
    - Existing write endpoints remain unchanged in payload schema and carry an optional `X-ELSA-Client-Id` header read by one shared helper (`clientIdOf(request)` in `src/admin/requests.ts`) so the originating tab suppresses its own echo cleanly across JSON and `multipart/form-data` routes alike.
 
-2. **In-process per-Tree broker (`src/store/realtime.ts`) attached to the singleton `Store`.**
-   - `openStore()` (`src/store/index.ts`) instantiates one `RealtimeBroker` on `Store`, which already persists across Next.js route bundles via `globalThis[Symbol.for('elsa.store')]` (`src/config.ts`) while remaining fully isolated per `openStore(tmpDir)` in Vitest integration tests.
+2. **In-process per-Tree broker (`src/store/realtime.ts`) attached strictly to admin `Store` (never `PublicStoreSurface`).**
+   - `openStore()` (`src/store/index.ts`) instantiates one `RealtimeBroker` on `Store` (excluded from `PublicStoreSurface`, enforced by extending `tests/store/public-surface.test.ts`), which already persists across Next.js route bundles via `globalThis[Symbol.for('elsa.store')]` (`src/config.ts`) while remaining fully isolated per `openStore(tmpDir)` in Vitest integration tests.
    - Every draft mutation (including unpublish, which now increments `meta.revision += 1` to preserve strict monotonicity), collaborator removal, tree deletion, account deactivation, and session termination notifies `store.realtime` **inside the `Store` seam**, making it architecturally impossible for a route handler to forget to broadcast or evict.
    - Per-Tree bounded ring buffer (`64` events) + full-snapshot catch-up fallback handles SSR-to-SSE races (client always connects with `?since=<seenRevision>`), brief network drops (`Last-Event-ID` / `since` delta replay), and long outages or server restarts (`scope: 'snapshot'`).
 
@@ -69,7 +69,7 @@ Additionally, inspecting `src/editor/Field.tsx#L164-L169` surfaced a real pre-ex
 - **Why rejected:** `navigator.sendBeacon` with an `application/json` `Blob` exhibits cross-browser CORS/preflight inconsistencies, and browser crashes or network drops never fire `pagehide` anyway. Pairing `fetch(..., { method: 'POST', keepalive: true })` (which reliably satisfies `authenticated(request)`'s CSRF and `application/json` checks) with immediate server-side cleanup on SSE `request.signal` abort and a 15s TTL sweep handles clean exits, abrupt kills, and half-open proxy sockets alike.
 
 ### 7. Documenting Privacy & Merge Rules in Comments Only
-- **Why rejected:** Per `.agents/skills/no-comments/SKILL.md` and the Prevention Hierarchy, comments drift and never fail builds. Privacy is enforced by `ActorSummary` types, `toActorSummary()`, static checks in `tests/editor/imports.test.ts` / `tests/store/realtime.test.ts`, and byte-level assertions; sync correctness is enforced by the executable formal verification model in CI and a real two-context Playwright E2E test.
+- **Why rejected:** Per `.agents/skills/no-comments/SKILL.md` and the Prevention Hierarchy, comments drift and never fail builds. Privacy is enforced by `ActorSummary` types, `toActorSummary()`, static L3 guards in `tests/store/public-surface.test.ts` / `tests/editor/imports.test.ts` / `tests/store/realtime.test.ts`, and byte-level assertions; sync correctness is enforced by the executable formal verification model in CI and a real two-context Playwright E2E test.
 
 ---
 
