@@ -119,9 +119,7 @@ export function Sheet({
 }) {
   const details = useRef<HTMLDetailsElement>(null)
   const [page, setPage] = useState(0)
-  // Where the next opening starts, and what had the focus before it: a thumbnail opens the
-  // Sheet from outside it, and the focus goes back there rather than to a hidden summary.
-  const startAt = useRef<number | null>(null)
+  const openedViaHandle = useRef(false)
   const opener = useRef<HTMLElement | null>(null)
   // Paging by button and the close button exist only once the script runs: before that the
   // panel holds every page as nested disclosures, which is the fallback section 14 promises.
@@ -167,7 +165,8 @@ export function Sheet({
       const element = details.current
       if (!element) return
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      startAt.current = at
+      openedViaHandle.current = !element.open
+      turnTo(at)
       element.open = true
       // Into the panel, so Escape reaches the Sheet and a screen reader is where the Image is.
       element.querySelector<HTMLElement>('.sheet-close')?.focus()
@@ -214,11 +213,15 @@ export function Sheet({
     // one's cross, and the Escape meant for it would close this one instead.
     if (event.target !== details.current) return
     if (details.current?.open) {
-      turnTo(startAt.current ?? startPage)
+      if (openedViaHandle.current) {
+        openedViaHandle.current = false
+      } else {
+        turnTo(startPage)
+      }
       // Into the panel, so Escape reaches the Sheet and a screen reader is where the aside is (10.9).
       if (cross) details.current.querySelector<HTMLElement>('.sheet-close')?.focus()
     } else {
-      startAt.current = null
+      openedViaHandle.current = false
       opener.current = null
     }
   }

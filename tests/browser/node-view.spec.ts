@@ -166,22 +166,24 @@ test('clicking the main image shows the image larger with its description and cr
   expect(shown!.height).toBeLessThan(page.viewportSize()!.height)
 })
 
-test('the main image is **[#264]** one fifth (43.2; two fifths from #102) of the Bubble at every guaranteed viewport, and of the Overlay\'s panel too', async ({
+test('the main image stays in a compact top band (<= 14% of interior) in both Bubble and Overlay at every guaranteed viewport', async ({
   page,
 }) => {
   for (const [width, height] of [[1280, 640], [1920, 1080]] as const) {
     await page.setViewportSize({ width, height })
     await page.goto(`${START}/prohibited-practices`)
-    const bubble = (await page.locator('.bubble').boundingBox())!
+    const interior = (await page.locator('.bubble .bubble-text').boundingBox())!
     const image = (await page.locator('.bubble .main-image').boundingBox())!
-    expect(image.height, `${width}x${height}`).toBeCloseTo(0.2 * bubble.height, 0)
+    expect(image.height, `${width}x${height}`).toBeLessThanOrEqual(0.14 * interior.height + 1)
+    expect(image.height, `${width}x${height}`).toBeGreaterThanOrEqual(30)
     expect(image.width, `${width}x${height}`).toBeCloseTo(1.5 * image.height, 0)
 
-    // The side arm: the Overlay's panel stands where the Bubble does, and its picture takes the same share of it.
     await page.goto(`${START}/prohibited-practices/social-scoring`)
+    await expect(page.locator('.overlay[open] > .sheet-backdrop')).toBeAttached()
     const inOverlay = (await page.locator('.overlay[open] .main-image').boundingBox())!
-    const panel = (await page.locator('.overlay[open] > .sheet-panel').boundingBox())!
-    expect(inOverlay.height, `${width}x${height}: the Overlay`).toBeCloseTo(0.2 * panel.height, 0)
+    const overlayInterior = (await page.locator('.overlay[open] .overlay-interior').boundingBox())!
+    expect(inOverlay.height, `${width}x${height}: the Overlay`).toBeLessThanOrEqual(0.14 * overlayInterior.height + 1)
+    expect(inOverlay.height, `${width}x${height}: the Overlay`).toBeGreaterThanOrEqual(30)
   }
 })
 

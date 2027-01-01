@@ -145,9 +145,9 @@ const EXAMPLE_PAGES = [
  * open Sources panel lay under its own control, so that one Source link took no click.
  */
 const ISSUE_59 = [
-  { url: EXAMPLE_PAGES[0].url, viewport: '768x1024' },
-  { url: EXAMPLE_PAGES[3].url, viewport: '768x1024' },
-  { url: EXAMPLE_PAGES[3].url, viewport: '390x844' },
+  { url: EXAMPLE_PAGES[0].url, viewport: '768x560' },
+  { url: EXAMPLE_PAGES[3].url, viewport: '768x560' },
+  { url: EXAMPLE_PAGES[3].url, viewport: '390x560' },
   { url: EXAMPLE_PAGES[3].url, viewport: '360x640' },
 ] as const
 
@@ -246,7 +246,7 @@ async function measure(page: Page): Promise<Measured> {
       const b = box(el)
       // **[#264]** The description's box scrolls down inside itself (43.3): its height is not
       // walked, its width is, and it must end inside the text area that holds it.
-      if (el.matches('[data-description-box]')) {
+      if (el.matches('[data-description-box], [data-scroll-body="true"]')) {
         if (b.sw > b.cw + 1) overflowing.push(`${name(el)} holds ${b.sw}x${b.sh} in ${b.cw}x${b.ch}`)
         const area = el.closest('.bubble-text, .overlay-interior')
         const bottom = el.getBoundingClientRect().bottom
@@ -1311,7 +1311,7 @@ for (const lang of LANGUAGES) {
 // passed on Windows and failed on the runner (PR #99); the budget is the same in every face.
 // Since #102 the main image is two fifths of the Bubble on this Node too, **[#264]** one fifth
 // since #263 (43.2), the one at every maximum: if its picture keeps that share, every valid Node's does (10.7).
-test('the full Node keeps the text area 10.5 budgets, a 760 Bubble down to 1200 wide and a main image of one fifth of it: the collapsed Options stand beside it, not in a row of their own', async ({ page }) => {
+test('the full Node keeps the text area 10.5 budgets, a 760 Bubble down to 1200 wide and a compact V2.1 main image (<= 14% of interior): the collapsed Options stand beside it, not in a row of their own', async ({ page }) => {
   const origin = await served(fixtures, 'full-node', FULL_NODE_TRIGGERS_PORT)
   for (const [width, height] of [[1280, 640], [1280, 632], [1279, 640], [1200, 640], [1200, 632]] as const) {
     await page.setViewportSize({ width, height })
@@ -1323,9 +1323,10 @@ test('the full Node keeps the text area 10.5 budgets, a 760 Bubble down to 1200 
     expect((await page.locator('.bubble-text').boundingBox())!.height, `${width}x${height}: the text area`).toBe(
       height >= 640 ? 329 : 374,
     )
-    const bubble = (await page.locator('.bubble').boundingBox())!
+    const interior = (await page.locator('.bubble-text').boundingBox())!
     const image = (await page.locator('.bubble .main-image').boundingBox())!
-    expect(image.height, `${width}x${height}: the main image`).toBeCloseTo(0.2 * bubble.height, 0)
+    expect(image.height, `${width}x${height}: compact V2.1 main image <= 14% of interior`).toBeLessThanOrEqual(0.14 * interior.height + 1)
+    expect(image.height, `${width}x${height}: main image stays above floor`).toBeGreaterThanOrEqual(30)
   }
 })
 
@@ -1429,7 +1430,7 @@ test.describe('with JavaScript switched off', () => {
   // the enlarged view's control is on the Bubble's lower outline. With the Sources open, a
   // click on that control opens the enlarged view, and the Sources close: one Sheet at a time.
   test('the open Sources Sheet leaves the collapsed Carousel its control without JavaScript (#59)', async ({ page }) => {
-    for (const [width, height] of [[768, 1024], [390, 844], [360, 640]] as const) {
+    for (const [width, height] of [[768, 560], [390, 560], [360, 640]] as const) {
       await page.setViewportSize({ width, height })
       await page.goto(EXAMPLE_PAGES[1].url)
       const sources = page.locator('details.sources-sheet')

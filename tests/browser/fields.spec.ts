@@ -103,8 +103,21 @@ async function outside(page: Page, where: string): Promise<string[]> {
   const found = await page.evaluate(() => {
     const out: string[] = []
     for (const element of document.querySelectorAll<HTMLElement>('[data-field]')) {
-      const box = element.getBoundingClientRect()
-      if (box.width === 0 || box.height === 0 || !element.checkVisibility()) continue
+      const raw = element.getBoundingClientRect()
+      if (raw.width === 0 || raw.height === 0 || !element.checkVisibility()) continue
+      const scroller = element.closest<HTMLElement>('[data-scroll-body="true"]')
+      const clip = scroller && scroller !== element ? scroller.getBoundingClientRect() : null
+      const box = clip
+        ? {
+            left: Math.max(raw.left, clip.left),
+            right: Math.min(raw.right, clip.right),
+            top: Math.max(raw.top, clip.top),
+            bottom: Math.min(raw.bottom, clip.bottom),
+            width: Math.max(0, Math.min(raw.right, clip.right) - Math.max(raw.left, clip.left)),
+            height: Math.max(0, Math.min(raw.bottom, clip.bottom) - Math.max(raw.top, clip.top)),
+          }
+        : raw
+      if (box.width === 0 || box.height === 0) continue
       const parent = element.closest('.sheet-panel, .overlay-interior, .sheet-open, .bubble-text, .answer')
       if (!parent) {
         out.push(`${element.dataset.field}: no parent`)
@@ -310,7 +323,7 @@ async function descriptionBox(
       top: box.scrollTop === 0,
       end: Math.abs(box.scrollTop + box.clientHeight - box.scrollHeight) <= 1,
       below: box.scrollHeight - box.scrollTop - box.clientHeight,
-      sources: text.querySelector(':scope > .sources')?.getBoundingClientRect().height ?? 0,
+      sources: text.querySelector('.sources')?.getBoundingClientRect().height ?? 0,
     }
   }, area)
 }

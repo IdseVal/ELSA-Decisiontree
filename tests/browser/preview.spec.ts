@@ -407,9 +407,9 @@ test.describe('40.3: the Theme, the head and <html lang>', () => {
     }
     for (const [who, page, address, lang] of rows) {
       await page.goto(`${origin}${address}`)
+      await expect(page.locator('html'), `${who}: ${address}`).toHaveAttribute('lang', lang)
       const said = await page.locator('html').getAttribute('lang')
       console.log(`${who}: ${address} -> <html lang="${said}">`)
-      expect(said, `${who}: ${address}`).toBe(lang)
     }
   })
 })
@@ -634,6 +634,13 @@ test.describe('40.6: the way there and back', () => {
   /** The title field of the Node `id` in the editor, in English. */
   const titleField = (page: Page, id: string) => page.locator(`[data-field="${id} title.en"] textarea`)
 
+  /** Opens an editor page and waits for client hydration (the realtime stream mount) before typing. */
+  async function openEditor(page: Page, address: string): Promise<void> {
+    const hydrated = page.waitForResponse((response) => response.url().includes('/admin/api/trees/') && response.url().includes('/events'))
+    await page.goto(`${origin}${address}`)
+    await hydrated
+  }
+
   test('a title typed and the preview pressed at once: the preview shows it, and no dialog asked', async ({ browser }) => {
     const { page } = await loggedIn(browser, ANNA)
     const dialogs: string[] = []
@@ -641,7 +648,7 @@ test.describe('40.6: the way there and back', () => {
       dialogs.push(dialog.type())
       void dialog.dismiss()
     })
-    await page.goto(`${origin}${editor('walk', ['full', 'applies'])}`)
+    await openEditor(page, editor('walk', ['full', 'applies']))
     await titleField(page, 'applies').fill('Typed a moment ago')
     await page.locator('.preview-button').click()
     await expect(page).toHaveURL(`${origin}${preview('walk', ['full', 'applies'])}`)
@@ -651,7 +658,7 @@ test.describe('40.6: the way there and back', () => {
 
   test('with the write route failing the button stays busy and does not leave; a second click adds nothing', async ({ browser }) => {
     const { page } = await loggedIn(browser, ANNA)
-    await page.goto(`${origin}${editor('walk', ['full', 'applies'])}`)
+    await openEditor(page, editor('walk', ['full', 'applies']))
     const writes: string[] = []
     await page.route('**/admin/api/trees/walk/nodes/**', (route) => {
       if (route.request().method() !== 'PATCH') return route.continue()
@@ -673,7 +680,7 @@ test.describe('40.6: the way there and back', () => {
 
   test('a refused value is not waited for: the preview opens and shows what the store holds', async ({ browser }) => {
     const { page } = await loggedIn(browser, ANNA)
-    await page.goto(`${origin}${editor('walk', ['full', 'applies'])}`)
+    await openEditor(page, editor('walk', ['full', 'applies']))
     const held = await titleField(page, 'applies').inputValue()
     await page.route('**/admin/api/trees/walk/nodes/**', (route) =>
       route.request().method() === 'PATCH'

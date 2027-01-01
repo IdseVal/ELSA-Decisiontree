@@ -147,21 +147,20 @@ test.describe('the Interior in an Overlay', () => {
     expect(Math.round(image.y - interior.y)).toBe(0)
   })
 
-  // No-scroll alone cannot catch a picture that gives way: the panel absorbs the shortfall
-  // into it silently. The fixture's `big` Node is every maximum an Overlay holds (10.9).
-  test('the main image keeps **[#264]** one fifth (43.2; two fifths from #102) of the panel in the Overlay at every maximum', async ({ page }) => {
+  test('the main image stays in a compact top band (<= 14% of interior) in the Overlay at every maximum', async ({ page }) => {
     overlayFixture ??= serve(path.join(repo, 'tests', 'fixtures'), 'overlay', OVERLAY_PORT)
     const origin = await overlayFixture
     expect(origin, 'the overlay fixture is a valid Tree').not.toBeNull()
     for (const [width, height] of [[1280, 640], [1920, 1080]] as const) {
       await page.setViewportSize({ width, height })
       await page.goto(`${origin}/overlay/five/big`)
+      await expect(page.locator('.overlay[open] > .sheet-backdrop')).toBeAttached()
       await page.evaluate(() => document.fonts.ready)
-      const panel = (await page.locator('.overlay[open] > .sheet-panel').boundingBox())!
+      const interior = (await page.locator('.overlay[open] .overlay-interior').boundingBox())!
       const image = (await page.locator('.overlay[open] .main-image').boundingBox())!
       expect(await page.locator('.overlay[open] .overlay-options li').count()).toBe(8)
-      expect(image.height, `${width}x${height}`).toBeCloseTo(0.2 * panel.height, 0)
-      if (width === 1280) expect(image.height).toBeCloseTo(121.6, 0)
+      expect(image.height, `${width}x${height}`).toBeLessThanOrEqual(0.14 * interior.height + 1)
+      expect(image.height, `${width}x${height}`).toBeGreaterThanOrEqual(30)
     }
   })
 
@@ -176,7 +175,7 @@ test.describe('the Interior in an Overlay', () => {
     await page.evaluate(() => document.fonts.ready)
     const cross = (await page.locator('.overlay[open] > .sheet-panel > .sheet-close--cross').boundingBox())!
     const lines = await page
-      .locator('.overlay[open] .overlay-interior > h2 a')
+      .locator('.overlay[open] .overlay-interior [data-bubble-zone="top"] > h2 a')
       .evaluate((link) => [...link.getClientRects()].map(({ left, top, right, bottom }) => ({ left, top, right, bottom })))
     // Wrapped, so its lines run out to the cross's side of the panel.
     expect(lines.length).toBeGreaterThan(1)

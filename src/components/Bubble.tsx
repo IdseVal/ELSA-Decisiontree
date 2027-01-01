@@ -1,36 +1,9 @@
 /**
- * One Node as the Bubble (docs/specs/application.md 10.1, 10.3): the round element in the
- * centre of the tree view, holding the Node's Interior in its text area; above it the up
- * arrow where the page has a way back; and on its rim -- outside the text area, so the
- * format's length limits stand -- the one element a Node kind adds: a Terminal's ending
- * badge above, **[#179]** holding the Terminal's own words. (An explanation Node's hint went with the side slide,
- * 10.9: an explanation Node opens in an Overlay, and is the centre only when a path names
- * no parent for it.)
- *
- * The Interior (10.3, ADR-78-main-image-and-row-budget, ADR-78-sources-heading) is what a
- * Node shows inside its text area, in order -- the main image, the title, the description
- * and the Sources under their chrome heading. It is exported because the Overlay (10.9)
- * renders it too, so a change here reaches both. In the Bubble the title is the page's `h1`;
- * in an Overlay it is an `h2` that links to the explanation Node's own address, the one plain
- * link on the page that names the aside.
- *
- * The main image is the Node's first Image, a link to its file that opens the enlarged view
- * (12.3). It is **[#264]** one fifth of the Bubble's height (43.2; two fifths from #102). A Node without
- * Images keeps the same box as an empty slot, and a neighbour frame as a withheld one, so a
- * slide has nothing to reflow.
- *
- * The Sources are rendered twice, once inline and once inside a Sheet, and the stylesheet
- * shows one or the other: below the guaranteed viewport they collapse to one control (10.5,
- * step 6), and the markup must be present either way so the page is correct without
- * JavaScript (section 14). In the Bubble only: an Overlay is a Sheet already, and one Sheet
- * is open at a time, so its Sources stay inline at every size. **[#177]** Except in the
- * editor, where below the guarantee a side bubble's Sources are edited in their Sheet as the
- * Bubble's are (28.6): the stylesheet hides every inline block there, and an Overlay without
- * the copy left them nowhere to be entered.
- *
- * **[#138]** With `edit` (34.1) every text is drawn by the `field` slot where the public
- * text stands, the pictures come from `edit.links`, and the slots of 34.2 are called where
- * their controls belong; absent, not one attribute differs from the public page.
+ * Renders one Node inside a `<BubbleShape />` shell and exports `<Interior />` so both primary
+ * Bubbles and Side-Bubble Overlays share the V2.1 three-zone flex interior
+ * (`ADR-281-scroll-limits-and-bubble-interior.md`, `docs/specs/application.md` Section 7.1):
+ * compact top band (main image + title), expanded scrollable middle description box, and
+ * bottom-pinned Sources.
  */
 import type { ReactNode } from 'react'
 import { shown, type Chrome, type ChromeString, type Shown } from '../chrome.ts'
@@ -147,29 +120,22 @@ export function Interior({
   edit,
 }: {
   node: NodeContent
-  /** The Tree the Node is of: its pictures are under its id (application.md 18.1). */
   treeId: string
   lang: string
   ui: Chrome
-  /** Set when the chrome speaks another language than the content. */
   uiLang: string | undefined
-  /** Prepended to every `id` the Interior writes, for a copy of it in a neighbour frame or in an Overlay. */
   idPrefix?: string
-  /** False in a neighbour frame, which names no image file at all (11.4). */
   pictures?: boolean
-  /** In an Overlay: the explanation Node's own address, which its heading links to. Absent in the Bubble. */
   href?: string
-  /** Edit mode (34.1); absent on every public page. */
   edit?: EditMode
 }) {
   const field = edit?.slots.field
-  // **[#279]** On a public page a text the Tree lacks in `lang` is read in the first language that
-  // has it, and one no language has is not drawn: no heading, no box (19.4).
   const draft = edit !== undefined
   const heading = field ? null : shown(node.title, lang, `${node.id}.title`, draft)
   const body = field ? null : shown(node.description, lang, `${node.id}.description`, draft)
   const title = field?.(node, 'title', node.title[lang] ?? '', LIMIT.title) ?? heading!.value
   const titled = draft || heading!.value !== ''
+  const hasMainImage = node.images.length > 0 || edit?.slots.imageSlot !== undefined
   const explainer = (
     <Explainer
       html={richTextToHtml(body ? body.value : (node.description[lang] ?? ''), {
@@ -180,36 +146,44 @@ export function Interior({
       })}
       lang={body?.lang}
       termEvent={edit?.slots.onTermClick}
-      // **[#264]** On every page a reader sees the description is its own scroll box, named by the
-      // title (43.3, 43.5). **[#265]** In the editor the field's own elements are the box (43.9).
       labelledBy={field || !titled ? undefined : `${idPrefix}node-title`}
     />
   )
+  const descriptionContent =
+    field?.(node, 'description', node.description[lang] ?? '', LIMIT.description, explainer) ??
+    ((draft || body!.value !== '') && explainer)
+
   return (
     <>
-      <MainImage
-        node={node}
-        treeId={treeId}
-        lang={lang}
-        ui={ui}
-        uiLang={uiLang}
-        idPrefix={idPrefix}
-        pictures={pictures}
-        enlarges={href === undefined}
-        edit={edit}
-      />
+      {(hasMainImage || titled) && (
+        <div className="bubble-zone bubble-zone--top" data-bubble-zone="top">
+          <MainImage
+            node={node}
+            treeId={treeId}
+            lang={lang}
+            ui={ui}
+            uiLang={uiLang}
+            idPrefix={idPrefix}
+            pictures={pictures}
+            enlarges={href === undefined}
+            edit={edit}
+          />
 
-      {!titled ? null : href === undefined ? (
-        <h1 id={`${idPrefix}node-title`} lang={heading?.lang}>
-          {title}
-        </h1>
-      ) : (
-        <h2 id={`${idPrefix}node-title`} lang={heading?.lang}>
-          <a href={href}>{title}</a>
-        </h2>
+          {!titled ? null : href === undefined ? (
+            <h1 id={`${idPrefix}node-title`} lang={heading?.lang}>
+              {title}
+            </h1>
+          ) : (
+            <h2 id={`${idPrefix}node-title`} lang={heading?.lang}>
+              <a href={href}>{title}</a>
+            </h2>
+          )}
+        </div>
       )}
 
-      {field?.(node, 'description', node.description[lang] ?? '', LIMIT.description, explainer) ?? ((draft || body!.value !== '') && explainer)}
+      <div className="bubble-zone bubble-zone--middle nowheel nodrag" data-bubble-zone="middle">
+        {descriptionContent}
+      </div>
 
       {(node.sources.length > 0 || edit?.slots.operation !== undefined) && (
         <Sources
@@ -228,11 +202,12 @@ export function Interior({
 
 /**
  * The main image above the title (10.3): a link to its file, named by `enlarge` and its
- * description and described by its credit, which the enlarged view shows whole (12.3). The
- * empty slot stands in on a Node without Images, and in a neighbour frame, which carries no
- * image URL; both are decoration and say nothing to assistive technology. In an Overlay the
- * link stays a plain link to the file: the enlarged view is the centre Node's, and one Sheet
- * is open at a time (10.9). **[#138]** In edit mode the empty slot is the `imageSlot` slot's.
+ * description and described by its credit, which the enlarged view shows whole (12.3). Public
+ * Nodes without Images omit the image slot entirely (ADR-281); a neighbour frame for a Node
+ * with Images renders a withheld decorative slot with no image URL. In an Overlay the link
+ * stays a plain link to the file: the enlarged view is the centre Node's, and one Sheet is
+ * open at a time (10.9). **[#138]** In edit mode a Node without Images renders the `imageSlot`
+ * slot.
  */
 function MainImage({
   node,
@@ -257,7 +232,7 @@ function MainImage({
   edit: EditMode | undefined
 }) {
   const image = node.images[0]
-  if (!image) return edit?.slots.imageSlot?.(node) ?? <span className="main-image main-image--empty" aria-hidden="true" />
+  if (!image) return edit?.slots.imageSlot?.(node) ?? null
   if (!pictures) return <span className="main-image main-image--withheld" aria-hidden="true" />
 
   const href = (edit?.links ?? PUBLIC_LINKS).image(treeId, image.file)
@@ -295,16 +270,16 @@ function MainImage({
 
 /**
  * The Node's Sources under the heading `sources`, each opening in a new tab and prefixed by
- * its kind where the kind is not `legal`: inline on the heading line and two lines of the
- * text area, and, where `collapsible`, as the Sheet the block collapses to, titled by the
- * same key.
+ * its kind where the kind is not `legal`: inside the bottom-pinned zone's scrollable list,
+ * and, where `collapsible`, as the Sheet the block collapses to, titled by the same key.
  *
  * **[#138]** In edit mode each line is its label as a field beside the `...` control that
  * opens the Source's Sheet -- its kind, its URL and `removeSource` -- and `+ addSource`
- * follows the last one while there is room (28.1). The collapsed Sheet holds the same
- * editable lines, so a collapsed block is edited in its Sheet (28.6). **[#177]** An Overlay's
- * block has it too, in a group of its own: one of every Sheet's would close the Overlay around
- * it, and one of the Source Sheets' would be closed by the Sheets it holds.
+ * stays pinned below the scrollable list while there is room (28.1). The collapsed Sheet
+ * holds the same editable lines, so a collapsed block is edited in its Sheet (28.6).
+ * **[#177]** An Overlay's block has it too, in a group of its own: one of every Sheet's would
+ * close the Overlay around it, and one of the Source Sheets' would be closed by the Sheets
+ * it holds.
  */
 function Sources({
   node,
@@ -378,15 +353,15 @@ function Sources({
     })
     const add = sources.length < MAX_SOURCES ? operation?.(node, 'add-source') : null
     return (
-      <>
+      <div className="bubble-zone bubble-zone--bottom" data-bubble-zone="bottom">
         <section className="sources sources--editing" aria-labelledby={`${idPrefix}sources-label`}>
           <h2 id={`${idPrefix}sources-label`} lang={uiLang}>
             {ui.sources}
           </h2>
-          <ul>
+          <ul className="sources-list nowheel nodrag" data-scroll-body="true">
             {lines}
-            {add && <li className="sources-add">{add}</li>}
           </ul>
+          {add && <div className="sources-add">{add}</div>}
         </section>
         <div className="sources-collapsed">
           <Sheet
@@ -404,21 +379,20 @@ function Sources({
             idPrefix={idPrefix}
           />
         </div>
-      </>
+      </div>
     )
   }
 
   return (
-    <>
+    <div className="bubble-zone bubble-zone--bottom" data-bubble-zone="bottom">
       <section className="sources" aria-labelledby={`${idPrefix}sources-label`}>
         <h2 id={`${idPrefix}sources-label`} lang={uiLang}>
           {ui.sources}
         </h2>
-        {/* Hidden, not clipped: read as a description all the same, and never wider than itself (10.6). */}
         <span hidden id={`${idPrefix}sources-new-tab`} lang={uiLang}>
           {ui.opensInNewTab}
         </span>
-        <ul>
+        <ul className="sources-list nowheel nodrag" data-scroll-body="true">
           {entries.map((entry) => (
             <li key={`${entry.href} ${entry.label}`}>
               {entry.kind !== undefined && (
@@ -453,6 +427,6 @@ function Sources({
           />
         </div>
       )}
-    </>
+    </div>
   )
 }

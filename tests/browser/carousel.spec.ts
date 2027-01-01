@@ -164,24 +164,24 @@ test.describe('the rows of 10.1 at 1280 x 640', () => {
       rowTable.push(`| ${what} | text area | 640 x 329 | ${m.text.width} x ${m.text.height} |`)
 
       expect(m.mainImage!.top).toBe(m.text.top)
-      expect(m.mainImage!.height).toBeCloseTo(0.2 * 381, 1)
+      expect(m.mainImage!.height).toBeLessThanOrEqual(0.14 * m.text.height + 1)
+      expect(m.mainImage!.height).toBeGreaterThanOrEqual(30)
       expect(m.mainImage!.width).toBeCloseTo(1.5 * m.mainImage!.height, 0)
-      expect(m.title.top - m.mainImage!.bottom).toBe(8)
-      rowTable.push(`| ${what} | main image | 76.2 tall, 3 : 2 | ${m.mainImage!.width} x ${m.mainImage!.height} |`)
+      expect(m.title.top - m.mainImage!.bottom).toBe(6)
+      rowTable.push(`| ${what} | main image | <= 14% compact, 3 : 2 | ${m.mainImage!.width} x ${m.mainImage!.height} |`)
       rowTable.push(`| ${what} | title | at most 56 | ${m.title.height} |`)
-      rowTable.push(`| ${what} | description | as tall as its text | ${m.prose.height} |`)
+      rowTable.push(`| ${what} | description | expanded middle zone (>= 45%) | ${m.prose.height} |`)
       if (what.includes('600 characters')) {
         expect(m.title.height).toBeCloseTo(56, 0)
-        expect(m.prose.height, `the box: ${m.prose.height}`).toBeGreaterThan(80)
-        expect(Math.abs(m.sources!.height - 60), `the Sources: ${m.sources!.height}`).toBeLessThanOrEqual(1)
-        expect(m.text.bottom - m.sources!.bottom, `the foot: ${m.text.bottom - m.sources!.bottom}`).toBeGreaterThanOrEqual(16)
+        expect(m.prose.height, `V2.1 expanded description box: ${m.prose.height}`).toBeGreaterThan(130)
+        expect(Math.abs(m.text.bottom - m.sources!.bottom), `Sources pinned to bottom: ${m.text.bottom - m.sources!.bottom}`).toBeLessThanOrEqual(2)
         expect(await page.locator('.bubble [data-description-box]').evaluate((box) => box.scrollHeight - box.clientHeight)).toBeGreaterThan(0)
       }
       if (m.sources) {
-        rowTable.push(`| ${what} | Sources | at most 60 | ${m.sources.height} |`)
-        rowTable.push(`| ${what} | text area left under the Sources | at least 0 | ${m.text.bottom - m.sources.bottom} |`)
-        expect(m.sources.height).toBeLessThanOrEqual(60)
-        expect(m.sources.bottom).toBeLessThanOrEqual(m.text.bottom)
+        rowTable.push(`| ${what} | Sources | bottom-pinned bounded list | ${m.sources.height} |`)
+        rowTable.push(`| ${what} | text area left under the Sources | 0 (pinned) | ${m.text.bottom - m.sources.bottom} |`)
+        expect(m.sources.bottom).toBeLessThanOrEqual(m.text.bottom + 1)
+        expect(Math.abs(m.text.bottom - m.sources.bottom)).toBeLessThanOrEqual(2)
       }
 
       // The thumbnails: 67 pixels since #174, their upper 24 above the Bubble's bottom outline,
@@ -386,17 +386,13 @@ test.describe('names for assistive technology', () => {
     })
   }
 
-  test('a Node without Images says nothing where its main image would be', async ({ page }) => {
+  test('a public Node without Images collapses the empty main-image void so the title sits at the top of the interior', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 640 })
     await page.goto(`${cycle}/cycle/first`)
-    await expect(page.locator('.bubble .main-image--empty')).toBeVisible()
-    await expect(page.locator('.bubble .main-image--empty')).toHaveAttribute('aria-hidden', 'true')
-    // A circle as tall as a picture would be there: **[#264]** one fifth of the Bubble (43.2; two
-    // fifths from #102), which is 401 since the strip band holds 67-pixel thumbnails on every
-    // Node, pictures or none (#174).
-    const box = (await page.locator('.bubble .main-image--empty').boundingBox())!
-    expect(box.width).toBeCloseTo(box.height, 0)
-    expect(box.height).toBeCloseTo(0.2 * 381, 1)
+    await expect(page.locator('.bubble .main-image--empty')).toHaveCount(0)
+    const interior = (await page.locator('.bubble-text').boundingBox())!
+    const title = (await page.locator('.bubble h1').boundingBox())!
+    expect(Math.abs(title.y - interior.y)).toBeLessThanOrEqual(2)
   })
 
   for (const [lang, name] of [
@@ -579,10 +575,8 @@ test('the screenshots of issue #81, at the smallest and the largest guaranteed v
     await expect(page.locator('.carousel-sheet .sheet-panel')).toBeVisible()
     await shot(`five-images-enlarged-${size}`)
 
-    // A question Node without an Image of its own: the empty slot. Since #84 no Node of either
-    // Tree is one, so the `cycle` fixture shows it.
     await page.goto(`${cycle}/cycle/first`)
-    await expect(page.locator('.main-image--empty')).toBeVisible()
+    await expect(page.locator('.main-image--empty')).toHaveCount(0)
     await shot(`no-images-${size}`)
   }
 })
