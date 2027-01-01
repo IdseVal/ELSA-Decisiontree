@@ -2657,7 +2657,7 @@ fieldset:disabled .admin-submit {
 
 @media (max-width: 479px) {
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
-    padding-inline: 6px;
+    padding-inline: 5px;
     gap: 8px;
   }
 
@@ -2666,21 +2666,21 @@ fieldset:disabled .admin-submit {
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
-    font-size: 10.5px;
+    font-size: 9.5px;
     line-height: 14px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-divider {
-    height: 13px;
+    height: 12px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
-    max-width: min(3.75rem, 13vw);
+    max-width: min(3.25rem, 12vw);
     height: 18px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .tree-title {
-    font-size: 10px;
+    font-size: 9.5px;
     line-height: 13px;
   }
 
@@ -2691,9 +2691,13 @@ fieldset:disabled .admin-submit {
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
-    padding: 2px 4px;
-    font-size: 10px;
+    padding: 2px 3.5px;
+    font-size: 9.5px;
     line-height: 14px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share-icon {
+    display: none;
   }
 
   .admin-nav {
@@ -3228,23 +3232,27 @@ fieldset:disabled .admin-submit {
 
 @media (max-width: 359px) {
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
-    padding-inline: 5px;
+    padding-inline: 4px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
-    font-size: 9.5px;
+    font-size: 8.5px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
-    max-width: 32px;
-    height: 18px;
+    max-width: 24px;
+    height: 16px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
+    gap: 2px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
-    padding: 2px 3px;
-    font-size: 9px;
+    padding: 1.5px 2.5px;
+    font-size: 8.5px;
   }
 
   header.admin-chrome .admin-link,
@@ -5890,7 +5898,7 @@ body:has([data-editor-graph-stage]) main {
   gap: 5px;
 }
 
-@media (min-width: 1024px) and (max-width: 1365px) {
+@media (min-width: 1024px) and (max-width: 1439px) {
   .node-chrome:has(.view-toggle) .tree-title {
     max-width: 17rem;
   }
