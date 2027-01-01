@@ -209,7 +209,8 @@ export function Field({
       if (!box || !host) return
       const edge = host.getBoundingClientRect().right
       const left = Math.round(edge - RIM_WIDTH + 4)
-      const overlapsRight = left < box.right + 36
+      const fieldRight = Math.max(box.right, root.current!.getBoundingClientRect().right)
+      const overlapsRight = left < fieldRight + 24
       const lift = 24 + missingOthers.length * 22
       const top = overlapsRight ? Math.max(4, Math.round(box.top - lift)) : Math.round(box.top)
       setRim({ top, left })
