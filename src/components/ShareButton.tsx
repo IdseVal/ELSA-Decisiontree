@@ -60,6 +60,7 @@ export function ShareButton({
       const current = new URL(window.location.href)
       current.searchParams.delete('view')
       current.searchParams.delete('trail')
+      current.searchParams.delete('from')
       link = current.href
     }
     const done = await copyToClipboard(link)
