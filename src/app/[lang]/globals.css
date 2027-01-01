@@ -2657,7 +2657,7 @@ fieldset:disabled .admin-submit {
 
 @media (max-width: 479px) {
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
-    padding-inline: 8px;
+    padding-inline: 6px;
     gap: 8px;
   }
 
@@ -2675,8 +2675,8 @@ fieldset:disabled .admin-submit {
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
-    max-width: min(4.5rem, 15vw);
-    height: 20px;
+    max-width: min(3.75rem, 13vw);
+    height: 18px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .tree-title {
@@ -5892,7 +5892,7 @@ body:has([data-editor-graph-stage]) main {
 
 @media (min-width: 1024px) and (max-width: 1365px) {
   .node-chrome:has(.view-toggle) .tree-title {
-    max-width: 24rem;
+    max-width: 17rem;
   }
 }
 
