@@ -3,6 +3,7 @@ import { forbidden, notFound } from 'next/navigation'
 import { pageSession } from '../../../../../../admin/authenticated.ts'
 import { TodoSheet, TopPanel } from '../../../../../../admin/editor-chrome.tsx'
 import { editorPage } from '../../../../../../admin/editor-page.ts'
+import { EditorSpatialProvider, EditorSpatialStage } from '../../../../../../admin/EditorSpatialCanvas.tsx'
 import { editMode } from '../../../../../../admin/slots.tsx'
 import { loginWords } from '../../../../../../admin/words.ts'
 import { chrome, chromeLang, chromeLanguage } from '../../../../../../chrome.ts'
@@ -11,12 +12,12 @@ import { Disclaimer } from '../../../../../../components/Disclaimer.tsx'
 import { LanguageSwitch } from '../../../../../../components/LanguageSwitch.tsx'
 import { LoginPage } from '../../../../../../components/LoginPage.tsx'
 import { Logo } from '../../../../../../components/Logo.tsx'
+import type { CameraMode } from '../../../../../../components/spatial-wheel.ts'
 import { ThemeStyle } from '../../../../../../components/ThemeStyle.tsx'
 import { TreeView } from '../../../../../../components/TreeView.tsx'
 import { Uneditable } from '../../../../../../components/Uneditable.tsx'
 import { store } from '../../../../../../config.ts'
 import { Editor, SaveIndicator } from '../../../../../../editor/Editor.tsx'
-import { EditorViewMain, EditorViewProvider, EditorViewToggle, type EditorViewMode } from '../../../../../../editor/EditorViewShell.tsx'
 import { previewLinks } from '../../../../../../editor/links.ts'
 import { LogoutButton } from '../../../../../../editor/LogoutButton.tsx'
 import type { PanelRole } from '../../../../../../editor/Panel.tsx'
@@ -25,7 +26,13 @@ import { PreviewButton } from '../../../../../../editor/PreviewButton.tsx'
 import type { LocalNodeSummary } from '../../../../../../editor/RelationChooserSheet.tsx'
 import { isStoreError } from '../../../../../../store/errors.ts'
 import type { Draft } from '../../../../../../tree/loader.ts'
-import { linksOf, type CrossTreeResolution, type NodeId } from '../../../../../../tree/types.ts'
+import {
+  linksOf,
+  type CrossTreeResolution,
+  type ExplanationNode,
+  type NodeDetailPayload,
+  type NodeId,
+} from '../../../../../../tree/types.ts'
 import { adminHref, adminThemeHref, parseUrl, REQUEST_PATH_HEADER } from '../../../../../../url.ts'
 
 export const dynamic = 'force-dynamic'
@@ -39,7 +46,8 @@ export default async function EditorPage({ params, searchParams }: Props) {
   const { lang: segment, tree: treeId, path } = await params
   const session = await pageSession()
   if (!session) return <LoginPage lang={chromeLanguage(segment)} />
-  const { drafts, accounts, labs, resolveCrossTreeTarget } = await store()
+  const currentStore = await store()
+  const { drafts, accounts, labs, resolveCrossTreeTarget } = currentStore
   let draft: Draft
   try {
     drafts.permitted(session.account, treeId, 'read')
@@ -54,6 +62,8 @@ export default async function EditorPage({ params, searchParams }: Props) {
   if (!address) notFound()
   const page = await editorPage(draft, address)
   if (!page) notFound()
+
+  const initialTopology = currentStore.draftGraphTopology(session.account, treeId)
   const { centre } = page
   const { asides } = page.neighbours
   const addresses = Object.fromEntries([centre, ...centre.chain, ...asides].map((entry) => [entry.node.id, entry.address]))
@@ -78,7 +88,7 @@ export default async function EditorPage({ params, searchParams }: Props) {
       if (!(key in externalTargets)) externalTargets[key] = resolveCrossTreeTarget(relation.target)
     }
   }
-  const edit = editMode(address, draft.manifest.languages, {
+  const edit = editMode(centre.address, draft.manifest.languages, {
     addresses,
     root: draft.manifest.root,
     centre: centreId,
@@ -90,17 +100,26 @@ export default async function EditorPage({ params, searchParams }: Props) {
   })
   const entry = drafts.entry(session.account, treeId)
   const panelLogo = drafts.panelLogoState(session.account, treeId)
-  const nodes = Object.fromEntries([centre.node, ...centre.chain.map((aside) => aside.node), ...asides.map((aside) => aside.node)].map((node) => [node.id, node]))
+  const nodes = Object.fromEntries(
+    [centre.node, ...centre.chain.map((aside) => aside.node), ...asides.map((aside) => aside.node)].map((node) => [
+      node.id,
+      node,
+    ]),
+  )
   const ui = chrome(address.lang)
   const uiLang = chromeLanguage(address.lang)
   const uiLangAttr = chromeLang(address.lang)
-  const role: PanelRole = session.account.administrator ? 'administrator' : entry.meta.creator === session.account.id ? 'creator' : 'collaborator'
+  const role: PanelRole = session.account.administrator
+    ? 'administrator'
+    : entry.meta.creator === session.account.id
+      ? 'creator'
+      : 'collaborator'
   const requestPath = (await headers()).get(REQUEST_PATH_HEADER) ?? ''
   const queryStart = requestPath.indexOf('?')
   const headerView = new URLSearchParams(queryStart >= 0 ? requestPath.slice(queryStart + 1) : '').get('view')
   const search = searchParams ? await searchParams : {}
   const rawView = (Array.isArray(search.view) ? search.view[0] : search.view) ?? headerView
-  const initialView: EditorViewMode = rawView === 'graph' ? 'graph' : 'bubble'
+  const initialCameraMode: CameraMode = rawView === 'graph' ? 'overview' : 'focused'
   const fallbackHref = edit.links.node({
     treeId: draft.id,
     trail: [],
@@ -108,6 +127,23 @@ export default async function EditorPage({ params, searchParams }: Props) {
     lang: address.lang,
     defaultLang: address.defaultLang,
   })
+
+  const asidesRecord: Record<NodeId, ExplanationNode> = {}
+  for (const aside of asides) {
+    if (aside.node.kind === 'explanation') {
+      asidesRecord[aside.node.id] = aside.node
+    }
+  }
+  const openChainTail = centre.chain[centre.chain.length - 1]?.node
+  const initialOpenAside = openChainTail?.kind === 'explanation' ? openChainTail : null
+
+  const initialNodePayload: NodeDetailPayload = {
+    format: 'elsa-graph-node/1',
+    treeId: draft.id,
+    node: centre.node,
+    asides: asidesRecord,
+    externalTargets,
+  }
 
   return (
     <Editor
@@ -128,35 +164,21 @@ export default async function EditorPage({ params, searchParams }: Props) {
       fallbackHref={fallbackHref}
     >
       <ThemeStyle tree={draft} href={adminThemeHref} revision={entry.meta.revision} editor />
-      <EditorViewProvider
-        treeId={draft.id}
-        nodeId={centreId as NodeId}
-        lang={address.lang}
-        defaultLang={address.defaultLang}
-        uiLang={uiLangAttr}
-        initialView={initialView}
-        words={{
-          graphLoading: ui.graphLoading,
-          graphLoadError: ui.graphLoadError,
-          retry: ui.retry,
-        }}
-      >
+      <EditorSpatialProvider initialAddress={centre.address} initialCameraMode={initialCameraMode}>
         <header className="page-chrome admin-chrome editor-chrome" data-editor-ui="">
           <div className="page-brand">
             <BackToOverview href={adminHref('/admin', uiLang)} lang={address.lang} />
-            <Logo treeId={draft.id} theme={draft.manifest.theme && { ...draft.manifest.theme, colours: undefined }} title={draft.manifest.title} lang={address.lang} href={adminThemeHref} draft />
+            <Logo
+              treeId={draft.id}
+              theme={draft.manifest.theme && { ...draft.manifest.theme, colours: undefined }}
+              title={draft.manifest.title}
+              lang={address.lang}
+              href={adminThemeHref}
+              draft
+            />
           </div>
           <div className="page-controls">
-            <EditorViewToggle
-              baseHref={edit.links.node(address)}
-              words={{
-                bubbleView: ui.bubbleView,
-                graphView: ui.graphView,
-                graphViewSwitch: ui.graphViewSwitch,
-              }}
-              uiLang={uiLangAttr}
-            />
-            <LanguageSwitch address={address} languages={draft.manifest.languages} edit={edit} />
+            <LanguageSwitch address={centre.address} languages={draft.manifest.languages} edit={edit} />
             <PresenceBar />
             <SaveIndicator words={edit.words} />
             <nav className="admin-nav" aria-label={ui.account} lang={uiLangAttr}>
@@ -167,20 +189,36 @@ export default async function EditorPage({ params, searchParams }: Props) {
             </nav>
           </div>
         </header>
-        <PreviewButton href={previewLinks().node(address)} word={ui.preview} uiLang={uiLangAttr} />
+        <PreviewButton href={previewLinks().node(centre.address)} word={ui.preview} uiLang={uiLangAttr} />
         <div className="editor-float" data-editor-ui="">
           <TodoSheet entry={entry} draft={draft} lang={address.lang} role={role} ui={ui} />
-          <TopPanel entry={entry} draft={draft} lang={address.lang} role={role} accounts={accounts} labs={labs} ui={ui} panelLogo={panelLogo} />
+          <TopPanel
+            entry={entry}
+            draft={draft}
+            lang={address.lang}
+            role={role}
+            accounts={accounts}
+            labs={labs}
+            ui={ui}
+            panelLogo={panelLogo}
+          />
         </div>
         <main>
           <noscript>
             <p className="admin-note">{ui.needsJavaScript}</p>
           </noscript>
-          <EditorViewMain>
+          <EditorSpatialStage
+            initialTopology={initialTopology}
+            initialNodePayload={initialNodePayload}
+            initialAddress={centre.address}
+            initialCameraMode={initialCameraMode}
+            initialOpenAside={initialOpenAside}
+            initialSharedTargets={shared}
+          >
             <TreeView page={page} tree={draft} edit={edit} externalTargets={externalTargets} />
-          </EditorViewMain>
+          </EditorSpatialStage>
         </main>
-      </EditorViewProvider>
+      </EditorSpatialProvider>
       <Disclaimer lang={address.lang} />
     </Editor>
   )

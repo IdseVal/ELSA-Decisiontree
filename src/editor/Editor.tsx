@@ -111,6 +111,13 @@ export interface EditorApi {
   draggingNodeId: string | null
   setDraggingNode(nodeId: string | null): void
   structuralVersion: number
+  loadNodeDetail(payload: {
+    node: DraftNode
+    asides: Readonly<Record<string, DraftNode>>
+    violations?: readonly Violation[]
+  }): void
+  activePreviewHref: string | null
+  setActivePreviewHref(href: string | null): void
 }
 
 /** **[#142]** The whole Tree's state of 22.3's `tree`, and whether the public routes serve it (18.3). */
@@ -207,6 +214,7 @@ export function Editor({
   const [presence, setPresence] = useState<readonly PresenceEntry[]>([])
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting')
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null)
+  const [activePreviewHref, setActivePreviewHref] = useState<string | null>(null)
   const [explainer, setExplainer] = useState<{ nodeId: string; id: string } | null>(null)
   const openExplainer = useCallback((nodeId: string, id: string) => setExplainer({ nodeId, id }), [])
   const [, tick] = useState(0)
@@ -606,6 +614,25 @@ export function Editor({
       draggingNodeId,
       setDraggingNode: setDraggingNodeId,
       structuralVersion,
+      loadNodeDetail: (payload) => {
+        setNodes((held) => {
+          const next = { ...held, [payload.node.id]: payload.node }
+          for (const [id, aside] of Object.entries(payload.asides)) {
+            next[id] = aside
+          }
+          known.current = next
+          return next
+        })
+        if (payload.violations) {
+          setAdvisory((held) => ({
+            ...held,
+            [payload.node.id]: [...payload.violations!],
+          }))
+        }
+        setVersion((v) => v + 1)
+      },
+      activePreviewHref,
+      setActivePreviewHref,
     }),
     [
       treeId,
@@ -626,6 +653,7 @@ export function Editor({
       connectionStatus,
       draggingNodeId,
       structuralVersion,
+      activePreviewHref,
     ],
   )
 

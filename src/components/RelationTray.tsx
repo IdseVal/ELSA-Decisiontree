@@ -11,6 +11,7 @@ import { externalThemeVars, verifyExternalTarget, type ExternalTargetCheck } fro
 export interface LocalRelationItem {
   kind: 'local'
   key: string
+  nodeId?: NodeId
   href: string
   slides: boolean
   label: string
@@ -62,6 +63,7 @@ export interface RelationTrayProps {
   nextTrail: readonly TrailEntry[]
   words: RelationTrayWords
   uiLang: string | undefined
+  onLocalSelect?: (nodeId: NodeId, href: string) => void
   onNavigate?: (href: string) => void
   verifyTarget?: (treeId: string, nodeId: string) => Promise<ExternalTargetCheck>
 }
@@ -75,6 +77,7 @@ export function RelationTray({
   nextTrail,
   words,
   uiLang,
+  onLocalSelect,
   onNavigate,
   verifyTarget = verifyExternalTarget,
 }: RelationTrayProps) {
@@ -127,6 +130,15 @@ export function RelationTray({
               slides={item.slides}
               title={labelNode}
               name={item.name}
+              onClick={
+                onLocalSelect && item.nodeId
+                  ? (event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+                      event.preventDefault()
+                      onLocalSelect(item.nodeId!, item.href)
+                    }
+                  : undefined
+              }
             />
           )
         }

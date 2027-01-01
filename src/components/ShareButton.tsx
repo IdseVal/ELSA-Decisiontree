@@ -4,6 +4,7 @@ import { Check } from '@phosphor-icons/react/dist/ssr/Check'
 import { LinkSimple } from '@phosphor-icons/react/dist/ssr/LinkSimple'
 import { useState } from 'react'
 import { cn } from '../lib/cn.ts'
+import { useSpatialNavigation } from './SpatialContext.tsx'
 
 async function copyToClipboard(text: string): Promise<boolean> {
   try {
@@ -49,13 +50,15 @@ export function ShareButton({
   canonicalHref?: string
   variant?: 'chrome' | 'pill'
 }) {
+  const spatial = useSpatialNavigation()
   const [copied, setCopied] = useState(false)
   const [byHand, setByHand] = useState<string | null>(null)
 
   const handleCopy = async (): Promise<void> => {
+    const resolvedCanonical = spatial?.canonicalHref ?? canonicalHref
     let link: string
-    if (canonicalHref) {
-      link = new URL(canonicalHref, window.location.origin).href
+    if (resolvedCanonical) {
+      link = new URL(resolvedCanonical, window.location.origin).href
     } else {
       const current = new URL(window.location.href)
       current.searchParams.delete('view')

@@ -1,365 +1,406 @@
 'use client'
 
-import { Circle } from '@phosphor-icons/react/dist/ssr/Circle'
-import { Graph } from '@phosphor-icons/react/dist/ssr/Graph'
-import { useRouter } from 'next/navigation'
 import {
-  Suspense,
-  createContext,
-  lazy,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
-  type ComponentType,
-  type MouseEvent,
   type ReactNode,
 } from 'react'
+import { chrome, shown } from '../chrome.ts'
+import type { EditMode } from '../editor/mode.ts'
 import type {
+  DraftNode,
+  ExplanationNode,
   GraphTopology,
+  GraphTopologyExternalTarget,
+  LocalisedText,
+  NodeDetailPayload,
   NodeId,
-  TreeId,
+  Relation,
 } from '../tree/types.ts'
+import {
+  adminImageHref,
+  crossTreeNodeHref,
+  nodeDetailHref,
+  parseTrailParam,
+  PUBLIC_LINKS,
+  pushTrailEntry,
+  type Links,
+  type PageAddress,
+} from '../url.ts'
+import { verifyExternalTarget } from './cross-tree.ts'
+import { SpatialNavigationProvider, useSpatialNavigation } from './SpatialContext.tsx'
+import {
+  SpatialTreeCanvas,
+  type SpatialBackTarget,
+} from './SpatialTreeCanvas.tsx'
+import type { CameraMode } from './spatial-wheel.ts'
 
-const GraphViewStage = lazy(() => import('./GraphViewStage.tsx'))
-
-let cachedMotionPill: ComponentType | null = null
-let motionPillPromise: Promise<ComponentType> | null = null
-
-function loadMotionPill(): Promise<ComponentType> {
-  if (cachedMotionPill) return Promise.resolve(cachedMotionPill)
-  if (!motionPillPromise) {
-    motionPillPromise = import('./MotionViewTogglePill.tsx').then((mod) => {
-      cachedMotionPill = mod.MotionViewTogglePill
-      return mod.MotionViewTogglePill
-    })
-  }
-  return motionPillPromise
+export interface SpatialNodeProviderProps {
+  initialAddress: PageAddress
+  initialCameraMode?: CameraMode
+  children: ReactNode
 }
 
-export type ReaderViewMode = 'bubble' | 'graph'
-
-export interface ViewToggleWords {
-  bubbleView: string
-  graphView: string
-  graphViewSwitch: string
+export function SpatialNodeProvider({
+  initialAddress,
+  initialCameraMode = 'focused',
+  children,
+}: SpatialNodeProviderProps) {
+  return (
+    <SpatialNavigationProvider
+      initialAddress={initialAddress}
+      initialCameraMode={initialCameraMode}
+    >
+      {children}
+    </SpatialNavigationProvider>
+  )
 }
 
-interface NodeViewContextValue {
-  view: ReaderViewMode
-  setView: (next: ReaderViewMode) => void
-  treeId: TreeId
-  nodeId: NodeId
-  lang: string
-  defaultLang: string
-  uiLang: string | undefined
-  loadingLabel: string
-  graphUrl: string
-  nodeHrefBase: string
-  includeTrail: boolean
-  topology: GraphTopology | null
-  loading: boolean
-  error: boolean
-  retryFetch: () => void
-}
-
-const NodeViewContext = createContext<NodeViewContextValue | null>(null)
-
-export interface NodeViewProviderProps {
-  treeId: TreeId
-  nodeId: NodeId
-  lang: string
-  defaultLang: string
-  uiLang: string | undefined
-  loadingLabel: string
-  initialView: ReaderViewMode
-  hasBubble?: boolean
-  graphUrl: string
+export interface SpatialNodeStageProps {
+  topology: GraphTopology
+  initialNodePayload: NodeDetailPayload
+  initialAddress: PageAddress
+  initialCameraMode: CameraMode
+  initialOpenAside?: ExplanationNode | null
+  initialBackTarget?: SpatialBackTarget | null
+  startAgainTarget?: { href: string; title: string } | null
+  preview?: boolean
+  previewEditMode?: EditMode
   nodeHrefBase?: string
   includeTrail?: boolean
   children: ReactNode
 }
 
-function readViewFromLocation(fallback: ReaderViewMode): ReaderViewMode {
-  if (typeof window === 'undefined') return fallback
-  return new URLSearchParams(window.location.search).get('view') === 'graph' ? 'graph' : 'bubble'
+function fillText(
+  text: LocalisedText | undefined,
+  lang: string,
+  placeholder: string,
+): LocalisedText {
+  return (text?.[lang] ?? '') === '' ? { ...text, [lang]: placeholder } : text!
 }
 
-export function NodeViewProvider({
-  treeId,
-  nodeId,
-  lang,
-  defaultLang,
-  uiLang,
-  loadingLabel,
-  initialView,
-  hasBubble = true,
-  graphUrl,
+function fillPreviewNode(node: DraftNode, lang: string): DraftNode {
+  const ui = chrome(lang)
+  const missing = `[${ui.missingText}]`
+  const common = {
+    id: node.id,
+    title: fillText(node.title, lang, missing),
+    description: fillText(node.description, lang, missing),
+    metadata: node.metadata,
+    ...(node.position ? { position: node.position } : {}),
+    sources: node.sources.map((s) => ({ ...s, label: fillText(s.label, lang, missing) })),
+    images: node.images.map((img) => ({
+      ...img,
+      description: fillText(img.description, lang, missing),
+      credit: img.credit || `[${ui.placeholderCredit}]`,
+    })),
+    options: node.options.map((o) => ({ ...o, title: fillText(o.title, lang, missing) })),
+    explainers: node.explainers.map((e) => ({
+      ...e,
+      term: fillText(e.term, lang, missing),
+      text: fillText(e.text, lang, missing),
+    })),
+  }
+  switch (node.kind) {
+    case 'step':
+      return {
+        ...common,
+        kind: 'step',
+        relations: node.relations.map((r) => ({
+          ...r,
+          label: fillText(r.label, lang, missing),
+        })) as [Relation, ...Relation[]],
+      }
+    case 'terminal':
+      return {
+        ...common,
+        kind: 'terminal',
+        options: [],
+        terminal: { label: fillText(node.terminal.label, lang, ui.endingText) },
+      }
+    case 'explanation':
+      return { ...common, kind: 'explanation' }
+    case 'draft-empty':
+      return { ...common, kind: 'draft-empty', relations: [] }
+  }
+}
+
+function fillPreviewPayload(payload: NodeDetailPayload, lang: string): NodeDetailPayload {
+  const asides: Record<NodeId, ExplanationNode> = {}
+  for (const [id, aside] of Object.entries(payload.asides)) {
+    asides[id as NodeId] = fillPreviewNode(aside, lang) as ExplanationNode
+  }
+  return {
+    ...payload,
+    node: fillPreviewNode(payload.node, lang),
+    asides,
+  }
+}
+
+function parseLocationAddress(
+  pathname: string,
+  search: string,
+  fallback: PageAddress,
+  nodeHrefBase: string,
+  validNodeIds: ReadonlySet<string>,
+): PageAddress | null {
+  const prefix = nodeHrefBase ? `${nodeHrefBase}/${fallback.treeId}` : `/${fallback.treeId}`
+  if (!pathname.startsWith(`${prefix}/`)) return null
+  const tail = pathname.slice(prefix.length + 1)
+  const segments = tail.split('/').filter(Boolean)
+  if (segments.length === 0) return null
+  const targetId = segments[segments.length - 1]!
+  if (!validNodeIds.has(targetId)) return null
+  const params = new URLSearchParams(search)
+  const crossTrail = parseTrailParam(params.get('trail'))
+  return {
+    treeId: fallback.treeId,
+    trail: segments.slice(0, -1),
+    nodeId: targetId,
+    lang: fallback.lang,
+    defaultLang: fallback.defaultLang,
+    ...(crossTrail.length > 0 ? { crossTrail } : {}),
+  }
+}
+
+export function SpatialNodeStage({
+  topology,
+  initialNodePayload,
+  initialAddress,
+  initialCameraMode,
+  initialOpenAside = null,
+  initialBackTarget = null,
+  startAgainTarget = null,
+  preview = false,
+  previewEditMode,
   nodeHrefBase = '',
   includeTrail = true,
   children,
-}: NodeViewProviderProps) {
-  const router = useRouter()
-  const [view, setViewState] = useState<ReaderViewMode>(initialView)
-  const [topologyState, setTopologyState] = useState<{
-    url: string
-    data: GraphTopology | null
-    error: boolean
-  }>({ url: graphUrl, data: null, error: false })
-  const [loading, setLoading] = useState(false)
-  const [fetchVersion, setFetchVersion] = useState(0)
+}: SpatialNodeStageProps) {
+  const nav = useSpatialNavigation()
+  const [hydrated, setHydrated] = useState(false)
+  const [address, setAddressState] = useState<PageAddress>(initialAddress)
+  const [activePayload, setActivePayload] = useState<NodeDetailPayload>(initialNodePayload)
+  const [openAside, setOpenAside] = useState<ExplanationNode | null>(initialOpenAside)
+  const [unavailableRefs, setUnavailableRefs] = useState<Set<string>>(() => new Set())
+
+  const cacheRef = useRef<Map<string, NodeDetailPayload>>(
+    new Map([[initialNodePayload.node.id, initialNodePayload]]),
+  )
+  const verifyingRef = useRef(false)
+  const links: Links = useMemo(() => {
+    if (!preview) return PUBLIC_LINKS
+    const prefix = nodeHrefBase || '/admin/preview'
+    return {
+      node: (a) => `${prefix}${PUBLIC_LINKS.node(a)}`,
+      follow: (a, targetId) => `${prefix}${PUBLIC_LINKS.follow(a, targetId)}`,
+      trail: (a, index) => `${prefix}${PUBLIC_LINKS.trail(a, index)}`,
+      withLang: (a, lang) => `${prefix}${PUBLIC_LINKS.withLang(a, lang)}`,
+      image: adminImageHref,
+    }
+  }, [preview, nodeHrefBase])
+
+  const validNodeIds = useMemo(
+    () => new Set<string>(topology.nodes.map((node) => node.id)),
+    [topology.nodes],
+  )
+
+  const nodeInTopology = validNodeIds.has(initialAddress.nodeId)
+
+  const ssrKey = `${initialAddress.treeId}:${initialAddress.lang}:${initialAddress.trail.join('/')}:${initialAddress.nodeId}:${initialOpenAside?.id ?? ''}`
+  const prevSsrKeyRef = useRef(ssrKey)
+  const navRef = useRef(nav)
+  navRef.current = nav
 
   useEffect(() => {
-    setViewState(readViewFromLocation(initialView))
-  }, [initialView, treeId, nodeId])
+    setHydrated(true)
+  }, [])
 
   useEffect(() => {
+    if (prevSsrKeyRef.current === ssrKey) return
+    prevSsrKeyRef.current = ssrKey
+    setAddressState(initialAddress)
+    setActivePayload(initialNodePayload)
+    setOpenAside(initialOpenAside)
+    cacheRef.current.set(initialNodePayload.node.id, initialNodePayload)
+    navRef.current?.setAddress(initialAddress)
+  }, [ssrKey, initialAddress, initialNodePayload, initialOpenAside])
+
+  const loadNodePayload = useCallback(
+    async (nodeId: NodeId): Promise<NodeDetailPayload | null> => {
+      const cached = cacheRef.current.get(nodeId)
+      if (cached) return cached
+      const url = preview
+        ? `/admin/api/trees/${encodeURIComponent(topology.treeId)}/nodes/${encodeURIComponent(nodeId)}`
+        : nodeDetailHref(topology.treeId, nodeId)
+      try {
+        const res = await fetch(url, {
+          headers: { Accept: 'application/json' },
+          credentials: preview ? 'same-origin' : 'omit',
+        })
+        if (!res.ok) return null
+        const raw = (await res.json()) as NodeDetailPayload
+        const payload = preview ? fillPreviewPayload(raw, address.lang) : raw
+        cacheRef.current.set(nodeId, payload)
+        return payload
+      } catch {
+        return null
+      }
+    },
+    [address.lang, preview, topology.treeId],
+  )
+
+  const applyAddressAndLoad = useCallback(
+    async (nextAddress: PageAddress, pushHistory: boolean) => {
+      setOpenAside(null)
+      setAddressState(nextAddress)
+      nav?.setAddress(nextAddress)
+
+      if (pushHistory && typeof window !== 'undefined') {
+        const nextHref = links.node(nextAddress)
+        window.history.pushState(window.history.state, '', nextHref)
+      }
+
+      const targetId = nextAddress.nodeId as NodeId
+      const payload = await loadNodePayload(targetId)
+      if (payload) {
+        setActivePayload(payload)
+        if (typeof document !== 'undefined') {
+          const nodeTitle = shown(payload.node.title, nextAddress.lang, `${targetId}.title`).value
+          const treeTitle =
+            shown(topology.title, nextAddress.lang, 'tree.title').value || topology.treeId
+          document.title = nodeTitle ? `${nodeTitle} - ${treeTitle}` : treeTitle
+        }
+      }
+    },
+    [links, loadNodePayload, nav, topology.title, topology.treeId],
+  )
+
+  useEffect(() => {
+    if (!nodeInTopology) return
     const onPopState = () => {
-      setViewState(readViewFromLocation('bubble'))
+      const parsed = parseLocationAddress(
+        window.location.pathname,
+        window.location.search,
+        address,
+        nodeHrefBase,
+        validNodeIds,
+      )
+      if (parsed) {
+        void applyAddressAndLoad(parsed, false)
+      }
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [])
+  }, [address, applyAddressAndLoad, nodeHrefBase, nodeInTopology, validNodeIds])
 
-  const setView = useCallback(
-    (next: ReaderViewMode) => {
-      if (next === 'bubble' && !hasBubble && typeof window !== 'undefined') {
-        const url = new URL(window.location.href)
-        url.searchParams.delete('view')
-        router.push(`${url.pathname}${url.search}${url.hash}`)
-        return
-      }
-      setViewState((current) => {
-        if (current === next) return current
-        if (typeof window !== 'undefined') {
-          const url = new URL(window.location.href)
-          if (next === 'graph') url.searchParams.set('view', 'graph')
-          else url.searchParams.delete('view')
-          window.history.pushState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  const handleActiveNodeChange = useCallback(
+    (targetNodeId: NodeId, viaRelation = false) => {
+      if (targetNodeId === address.nodeId && !viaRelation) return
+      const nextAddress: PageAddress = viaRelation
+        ? {
+            ...address,
+            trail: [...address.trail, address.nodeId],
+            nodeId: targetNodeId,
+          }
+        : {
+            ...address,
+            trail: [],
+            nodeId: targetNodeId,
+          }
+      void applyAddressAndLoad(nextAddress, true)
+    },
+    [address, applyAddressAndLoad],
+  )
+
+  const handleUpArrowSelect = useCallback(() => {
+    if (address.trail.length === 0) return
+    const parentId = address.trail[address.trail.length - 1]!
+    const nextAddress: PageAddress = {
+      ...address,
+      trail: address.trail.slice(0, -1),
+      nodeId: parentId,
+    }
+    void applyAddressAndLoad(nextAddress, true)
+  }, [address, applyAddressAndLoad])
+
+  const handleExternalTargetSelect = useCallback(
+    async (target: Extract<GraphTopologyExternalTarget, { status: 'available' }>) => {
+      if (verifyingRef.current) return
+      verifyingRef.current = true
+      try {
+        const check = await verifyExternalTarget(target.treeId, target.nodeId)
+        if (!check.available) {
+          setUnavailableRefs((prev) => {
+            const next = new Set(prev)
+            next.add(target.ref)
+            return next
+          })
+          return
         }
-        return next
-      })
+        const existingTrail =
+          typeof window !== 'undefined'
+            ? parseTrailParam(new URLSearchParams(window.location.search).get('trail'))
+            : []
+        const nextTrail = includeTrail
+          ? pushTrailEntry(existingTrail, {
+              treeId: topology.treeId,
+              nodeId: address.nodeId as NodeId,
+            })
+          : []
+        const href = crossTreeNodeHref({
+          treeId: target.treeId,
+          nodeId: target.nodeId,
+          targetLanguages: check.languages,
+          targetDefaultLang: check.defaultLanguage,
+          currentLang: address.lang,
+          trail: nextTrail,
+        })
+        window.location.assign(href)
+      } finally {
+        verifyingRef.current = false
+      }
     },
-    [hasBubble, router],
+    [address.lang, address.nodeId, includeTrail, topology.treeId],
   )
 
-  const cachedTopology = topologyState.url === graphUrl ? topologyState.data : null
-  const fetchError = topologyState.url === graphUrl ? topologyState.error : false
+  const effectiveBackTarget = useMemo<SpatialBackTarget | null>(() => {
+    if (address.trail.length > 0) return null
+    if (address.nodeId === initialAddress.nodeId) return initialBackTarget
+    if (address.nodeId === topology.root && startAgainTarget) {
+      return { href: startAgainTarget.href, title: startAgainTarget.title }
+    }
+    return initialBackTarget
+  }, [address.nodeId, address.trail.length, initialAddress.nodeId, initialBackTarget, startAgainTarget, topology.root])
 
-  useEffect(() => {
-    if (view !== 'graph' || cachedTopology !== null) return
-    const controller = new AbortController()
-    setLoading(true)
-    fetch(graphUrl, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        return (await response.json()) as GraphTopology
-      })
-      .then((data) => {
-        setTopologyState({ url: graphUrl, data, error: false })
-        setLoading(false)
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return
-        setTopologyState({ url: graphUrl, data: null, error: true })
-        setLoading(false)
-      })
-    return () => controller.abort()
-  }, [view, graphUrl, cachedTopology, fetchVersion])
-
-  const retryFetch = useCallback(() => {
-    setTopologyState({ url: graphUrl, data: null, error: false })
-    setFetchVersion((count) => count + 1)
-  }, [graphUrl])
-
-  const value = useMemo<NodeViewContextValue>(
-    () => ({
-      view,
-      setView,
-      treeId,
-      nodeId,
-      lang,
-      defaultLang,
-      uiLang,
-      loadingLabel,
-      graphUrl,
-      nodeHrefBase,
-      includeTrail,
-      topology: cachedTopology,
-      loading,
-      error: fetchError,
-      retryFetch,
-    }),
-    [
-      view,
-      setView,
-      treeId,
-      nodeId,
-      lang,
-      defaultLang,
-      uiLang,
-      loadingLabel,
-      graphUrl,
-      nodeHrefBase,
-      includeTrail,
-      cachedTopology,
-      loading,
-      fetchError,
-      retryFetch,
-    ],
-  )
-
-  return <NodeViewContext.Provider value={value}>{children}</NodeViewContext.Provider>
-}
-
-export function useNodeView(): NodeViewContextValue | null {
-  return useContext(NodeViewContext)
-}
-
-function withViewQuery(baseHref: string, view: ReaderViewMode): string {
-  const [pathname, rawSearch = ''] = baseHref.split('?')
-  const params = new URLSearchParams(rawSearch)
-  if (view === 'graph') params.set('view', 'graph')
-  else params.delete('view')
-  const query = params.toString()
-  return query ? `${pathname}?${query}` : pathname!
-}
-
-export function ViewModeToggle({
-  baseHref,
-  words,
-  uiLang,
-}: {
-  baseHref: string
-  words: ViewToggleWords
-  uiLang: string | undefined
-}) {
-  const ctx = useNodeView()
-  const currentView: ReaderViewMode = ctx?.view ?? 'bubble'
-  const [MotionPill, setMotionPill] = useState<ComponentType | null>(() => cachedMotionPill)
-
-  const ensureMotionPill = useCallback(() => {
-    if (MotionPill) return
-    void loadMotionPill().then((Loaded) => {
-      setMotionPill(() => Loaded)
-    })
-  }, [MotionPill])
-
-  useEffect(() => {
-    if (currentView === 'graph') ensureMotionPill()
-  }, [currentView, ensureMotionPill])
-
-  const bubbleHref = withViewQuery(baseHref, 'bubble')
-  const graphHref = withViewQuery(baseHref, 'graph')
-
-  const handleSelect = (next: ReaderViewMode) => (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!ctx) return
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
-    event.preventDefault()
-    ensureMotionPill()
-    ctx.setView(next)
-  }
-
-  const options: ReadonlyArray<{
-    mode: ReaderViewMode
-    href: string
-    label: string
-    icon: ReactNode
-  }> = [
-    {
-      mode: 'bubble',
-      href: bubbleHref,
-      label: words.bubbleView,
-      icon: <Circle size={13} weight="light" aria-hidden="true" className="shrink-0" />,
-    },
-    {
-      mode: 'graph',
-      href: graphHref,
-      label: words.graphView,
-      icon: <Graph size={13} weight="light" aria-hidden="true" className="shrink-0" />,
-    },
-  ]
-
-  return (
-    <div
-      className="view-toggle"
-      role="group"
-      aria-label={words.graphViewSwitch}
-      lang={uiLang}
-      data-view-toggle={currentView}
-      onPointerEnter={ensureMotionPill}
-    >
-      {options.map((option) => {
-        const active = currentView === option.mode
-        return (
-          <a
-            key={option.mode}
-            href={option.href}
-            aria-current={active ? 'page' : undefined}
-            aria-label={option.label}
-            title={option.label}
-            data-view-option={option.mode}
-            onClick={handleSelect(option.mode)}
-            className={active ? 'view-toggle-option view-toggle-option--active' : 'view-toggle-option'}
-          >
-            {active ? (
-              MotionPill ? (
-                <MotionPill />
-              ) : (
-                <span className="view-toggle-pill" aria-hidden="true" />
-              )
-            ) : null}
-            <span className="view-toggle-content">
-              {option.icon}
-              <span className="view-toggle-label">{option.label}</span>
-            </span>
-          </a>
-        )
-      })}
-    </div>
-  )
-}
-
-export function NodeViewMain({ children }: { children: ReactNode }) {
-  const ctx = useNodeView()
-  const handleReturnToBubble = useCallback(() => {
-    ctx?.setView('bubble')
-  }, [ctx])
-
-  if (!ctx || ctx.view !== 'graph') {
+  if (!hydrated || !nodeInTopology) {
     return <>{children}</>
   }
 
-  const loadingFallback = (
-    <div className="graph-stage" data-graph-stage="">
-      <div
-        className="flex h-full w-full items-center justify-center p-6"
-        role="status"
-        aria-live="polite"
-        lang={ctx.uiLang}
-      >
-        <span className="rounded-full border border-elsa-rule bg-elsa-surface px-4 py-2 font-elsa-body text-xs text-elsa-text-muted shadow-elsa-soft">
-          {ctx.loadingLabel}
-        </span>
-      </div>
-    </div>
-  )
-
   return (
-    <Suspense fallback={loadingFallback}>
-      <GraphViewStage
-        treeId={ctx.treeId}
-        nodeId={ctx.nodeId}
-        lang={ctx.lang}
-        defaultLang={ctx.defaultLang}
-        nodeHrefBase={ctx.nodeHrefBase}
-        includeTrail={ctx.includeTrail}
-        topology={ctx.topology}
-        error={ctx.error}
-        onReturnToBubble={handleReturnToBubble}
-        onRetryFetch={ctx.retryFetch}
+    <div className="graph-stage spatial-stage" data-graph-stage="" data-spatial-stage="">
+      <SpatialTreeCanvas
+        topology={topology}
+        initialNodePayload={activePayload}
+        lang={address.lang}
+        activeNodeId={address.nodeId as NodeId}
+        initialCameraMode={initialCameraMode}
+        editable={false}
+        address={address}
+        links={links}
+        initialOpenAside={openAside}
+        backTarget={effectiveBackTarget}
+        startAgainTarget={startAgainTarget}
+        unavailableRefs={unavailableRefs}
+        editMode={previewEditMode}
+        onActiveNodeChange={handleActiveNodeChange}
+        onExternalTargetSelect={handleExternalTargetSelect}
+        onUpArrowSelect={handleUpArrowSelect}
+        onCameraModeChange={(mode) => nav?.setCameraMode(mode)}
       />
-    </Suspense>
+    </div>
   )
 }

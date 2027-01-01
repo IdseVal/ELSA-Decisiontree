@@ -204,19 +204,20 @@ describe('the chrome strings', () => {
     ])
   })
 
-  test('graph canvas, view toggle, and cross-tree chrome keys match application.md 3.2 in en and nl (#287, #288, #309)', () => {
+  test('spatial canvas and cross-tree chrome keys match application.md 3.2 in en and nl (#287, #288, #309, #311)', () => {
     const en = chrome('en')
     const nl = chrome('nl')
     for (const ui of [en, nl]) {
       expect(ui).not.toHaveProperty('crossTreeConfirmTitle')
       expect(ui).not.toHaveProperty('crossTreeConfirmBody')
       expect(ui).not.toHaveProperty('crossTreeContinue')
+      expect(ui).not.toHaveProperty('bubbleView')
+      expect(ui).not.toHaveProperty('graphView')
+      expect(ui).not.toHaveProperty('graphViewSwitch')
     }
     expect([
       en.crossTreeUnavailable,
       en.crossTreeRelationHint('Ethics Guide'),
-      en.bubbleView,
-      en.graphView,
       en.fitGraph,
       en.centerCurrentNode,
       en.toggleMinimap,
@@ -226,8 +227,6 @@ describe('the chrome strings', () => {
     ]).toEqual([
       'External tree unavailable',
       'Opens another decision tree: Ethics Guide',
-      'Bubble view',
-      'Graph view',
       'Fit whole graph',
       'Center current step',
       'Toggle minimap',
@@ -238,8 +237,6 @@ describe('the chrome strings', () => {
     expect([
       nl.crossTreeUnavailable,
       nl.crossTreeRelationHint('Ethiekgids'),
-      nl.bubbleView,
-      nl.graphView,
       nl.fitGraph,
       nl.centerCurrentNode,
       nl.toggleMinimap,
@@ -249,8 +246,6 @@ describe('the chrome strings', () => {
     ]).toEqual([
       'Externe boom niet beschikbaar',
       'Opent een andere beslisboom: Ethiekgids',
-      'Bubbelweergave',
-      'Grafiekweergave',
       'Hele grafiek tonen',
       'Huidige stap centreren',
       'Minikaart tonen/verbergen',

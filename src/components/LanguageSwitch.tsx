@@ -1,15 +1,9 @@
-/**
- * The language switch: the languages the loaded Tree declares and nothing else
- * (docs/CORE_DOCUMENT.md 3.2). Each is a link to the page the reader is on, said in that
- * language (`withLang`, docs/specs/application.md 4.1), so choosing one never costs them
- * their place in the walk and the choice travels in the link they share.
- *
- * It is links, not a form or a menu: the switch works with JavaScript switched off, which
- * is what application.md section 1 promises for everything but the thumbnails and sharing.
- */
+'use client'
+
 import { chrome, CHROME_LANGUAGES, chromeLang, type ChromeLanguage } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
 import { PUBLIC_LINKS, type PageAddress } from '../url.ts'
+import { useSpatialNavigation } from './SpatialContext.tsx'
 
 /**
  * The name of a language in that language itself -- `nl` reads "Nederlands", not "Dutch" --
@@ -27,17 +21,23 @@ export function endonym(tag: string): string {
 
 export function LanguageSwitch({
   address,
-  /** Exactly the Tree's declared languages, in the order the manifest declares them. */
   languages,
   edit,
 }: {
   address: PageAddress
   languages: readonly string[]
-  /** **[#138]** Edit mode (34.1): the links stay behind `/admin/trees`. Absent on every public page. */
   edit?: EditMode
 }) {
+  const spatial = useSpatialNavigation()
+  const activeAddress = spatial?.address ?? address
   const links = edit?.links ?? PUBLIC_LINKS
-  return <Switch current={address.lang} languages={languages} href={(language) => links.withLang(address, language)} />
+  return (
+    <Switch
+      current={activeAddress.lang}
+      languages={languages}
+      href={(language) => links.withLang(activeAddress, language)}
+    />
+  )
 }
 
 /**

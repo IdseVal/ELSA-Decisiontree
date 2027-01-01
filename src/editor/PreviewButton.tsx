@@ -31,17 +31,18 @@ export function PreviewButton({
   const api = useEditor()
   const [waiting, setWaiting] = useState(false)
   if (api.tree.published) return null
+  const targetHref = api.activePreviewHref ?? href
 
   const onClick = (event: MouseEvent<HTMLAnchorElement>): void => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     if (waiting) return
     setWaiting(true)
-    void api.settle().then(() => window.location.assign(href))
+    void api.settle().then(() => window.location.assign(targetHref))
   }
 
   return (
-    <a className="preview-button" href={href} aria-label={word} title={word} lang={uiLang} aria-busy={waiting || undefined} data-editor-ui="" onClick={onClick}>
+    <a className="preview-button" href={targetHref} aria-label={word} title={word} lang={uiLang} aria-busy={waiting || undefined} data-editor-ui="" onClick={onClick}>
       {/* An eye: an almond outline and a round pupil. */}
       <svg className="float-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M1.2 8C2.9 5 5.2 3.5 8 3.5S13.1 5 14.8 8C13.1 11 10.8 12.5 8 12.5S2.9 11 1.2 8Z" />

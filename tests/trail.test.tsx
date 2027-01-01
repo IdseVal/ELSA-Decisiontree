@@ -187,26 +187,17 @@ describe('the share button', () => {
     expect(renderToStaticMarkup(<ShareButton ui={words('de')} uiLang={chromeLang('de')} />)).toContain('lang="en">Copy link')
   })
 
-  test('NodeChrome reserves the Graph View toggle slot and renders the Share button (#287)', async () => {
+  test('NodeChrome renders the Share button with zero Bubble/Graph mode toggle (#311)', async () => {
     const tree = trees.get('ai-act-example')!
     const address = parseUrl('/ai-act-example/start/prohibited-practices', '_', tree)!
     const html = renderToStaticMarkup(
       <NodeChrome tree={tree} address={address} authors={[]} overview="/" shareAndEditor />,
     )
-    expect(html).toContain('data-view-toggle-slot=""')
+    expect(html).not.toContain('data-view-toggle-slot')
+    expect(html).not.toContain('data-view-toggle')
+    expect(html).not.toContain('Bubble view')
+    expect(html).not.toContain('Graph view')
     expect(html).toContain('<button class="share" type="button">Copy link</button>')
-
-    const withSlot = renderToStaticMarkup(
-      <NodeChrome
-        tree={tree}
-        address={address}
-        authors={[]}
-        overview="/"
-        shareAndEditor
-        viewToggle={<button type="button">Graph view</button>}
-      />,
-    )
-    expect(withSlot).toContain('data-view-toggle-slot=""><button type="button">Graph view</button>')
   })
 
   test('TreeView renders cross-tree backTarget on UpArrow and external relation states (#287)', async () => {

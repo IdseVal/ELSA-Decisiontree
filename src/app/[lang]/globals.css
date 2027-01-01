@@ -5224,17 +5224,7 @@ body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
   display: block;
 }
 
-/* --- V2 Individual Bubble View: unbounded relations, external portals, view toggle slot & scroll polish --- */
-
-.view-toggle-slot {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-}
-
-.view-toggle-slot:empty {
-  display: none;
-}
+/* --- V2.1 Unified Spatial Canvas & focused node controls --- */
 
 .share {
   display: inline-flex;
@@ -5728,201 +5718,296 @@ body:has([data-editor-graph-stage]) main {
   overflow: hidden;
 }
 
-@media (max-width: 1279px) {
-  .editor-chrome .view-toggle-label {
-    display: none;
-  }
+/* --- V2.1 Unified Spatial Canvas Nodes, Orbiting Side Bubbles & Visible Relationship Lines --- */
 
-  .editor-chrome .view-toggle-option {
-    padding: 3px 6px;
-    line-height: 14px;
-  }
+.spatial-canvas .react-flow__edges {
+  z-index: 2;
 }
 
-@media (max-width: 767px) {
-  .editor-chrome:has(.editor-view-toggle) .logo {
-    max-width: min(14rem, 30vw, 100%);
-  }
+.spatial-canvas .react-flow__edgelabel-renderer {
+  z-index: 10;
 }
 
-@media (max-width: 599px) {
-  .editor-chrome:has(.editor-view-toggle) {
-    padding: 0 8px;
-    gap: 6px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .page-controls {
-    gap: 6px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .logo {
-    max-width: min(10rem, 22vw, 100%);
-  }
+.spatial-canvas .react-flow__nodes {
+  z-index: 5;
 }
 
-@media (max-width: 479px) {
-  .editor-chrome:has(.editor-view-toggle) {
-    padding: 0 5px;
-    gap: 4px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .page-brand {
-    gap: 3px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .logo {
-    max-width: min(18vw - 10px, 100%);
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .page-controls {
-    gap: 3px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .admin-nav {
-    gap: 3px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .language-switch ul {
-    gap: 2px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .editor-view-toggle {
-    padding: 1px;
-    gap: 1px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .view-toggle-option {
-    padding: 2px 3px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .language {
-    padding: 2px;
-    font-size: 10px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .admin-link {
-    padding: 2px 3px;
-    font-size: 10px;
-  }
-}
-
-.view-toggle {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--bezel-shell);
-}
-
-.view-toggle-option {
+.spatial-focused-frame {
+  display: block;
   position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.spatial-focused-frame > .bubble {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+
+.spatial-below-rim {
+  position: absolute;
+  top: calc(100% - 24px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100vw - 16px), 980px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.spatial-below-rim > * {
+  pointer-events: auto;
+}
+
+.spatial-below-rim > .carousel {
+  margin-top: 0;
+  width: min(100%, var(--bubble-width));
+  height: 48px;
+}
+
+.spatial-below-rim > .carousel:has(.carousel-strip) {
+  height: 67px;
+}
+
+.spatial-below-rim > .carousel:empty {
+  height: 30px;
+}
+
+.spatial-below-rim > .spatial-answers {
+  width: 100%;
+  max-width: 100%;
+  padding-inline: 8px;
+}
+
+.spatial-option-stems {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  z-index: 0;
+}
+
+.spatial-option-stem-line {
+  stroke: var(--rule);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.spatial-option-stem-line--overview {
+  stroke: color-mix(in srgb, var(--elsa-accent) 55%, var(--rule));
+  stroke-width: 3;
+}
+
+.spatial-options {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container-type: normal;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.spatial-options > li.spatial-option-item {
+  position: absolute;
+  inset: auto;
+  display: block;
+  width: 228px;
+  min-height: 68px;
+  --option-h: 64px;
+  padding: 0;
+  pointer-events: auto;
+}
+
+.spatial-options > li.spatial-option-item::before {
+  display: none;
+}
+
+.spatial-options > li.spatial-option-item[data-side="left"] .sheet-open,
+.spatial-options > li.spatial-option-item[data-side="left"] > .side-add {
+  flex-direction: row-reverse;
+  text-align: right;
+  padding: 0 0 0 10px;
+}
+
+.spatial-options > li.spatial-option-item[data-side="right"] .sheet-open,
+.spatial-options > li.spatial-option-item[data-side="right"] > .side-add {
+  flex-direction: row;
+  text-align: left;
+  padding: 0 10px 0 0;
+}
+
+.spatial-options-collapsed-visible {
+  display: block;
+  position: absolute;
+  top: -42px;
+  right: 0;
+  z-index: 5;
+}
+
+.spatial-overview-bubble {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  cursor: inherit;
+  transition: transform 200ms var(--ease-elsa-tactile), box-shadow 200ms var(--ease-elsa-tactile);
+}
+
+.spatial-node-overview:hover .spatial-overview-bubble {
+  transform: translateY(-4px);
+}
+
+.spatial-overview-bubble--active,
+.spatial-overview-bubble--highlighted {
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--elsa-accent-secondary) 35%, transparent),
+    var(--elevation-float);
+}
+
+.spatial-overview-bubble--active.bubble--shaped .bubble-shape-svg,
+.spatial-overview-bubble--highlighted.bubble--shaped .bubble-shape-svg {
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--elsa-accent-secondary) 45%, transparent));
+}
+
+.spatial-overview-bubble--draft-empty {
+  border-style: dashed;
+}
+
+.spatial-overview-bubble-inner {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 42px;
+}
+
+.spatial-overview-bubble.bubble--shaped .spatial-overview-bubble-inner {
+  padding: 0;
+}
+
+.spatial-overview-image-wrap {
+  width: 180px;
+  height: 104px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--rule-soft);
+  background: var(--elsa-background);
+  box-shadow: var(--elevation-soft);
+  flex: none;
+}
+
+.spatial-overview-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.spatial-overview-satellites {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  z-index: 2;
+}
+
+.spatial-overview-satellite {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 148px;
+}
+
+.spatial-overview-satellite-orb {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 1px 10px;
+  width: 84px;
+  height: 84px;
   border-radius: 999px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--elsa-text-muted);
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 160ms var(--ease-elsa-tactile);
-}
-
-.view-toggle-option:hover,
-.view-toggle-option--active {
-  color: var(--elsa-text);
-}
-
-.view-toggle-pill {
-  position: absolute;
-  inset: 0;
-  border-radius: 999px;
+  border: 2.5px solid var(--elsa-accent);
   background: var(--elsa-surface);
-  border: 1px solid var(--rule-soft);
+  color: var(--accent-read);
+  overflow: hidden;
   box-shadow: var(--elevation-soft);
 }
 
-.view-toggle-content {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.spatial-overview-satellite-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-@media (min-width: 1024px) and (max-width: 1365px) {
-  .node-chrome:has(.view-toggle) .tree-title {
-    max-width: 24rem;
-  }
+.spatial-overview-satellite-label {
+  max-width: 148px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--elsa-surface);
+  color: var(--elsa-text);
+  font-family: var(--elsa-font-body);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: var(--elevation-soft);
 }
 
-@media (max-width: 1199px) {
-  .node-chrome:has(.view-toggle) .page-controls {
-    gap: 6px;
-  }
-
-  .node-chrome:has(.view-toggle) .language,
-  .node-chrome:has(.view-toggle) .share,
-  .node-chrome:has(.view-toggle) .to-editor {
-    padding: 3px 8px;
-  }
-
-  .view-toggle-label {
-    display: none;
-  }
-
-  .view-toggle-option {
-    padding: 3px 6px;
-    line-height: 14px;
-  }
+.spatial-overview-satellite-more {
+  position: absolute;
+  right: -12px;
+  bottom: -12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--elsa-accent);
+  background: var(--elsa-surface);
+  color: var(--accent-read);
+  font-family: var(--elsa-font-body);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: var(--elevation-soft);
 }
 
-@media (max-width: 599px) {
-  .node-chrome:has(.view-toggle) {
-    padding: 0 10px;
-  }
-
-  .node-chrome:has(.view-toggle) .logo {
-    max-width: min(14rem, 36vw);
-  }
+.spatial-edge-pill:focus-visible {
+  outline: 2px solid var(--accent-secondary-read);
+  outline-offset: 2px;
 }
 
-@media (max-width: 479px) {
-  .node-chrome:has(.view-toggle) {
-    padding: 0 6px;
-  }
+.spatial-hud {
+  transition: opacity 180ms var(--ease-elsa-tactile);
+}
 
-  .node-chrome:has(.view-toggle) .page-brand {
-    gap: 4px;
-  }
+.spatial-canvas[data-camera-mode='focused'] .spatial-hud {
+  opacity: 0.86;
+}
 
-  .node-chrome:has(.view-toggle) .logo {
-    max-width: calc(16vw - 6px);
-  }
+.spatial-canvas[data-camera-mode='focused'] .spatial-hud:hover,
+.spatial-canvas[data-camera-mode='focused'] .spatial-hud:focus-within {
+  opacity: 1;
+}
 
-  .node-chrome:has(.view-toggle) .page-controls {
-    gap: 3px;
-  }
-
-  .node-chrome:has(.view-toggle) .language,
-  .node-chrome:has(.view-toggle) .share,
-  .node-chrome:has(.view-toggle) .to-editor {
-    padding: 3px 4px;
-    font-size: 10.5px;
-  }
-
-  .node-chrome:has(.view-toggle) .view-toggle {
-    padding: 1px;
-    gap: 1px;
-  }
-
-  .node-chrome:has(.view-toggle) .view-toggle-option {
-    padding: 3px 4px;
+@media (max-width: 639px) {
+  .spatial-canvas[data-camera-mode='focused'] .spatial-hud {
+    bottom: 6px;
+    left: 6px;
+    transform: scale(0.88);
+    transform-origin: bottom left;
   }
 }
 
