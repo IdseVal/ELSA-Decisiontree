@@ -2628,6 +2628,36 @@ fieldset:disabled .admin-submit {
     line-height: 18px;
   }
 
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
+    padding-inline: 8px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-brand {
+    gap: 5px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
+    max-width: min(5rem, 16vw);
+    height: 22px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
+    gap: 4px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
+    padding: 2.5px 5px;
+    font-size: 10.5px;
+    line-height: 16px;
+  }
+
   header.start-page-chrome:not(.preview-chrome) {
     flex-wrap: wrap;
     row-gap: 6px;
@@ -2661,7 +2691,7 @@ fieldset:disabled .admin-submit {
 
 @media (max-width: 479px) {
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
-    padding-inline: 5px;
+    padding-inline: 4px;
     gap: 8px;
   }
 
@@ -2670,7 +2700,7 @@ fieldset:disabled .admin-submit {
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
-    font-size: 9.5px;
+    font-size: 9px;
     line-height: 14px;
   }
 
@@ -2679,7 +2709,7 @@ fieldset:disabled .admin-submit {
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
-    max-width: min(3.25rem, 12vw);
+    max-width: min(3rem, 10.5vw);
     height: 18px;
   }
 
@@ -2689,14 +2719,14 @@ fieldset:disabled .admin-submit {
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
-    gap: 3px;
+    gap: 2px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
-    padding: 2px 3.5px;
-    font-size: 9.5px;
+    padding: 2px 3px;
+    font-size: 9px;
     line-height: 14px;
   }
 
