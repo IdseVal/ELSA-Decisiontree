@@ -144,7 +144,7 @@ describe('AdminHeaderBar navigation, RBAC visibility, and non-admin /admin link'
     expect(allControls[allControls.length - 1]?.hasAttribute('data-logout-button')).toBe(true)
   })
 
-  test('administrator on /admin sees Editor (active), Account, Accounts, Labs with ?from=/admin, Website, and outer-right Logout', () => {
+  test('administrator on /admin sees Editor (active), Account, Accounts, Labs, Website, and outer-right Logout', () => {
     const html = renderToStaticMarkup(
       <AdminHeaderBar
         lang="nl"
@@ -163,9 +163,9 @@ describe('AdminHeaderBar navigation, RBAC visibility, and non-admin /admin link'
     }))
     expect(navLinks).toEqual([
       { text: 'Editor', href: '/admin?lang=nl', current: 'page' },
-      { text: 'Account', href: '/admin/account?lang=nl&from=%2Fadmin%3Flang%3Dnl', current: null },
-      { text: 'Accounts', href: '/admin/accounts?lang=nl&from=%2Fadmin%3Flang%3Dnl', current: null },
-      { text: 'Labs', href: '/admin/labs?lang=nl&from=%2Fadmin%3Flang%3Dnl', current: null },
+      { text: 'Account', href: '/admin/account?lang=nl', current: null },
+      { text: 'Accounts', href: '/admin/accounts?lang=nl', current: null },
+      { text: 'Labs', href: '/admin/labs?lang=nl', current: null },
       { text: 'Website', href: '/?lang=nl', current: null },
     ])
 
@@ -173,6 +173,20 @@ describe('AdminHeaderBar navigation, RBAC visibility, and non-admin /admin link'
     const last = allControls[allControls.length - 1]!
     expect(last.hasAttribute('data-logout-button')).toBe(true)
     expect(last.textContent).toContain('Uitloggen')
+  })
+
+  test('sub-page navigation from /admin/labs attaches ?from=/admin/labs to Account and Accounts links', () => {
+    const html = renderToStaticMarkup(
+      <AdminHeaderBar
+        lang="en"
+        account={ADMIN}
+        currentPath="/admin/labs"
+        activeNav="labs"
+      />,
+    )
+    const doc = parseHtml(html)
+    const accountLink = doc.querySelector<HTMLAnchorElement>('.admin-nav a[href^="/admin/account"]')!
+    expect(accountLink.getAttribute('href')).toBe('/admin/account?from=%2Fadmin%2Flabs')
   })
 
   test('anonymous login header shows brand, language switch, Website, and zero Logout button', () => {

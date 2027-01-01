@@ -7,8 +7,6 @@ import { Overview } from '../../../components/Overview.tsx'
 import type { TileState } from '../../../components/Tile.tsx'
 import { ThemeStyle } from '../../../components/ThemeStyle.tsx'
 import { store } from '../../../config.ts'
-import { withFromParam } from '../../../navigation/back-context.ts'
-import { requestBackContext } from '../../../navigation/request-back.ts'
 import { authorsOf } from '../../../store/authors.ts'
 import type { TreeEntry } from '../../../store/drafts.ts'
 import { adminHref, editorRootHref } from '../../../url.ts'
@@ -43,7 +41,6 @@ export default async function AdminHome({ params }: { params: Promise<{ lang: st
       panelLogo: served.panelLogoOfTree(id),
     })),
   ]
-  const { currentPath } = await requestBackContext()
   return (
     <>
       <ThemeStyle tree={null} />
@@ -55,11 +52,7 @@ export default async function AdminHome({ params }: { params: Promise<{ lang: st
         <h1 hidden id="site-title">
           {chrome(lang).siteTitle}
         </h1>
-        <Overview
-          tiles={tiles}
-          lang={lang}
-          newTreeHref={withFromParam(adminHref('/admin/new', lang), currentPath)}
-        />
+        <Overview tiles={tiles} lang={lang} newTreeHref={adminHref('/admin/new', lang)} />
       </main>
       <Disclaimer lang={lang} />
     </>

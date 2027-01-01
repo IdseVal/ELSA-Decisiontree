@@ -29,7 +29,7 @@ export function SiteHeader({
   return (
     <header
       className={cn(
-        'page-chrome site-header sticky top-0 z-30 flex min-h-14 w-full items-center justify-between gap-3 border-b border-elsa-rule-soft bg-elsa-bg/92 px-4 backdrop-blur-md sm:min-h-16 sm:gap-4 sm:px-6 lg:px-8',
+        'page-chrome site-header sticky top-0 z-30 flex min-h-14 w-full items-center justify-between border-b border-elsa-rule-soft bg-elsa-bg/92 px-4 backdrop-blur-md sm:min-h-16 sm:px-6 lg:px-8',
         className,
       )}
       data-editor-ui={editorUi ? '' : undefined}

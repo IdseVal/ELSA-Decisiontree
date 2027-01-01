@@ -31,8 +31,10 @@ export function AdminHeaderBar({
   const languageHref = (language: ChromeLanguage): string =>
     withPreservedFrom(adminHref(pathname, language), existingFrom)
 
-  const subPageHref = (targetPath: string): string =>
-    withFromParam(adminHref(targetPath, lang), currentPath)
+  const subPageHref = (targetPath: string): string => {
+    const base = adminHref(targetPath, lang)
+    return pathname === '/admin' ? base : withFromParam(base, currentPath)
+  }
 
   return (
     <SiteHeader

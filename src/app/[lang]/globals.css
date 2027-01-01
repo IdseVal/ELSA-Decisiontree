@@ -2438,7 +2438,6 @@ fieldset:disabled .admin-submit {
 
   .page-chrome {
     padding-inline: 14px;
-    gap: 8px;
   }
 
   .brand-home {
@@ -2907,7 +2906,7 @@ fieldset:disabled .admin-submit {
 
   .page-chrome {
     padding-inline: 10px;
-    gap: 6px;
+    gap: 8px;
   }
 
   .share-said {
