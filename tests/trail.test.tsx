@@ -19,6 +19,7 @@ import type { Neighbour } from '../src/components/Slider.tsx'
 import { TreeView } from '../src/components/TreeView.tsx'
 import { loadPage } from '../src/neighbourhood.ts'
 import { openTree, type Tree } from '../src/tree/loader.ts'
+import { externalThemePreview } from '../src/theme.ts'
 import type { CrossTreeResolution, LanguageTag, NodeId, TreeId } from '../src/tree/types.ts'
 import { parseUrl } from '../src/url.ts'
 
@@ -222,6 +223,17 @@ describe('the share button', () => {
         nodeTitle: { en: 'Scope check', nl: 'Reikwijdte' },
         languages: ['en' as LanguageTag, 'nl' as LanguageTag],
         defaultLanguage: 'en' as LanguageTag,
+        themeColours: externalThemePreview({
+          colours: {
+            background: '#ffffff',
+            surface: '#f0f3f7',
+            text: '#2d2e33',
+            'text-muted': '#696a6e',
+            accent: '#ffc600',
+            'accent-secondary': '#159a2f',
+            danger: '#e44e56',
+          },
+        }),
       },
     }
 
@@ -236,6 +248,9 @@ describe('the share button', () => {
     expect(html).toContain('href="/ethics-data-governance"')
     expect(html).toContain('Back to: Agrifood AI Ethics')
     expect(html).toContain('data-external-target="ai-act-applicability-agrifood:start"')
+    expect(html).toContain('data-external-theme=""')
+    expect(html).toContain('--ext-accent:#ffc600')
+    expect(html).toContain('EU AI Act Applicability')
 
     const unavailableHtml = renderToStaticMarkup(
       <TreeView

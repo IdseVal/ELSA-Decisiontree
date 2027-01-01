@@ -6,6 +6,7 @@
 import { access, constants, cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Environment } from '../config.ts'
+import { externalThemePreview } from '../theme.ts'
 import { openTree, projectGraphTopology, type Tree } from '../tree/loader.ts'
 import type {
   CrossTreeResolution,
@@ -177,6 +178,7 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
       nodeTitle,
       languages: tree.manifest.languages,
       defaultLanguage: tree.manifest.defaultLanguage,
+      themeColours: externalThemePreview(tree.manifest.theme),
     }
   }
 

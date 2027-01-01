@@ -229,6 +229,9 @@ export function projectGraphTopology(
                 status: 'available',
                 treeTitle: resolved.treeTitle,
                 nodeTitle: resolved.nodeTitle,
+                languages: resolved.languages,
+                defaultLanguage: resolved.defaultLanguage,
+                themeColours: resolved.themeColours,
               }
             : {
                 kind: 'external',

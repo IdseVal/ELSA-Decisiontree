@@ -16,7 +16,7 @@
 import { luminance, readableOn } from './contrast.ts'
 import { refusedInFamily } from './tree/grammar.ts'
 import { themeHref } from './url.ts'
-import type { Colours, LocalisedText, Theme } from './tree/types.ts'
+import type { Colours, ExternalThemePreview, LocalisedText, Theme } from './tree/types.ts'
 
 /**
  * The frontend's plain default look: what a Tree without a Theme is shown in, and what a
@@ -126,6 +126,23 @@ export function themeLogo(theme: Theme | undefined): ResolvedLogo | undefined {
   if (!logo) return undefined
   const dark = isDark(paletteOf(theme?.colours))
   return { file: (dark && logo.dark) || logo.light, alt: logo.alt, url: logo.url }
+}
+
+/**
+ * Validated safe public colour preview of a target external Tree's Theme
+ * (`ADR-281-cross-tree-routing-and-popup.md`, `application.md` Section 10.1).
+ */
+export function externalThemePreview(theme: Theme | undefined): ExternalThemePreview {
+  const palette = paletteOf(theme?.colours)
+  return {
+    background: palette.background,
+    surface: palette.surface,
+    text: palette.text,
+    accent: palette.accent,
+    'accent-secondary': palette['accent-secondary'],
+    onAccent: readableOn(palette.accent, palette),
+    onAccentSecondary: readableOn(palette['accent-secondary'], palette),
+  }
 }
 
 /**

@@ -5125,17 +5125,86 @@ body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
   flex: 1 1 auto;
 }
 
+.answer--external[data-external-theme] {
+  border: 2px solid var(--ext-accent-secondary);
+  background: var(--ext-surface);
+  color: var(--ext-text);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ext-bg) 82%, transparent),
+    var(--elevation-soft);
+  padding: 5px 12px 5px 18px;
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.answer--external[data-external-theme]:hover:not(:disabled) {
+  border-color: var(--ext-accent-secondary);
+  background: color-mix(in srgb, var(--ext-accent-secondary) 10%, var(--ext-surface));
+  color: var(--ext-text);
+  transform: translateY(-1px);
+}
+
+.answer--external[data-external-theme]:focus-visible {
+  outline: 2px solid var(--ext-accent-secondary);
+  outline-offset: 3px;
+}
+
+.answer--external[data-external-theme] .branch-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+.answer--external[data-external-theme] .branch-title {
+  color: var(--ext-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.external-tree-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ext-accent);
+  color: var(--ext-on-accent);
+  font-family: var(--elsa-font-body);
+  font-size: 10.5px;
+  line-height: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.external-tree-badge-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .external-portal-badge {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--elsa-on-accent-secondary) 16%, transparent);
   color: var(--elsa-on-accent-secondary);
   transition: transform 200ms var(--ease-elsa-tactile);
+}
+
+.answer--external[data-external-theme] .external-portal-badge {
+  background: var(--ext-accent-secondary);
+  color: var(--ext-on-accent-secondary);
 }
 
 .answer--external:hover:not(:disabled) .external-portal-badge {
@@ -5249,6 +5318,17 @@ body:has(.answers--unbounded) .tree-frame {
 .answer--external-editor .branch-label {
   min-width: 0;
   flex: 1 1 auto;
+}
+
+.answer--external-editor[data-external-theme] {
+  border: 2px solid var(--ext-accent-secondary);
+  background: var(--ext-surface);
+  color: var(--ext-text);
+}
+
+.answer--external-editor[data-external-theme] .external-editor-target {
+  background: var(--ext-accent);
+  color: var(--ext-on-accent);
 }
 
 .answer--external-editor[data-external-unavailable] {
@@ -5392,6 +5472,42 @@ body:has(.answers--unbounded) .tree-frame {
 .elsa-graph-edge-path--active {
   stroke: var(--elsa-accent-secondary);
   stroke-width: 2.2px;
+}
+
+.elsa-graph-portal[data-external-theme] .elsa-graph-portal-bezel {
+  background: var(--ext-bg);
+  border: 1.5px solid var(--ext-accent-secondary);
+}
+
+.elsa-graph-portal[data-external-theme]:hover .elsa-graph-portal-bezel {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ext-accent-secondary) 35%, transparent), var(--elevation-float);
+}
+
+.elsa-graph-portal[data-external-theme] .elsa-graph-portal-card {
+  background: var(--ext-surface);
+  color: var(--ext-text);
+  border-color: color-mix(in srgb, var(--ext-accent-secondary) 38%, transparent);
+}
+
+.elsa-graph-portal[data-external-theme] .elsa-graph-portal-pill {
+  background: var(--ext-accent);
+  color: var(--ext-on-accent);
+}
+
+.elsa-graph-portal[data-external-theme] .elsa-graph-portal-arrow {
+  background: var(--ext-accent-secondary);
+  color: var(--ext-on-accent-secondary);
+}
+
+.elsa-graph-portal[data-external-theme] .elsa-graph-portal-tree,
+.elsa-graph-portal[data-external-theme] .elsa-graph-portal-node {
+  color: var(--ext-text);
+}
+
+.elsa-graph-edge-pill--themed {
+  background: var(--ext-surface);
+  color: var(--ext-text);
+  border-color: var(--ext-accent-secondary);
 }
 
 .elsa-graph-edge-path--external {
