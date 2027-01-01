@@ -43,12 +43,17 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const srcDir = path.join(here, '..', '..', 'src')
 
 const STORE_SYMBOL = Symbol.for('elsa.store')
+const RESOLVED_STORE_SYMBOL = Symbol.for('elsa.store.resolved')
+const SHUTDOWN_HOOK_SYMBOL = Symbol.for('elsa.realtime.shutdown')
+const SHUTTING_DOWN_SYMBOL = Symbol.for('elsa.shuttingDown')
 function resetStoreSingleton(): void {
   const existing = (globalThis as Record<symbol, unknown>)[STORE_SYMBOL] as Promise<Store> | undefined
   if (existing) {
     void existing.then((s) => s.realtime.dispose()).catch(() => undefined)
   }
   delete (globalThis as Record<symbol, unknown>)[STORE_SYMBOL]
+  delete (globalThis as Record<symbol, unknown>)[RESOLVED_STORE_SYMBOL]
+  delete (globalThis as Record<symbol, unknown>)[SHUTTING_DOWN_SYMBOL]
 }
 
 interface ParsedFrame {
@@ -889,5 +894,144 @@ describe('Real ELSA_DATA_DIR SSE, presence, store hooks, security & privacy', ()
     const rev4 = await adminStream.nextFrame()
     expect(rev4?.data).toEqual({ type: 'revoked', treeId: 'coedit-tree', reason: 'tree-deleted' })
     expect(await adminStream.nextFrame()).toBeNull()
+  })
+
+  test('broker dispose() closes active, in-flight, and subsequent subscriptions cleanly', async () => {
+    const broker = openRealtimeBroker({ sweepMs: 60_000 })
+    let closedActive = 0
+    let closedInFlight = 0
+    let closedAfter = 0
+    let releaseSnapshot!: () => void
+    const snapshotGate = new Promise<void>((resolve) => {
+      releaseSnapshot = resolve
+    })
+
+    await broker.subscribe({
+      treeId: 'demo',
+      account: { id: 'acc-a', name: 'Anna' },
+      tokenHash: 'tok-a',
+      clientId: 'client-active-1' as ClientId,
+      sinceRevision: null,
+      currentRevision: 5,
+      buildSnapshot: async () => {
+        throw new Error('not needed')
+      },
+      send: () => {},
+      close: () => {
+        closedActive += 1
+      },
+    })
+
+    const inFlight = broker.subscribe({
+      treeId: 'demo',
+      account: { id: 'acc-b', name: 'Bram' },
+      tokenHash: 'tok-b',
+      clientId: 'client-inflight-1' as ClientId,
+      sinceRevision: 0,
+      currentRevision: 5,
+      buildSnapshot: async () => {
+        await snapshotGate
+        return {
+          type: 'draft-updated',
+          treeId: 'demo',
+          revision: 5,
+          scope: 'snapshot',
+          actor: { id: 'acc-a', name: 'Anna' },
+          originClientId: null,
+          changedNodeIds: [],
+          deletedNodeIds: [],
+          nodes: {},
+          violationsByNode: {},
+          tree: { advisory: 0, published: false, servable: false },
+          structural: true,
+          at: Date.now(),
+        }
+      },
+      send: () => {},
+      close: () => {
+        closedInFlight += 1
+      },
+    })
+
+    broker.dispose()
+    expect(closedActive).toBe(1)
+
+    releaseSnapshot()
+    await inFlight
+    expect(closedInFlight).toBe(1)
+
+    await broker.subscribe({
+      treeId: 'demo',
+      account: { id: 'acc-c', name: 'Cees' },
+      tokenHash: 'tok-c',
+      clientId: 'client-after-1' as ClientId,
+      sinceRevision: null,
+      currentRevision: 5,
+      buildSnapshot: async () => {
+        throw new Error('should not build snapshot after dispose')
+      },
+      send: () => {},
+      close: () => {
+        closedAfter += 1
+      },
+    })
+    expect(closedAfter).toBe(1)
+  })
+
+  test('SIGTERM shutdown hook aborts active SSE streams with AbortError so Next.js standalone exits immediately', async () => {
+    const beforeSigterm = new Set(process.listeners('SIGTERM'))
+    const beforeSigint = new Set(process.listeners('SIGINT'))
+    const g = globalThis as Record<symbol, unknown>
+    const prevHookFlag = g[SHUTDOWN_HOOK_SYMBOL]
+    delete g[SHUTDOWN_HOOK_SYMBOL]
+    resetStoreSingleton()
+
+    const prevDataDir = process.env.ELSA_DATA_DIR
+    const prevAdminEmail = process.env.ELSA_ADMIN_EMAIL
+    const prevAdminPassword = process.env.ELSA_ADMIN_PASSWORD
+    process.env.ELSA_DATA_DIR = dataDir
+    process.env.ELSA_ADMIN_EMAIL = ADMIN.ELSA_ADMIN_EMAIL
+    process.env.ELSA_ADMIN_PASSWORD = ADMIN.ELSA_ADMIN_PASSWORD
+
+    let addedSigterm: NodeJS.SignalsListener | undefined
+    let addedSigint: NodeJS.SignalsListener | undefined
+    try {
+      const { store: openSingleton } = await import('../../src/config.ts')
+      const singleton = await openSingleton()
+      g[STORE_SYMBOL] = Promise.resolve(singleton)
+
+      const afterSigterm = process.listeners('SIGTERM').filter((fn) => !beforeSigterm.has(fn))
+      const afterSigint = process.listeners('SIGINT').filter((fn) => !beforeSigint.has(fn))
+      expect(afterSigterm).toHaveLength(1)
+      expect(afterSigint).toHaveLength(1)
+      addedSigterm = afterSigterm[0]
+      addedSigint = afterSigint[0]
+
+      const res = await eventsRoute(
+        new Request('http://localhost/admin/api/trees/coedit-tree/events?clientId=sigterm-test-1', {
+          headers: { cookie: annaCookie },
+        }),
+        { params: Promise.resolve({ tree: 'coedit-tree' }) },
+      )
+      expect(res.status).toBe(200)
+      const stream = new SseReader(res)
+      expect((await stream.nextFrame())?.event).toBe('connected')
+
+      addedSigterm!('SIGTERM')
+      await expect(stream.nextFrame()).rejects.toMatchObject({ name: 'AbortError' })
+    } finally {
+      if (addedSigterm) process.removeListener('SIGTERM', addedSigterm)
+      if (addedSigint) process.removeListener('SIGINT', addedSigint)
+      delete g[SHUTTING_DOWN_SYMBOL]
+      if (prevHookFlag === undefined) delete g[SHUTDOWN_HOOK_SYMBOL]
+      else g[SHUTDOWN_HOOK_SYMBOL] = prevHookFlag
+      resetStoreSingleton()
+      if (prevDataDir === undefined) delete process.env.ELSA_DATA_DIR
+      else process.env.ELSA_DATA_DIR = prevDataDir
+      if (prevAdminEmail === undefined) delete process.env.ELSA_ADMIN_EMAIL
+      else process.env.ELSA_ADMIN_EMAIL = prevAdminEmail
+      if (prevAdminPassword === undefined) delete process.env.ELSA_ADMIN_PASSWORD
+      else process.env.ELSA_ADMIN_PASSWORD = prevAdminPassword
+    }
   })
 })

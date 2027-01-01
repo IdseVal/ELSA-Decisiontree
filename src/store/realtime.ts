@@ -343,6 +343,14 @@ export function openRealtimeBroker(options?: { now?: () => number; sweepMs?: num
   return {
     async subscribe(opts) {
       const { treeId, sinceRevision, currentRevision, buildSnapshot, send, close } = opts
+      if (disposed) {
+        try {
+          close()
+        } catch {
+          return { clientId: opts.clientId, unsubscribe: () => {} }
+        }
+        return { clientId: opts.clientId, unsubscribe: () => {} }
+      }
       const actor = toActorSummary(opts.account)
       const channel = channelOf(treeId)
 
@@ -417,7 +425,8 @@ export function openRealtimeBroker(options?: { now?: () => number; sweepMs?: num
         }
       }
 
-      if (sub.closed) {
+      if (disposed || sub.closed) {
+        safeClose(sub)
         detachSubscriber(treeId, sub)
         return { clientId, unsubscribe: () => detachSubscriber(treeId, sub) }
       }

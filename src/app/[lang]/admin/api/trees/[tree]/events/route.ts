@@ -20,6 +20,17 @@ export const runtime = 'nodejs'
 
 const ENCODER = new TextEncoder()
 const PING_FRAME = ENCODER.encode(': ping\n\n')
+const SHUTTING_DOWN = Symbol.for('elsa.shuttingDown')
+
+function isShuttingDown(): boolean {
+  return (globalThis as Record<symbol, unknown>)[SHUTTING_DOWN] === true
+}
+
+function shutdownAbortError(): Error {
+  const error = new Error('Server shutting down')
+  error.name = 'AbortError'
+  return error
+}
 
 const SSE_HEADERS: Readonly<Record<string, string>> = {
   'Content-Type': 'text/event-stream; charset=utf-8',
@@ -91,7 +102,10 @@ export async function GET(
         const active = controller
         controller = null
         try {
-          active.close()
+          // On SIGTERM/SIGINT, erroring with AbortError triggers Next.js pipeToNodeResponse's
+          // silent res.destroy() path so HTTP/1.1 keep-alive sockets release immediately.
+          if (isShuttingDown()) active.error(shutdownAbortError())
+          else active.close()
         } catch {
           return
         }
@@ -157,7 +171,7 @@ export async function GET(
       throw error
     }
 
-    if (request.signal.aborted) {
+    if (cleaned || request.signal.aborted) {
       cleanup()
     } else {
       request.signal.addEventListener('abort', cleanup, { once: true })
@@ -202,7 +216,8 @@ export async function GET(
         if (cleaned) {
           controller = null
           try {
-            c.close()
+            if (isShuttingDown()) c.error(shutdownAbortError())
+            else c.close()
           } catch {
             return
           }

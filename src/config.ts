@@ -16,11 +16,45 @@ export type Environment = Readonly<Record<string, string | undefined>>
  * directory, which is what 17.3 forbids.
  */
 const STORE = Symbol.for('elsa.store')
-const held = globalThis as typeof globalThis & { [STORE]?: Promise<Store> }
+const RESOLVED_STORE = Symbol.for('elsa.store.resolved')
+const SHUTDOWN_HOOK = Symbol.for('elsa.realtime.shutdown')
+const SHUTTING_DOWN = Symbol.for('elsa.shuttingDown')
+const held = globalThis as typeof globalThis & {
+  [STORE]?: Promise<Store>
+  [RESOLVED_STORE]?: Store
+  [SHUTDOWN_HOOK]?: boolean
+  [SHUTTING_DOWN]?: boolean
+}
+
+function registerRealtimeShutdown(): void {
+  if (held[SHUTDOWN_HOOK]) return
+  held[SHUTDOWN_HOOK] = true
+  // Next.js standalone production SIGTERM/SIGINT calls http.Server.close() without
+  // closeAllConnections(), so open SSE streams must close immediately for graceful exit.
+  const disposeRealtime = (): void => {
+    held[SHUTTING_DOWN] = true
+    if (!held[STORE]) return
+    if (held[RESOLVED_STORE]) {
+      held[RESOLVED_STORE].realtime.dispose()
+      return
+    }
+    void held[STORE].then((s) => s.realtime.dispose()).catch(() => undefined)
+  }
+  process.prependOnceListener('SIGTERM', disposeRealtime)
+  process.prependOnceListener('SIGINT', disposeRealtime)
+}
 
 /** The store of this process, opened on first use (application.md 17.5). */
 export function store(): Promise<Store> {
-  held[STORE] ??= openConfiguredStore()
+  if (!held[STORE]) {
+    held[RESOLVED_STORE] = undefined
+    registerRealtimeShutdown()
+    const opening = openConfiguredStore().then((opened) => {
+      if (held[STORE] === opening) held[RESOLVED_STORE] = opened
+      return opened
+    })
+    held[STORE] = opening
+  }
   return held[STORE]
 }
 
