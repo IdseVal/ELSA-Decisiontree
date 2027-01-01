@@ -5656,11 +5656,11 @@ body:has([data-editor-graph-stage]) main {
   max-width: 10.5rem;
   padding: 2px 8px 2px 3px;
   border-radius: 999px;
-  border: 1px solid var(--elsa-rule-soft, var(--rule));
-  background: var(--elsa-surface, #fff);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), inset 0 1px 0 var(--bezel-highlight, rgb(255 255 255 / 0.8));
+  border: 1px solid var(--rule-soft);
+  background: var(--elsa-surface);
+  box-shadow: var(--elevation-soft), inset 0 1px 0 var(--bezel-highlight);
   color: var(--elsa-text);
-  font-family: var(--font-body);
+  font-family: var(--elsa-font-body);
   font-size: 11.5px;
   line-height: 1.2;
   white-space: nowrap;
@@ -5673,8 +5673,8 @@ body:has([data-editor-graph-stage]) main {
   width: 18px;
   height: 18px;
   border-radius: 999px;
-  background: var(--elsa-wash-secondary, rgb(21 154 47 / 0.12));
-  color: var(--elsa-accent-secondary-read, var(--elsa-accent-secondary));
+  background: var(--wash-secondary);
+  color: var(--accent-secondary-read);
   font-size: 10px;
   font-weight: 600;
   flex: none;
@@ -5691,7 +5691,7 @@ body:has([data-editor-graph-stage]) main {
   width: 6px;
   height: 6px;
   border-radius: 999px;
-  background: var(--elsa-accent-secondary, #159a2f);
+  background: var(--elsa-accent-secondary);
   flex: none;
 }
 
@@ -5716,8 +5716,8 @@ body:has([data-editor-graph-stage]) main {
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
-  border: 1px solid var(--elsa-rule);
-  background: var(--elsa-bezel-shell, #f5f6f8);
+  border: 1px solid var(--rule);
+  background: var(--bezel-shell);
   color: var(--elsa-text-muted);
   font-size: 11px;
   line-height: 1.2;
@@ -5726,7 +5726,7 @@ body:has([data-editor-graph-stage]) main {
 
 .editor-presence-state--offline {
   border-color: var(--elsa-danger);
-  color: var(--elsa-danger-read, var(--elsa-danger));
+  color: var(--danger-read);
 }
 
 .editor-field--peer {
@@ -5750,10 +5750,10 @@ body:has([data-editor-graph-stage]) main {
   padding: 2px 7px;
   border-radius: 999px;
   border: 1px solid var(--elsa-accent-secondary);
-  background: var(--elsa-surface, #fff);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.08);
+  background: var(--elsa-surface);
+  box-shadow: var(--elevation-soft);
   color: var(--elsa-text);
-  font-family: var(--font-body);
+  font-family: var(--elsa-font-body);
   font-size: 11px;
   font-weight: 500;
   line-height: 1.2;
@@ -5778,10 +5778,10 @@ body:has([data-editor-graph-stage]) main {
   padding: 2px 7px;
   border-radius: 999px;
   border: 1px solid var(--elsa-accent-secondary);
-  background: var(--elsa-surface, #fff);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
+  background: var(--elsa-surface);
+  box-shadow: var(--elevation-soft);
   color: var(--elsa-text);
-  font-family: var(--font-body);
+  font-family: var(--elsa-font-body);
   font-size: 10px;
   font-weight: 600;
   line-height: 1.2;
@@ -5794,11 +5794,5 @@ body:has([data-editor-graph-stage]) main {
   }
   .editor-presence-pill {
     padding: 2px 5px 2px 2px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .editor-presence-dot--typing {
-    animation: none;
   }
 }

@@ -230,6 +230,17 @@ test('security & privacy on standalone server: auth/RBAC/CSRF, SSE headers, and 
 
   ac.abort()
   await reader.cancel().catch(() => undefined)
+  expect(
+    (
+      await api(anna.page, anna.cookie, 'POST', `/trees/${TREE_ID}/presence`, {
+        clientId: 'anna-sample-02',
+        nodeId: null,
+        keyPath: null,
+        typing: false,
+        leave: true,
+      })
+    ).status(),
+  ).toBe(204)
 
   const serialized = JSON.stringify(frames, null, 2)
   expect(serialized).not.toContain(ANNA.email)
