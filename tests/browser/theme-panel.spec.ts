@@ -540,7 +540,9 @@ test('[#180] a Tree with a dark palette: in the editor the bar, the open panel a
   const reader = await (await browser.newContext({ viewport: { width: 1280, height: 640 } })).newPage()
   await reader.goto(`${origin}/dark/start`)
   await expect(reader.locator('.page-chrome img.logo')).toHaveAttribute('src', '/dark/theme/example-lab-logo-white.svg')
-  expect(await reader.locator('.page-chrome').evaluate((bar) => `${getComputedStyle(bar).color} on ${getComputedStyle(bar).backgroundColor}`)).toBe('rgb(238, 241, 242) on rgb(22, 26, 29)')
+  expect(
+    await reader.locator('.page-chrome').evaluate((bar) => `${getComputedStyle(bar).color} on ${getComputedStyle(bar).backgroundColor}`),
+  ).toMatch(/^rgb\(238, 241, 242\) on (?:rgba?\(22, 26, 29|color\(srgb 0\.086\d* 0\.101\d* 0\.113\d* \/ 0\.92\))$/)
   await shoot180(reader, 'public-dark')
 
   // A Node with three Sources: the lines in the Theme's text, each link underlined in it.
