@@ -2369,7 +2369,7 @@ fieldset:disabled .admin-submit {
   margin-left: auto;
 }
 
-@media (max-width: 1279px) {
+@media (max-width: 1439px) {
   header.editor-chrome {
     padding-inline: 12px;
     gap: 8px;
@@ -2547,6 +2547,10 @@ fieldset:disabled .admin-submit {
 
   header.preview-chrome .authors-room {
     display: none;
+  }
+
+  header.preview-chrome .tree-title[data-clamp] {
+    -webkit-line-clamp: 1;
   }
 
   header.admin-chrome:has(.admin-nav) .language-switch,
@@ -5873,7 +5877,7 @@ body:has([data-editor-graph-stage]) main {
   overflow: hidden;
 }
 
-@media (max-width: 1279px) {
+@media (max-width: 1439px) {
   .editor-chrome .view-toggle-label {
     display: none;
   }
