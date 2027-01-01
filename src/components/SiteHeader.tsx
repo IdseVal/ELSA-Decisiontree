@@ -55,7 +55,7 @@ export function SiteHeader({
         )}
       </div>
       {authors}
-      <div className="page-controls flex min-w-0 items-center gap-2 sm:gap-2.5">
+      <div className="page-controls flex shrink-0 items-center gap-2 sm:gap-2.5">
         {controls}
         {logout}
       </div>
