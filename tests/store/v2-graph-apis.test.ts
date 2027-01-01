@@ -9,9 +9,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { GET as publicGraphRoute } from '../../src/app/[lang]/[tree]/graph.json/route.ts'
+import { GET as publicNodeDetailRoute } from '../../src/app/[lang]/[tree]/node.json/route.ts'
 import { GET as externalTreesRoute } from '../../src/app/[lang]/admin/api/external-targets/route.ts'
 import { GET as externalNodesRoute } from '../../src/app/[lang]/admin/api/external-targets/[tree]/nodes/route.ts'
 import { GET as adminGraphRoute } from '../../src/app/[lang]/admin/api/trees/[tree]/graph/route.ts'
+import { GET as adminNodeRoute } from '../../src/app/[lang]/admin/api/trees/[tree]/nodes/[node]/route.ts'
 import { GET as schemaRoute } from '../../src/app/[lang]/schemas/[file]/route.ts'
 import { pageGraph, startPageGraph } from '../../src/findability/jsonld.ts'
 import { llmsTxt } from '../../src/findability/llms.ts'
@@ -24,6 +26,7 @@ import {
   formatTrailParam,
   graphHref,
   MAX_TRAIL_ENTRIES,
+  nodeDetailHref,
   parseTrailParam,
   pushTrailEntry,
   resolveBackTarget,
@@ -190,16 +193,20 @@ describe('Store.graphTopology & public /<tree-id>/graph.json route', () => {
     expect(topo.format).toBe('elsa-graph-topology/1')
     expect(topo.treeId).toBe('ai-act-applicability-agrifood')
     expect(topo.hasStartPage).toBe(true)
-    // 9 step + 4 terminal = 13 main nodes; all 49 explanation nodes excluded
+    // 9 step + 4 terminal = 13 main nodes; all 49 explanation nodes excluded from top-level nodes
     expect(topo.nodes).toHaveLength(13)
-    expect(topo.nodes.find((n) => n.id === 'annex-i-legislation')?.optionCount).toBe(20)
-    expect(topo.nodes.find((n) => n.id === 'annex-i-legislation')?.hasMainImage).toBe(true)
+    const annexNode = topo.nodes.find((n) => n.id === 'annex-i-legislation')!
+    expect(annexNode.optionCount).toBe(20)
+    expect(annexNode.options).toHaveLength(20)
+    expect(annexNode.options[0]).toMatchObject({ index: 0, target: expect.any(String), title: expect.any(Object) })
+    expect(annexNode.hasMainImage).toBe(true)
+    expect(annexNode.mainImageFile).toBeTruthy()
+    expect(topo.nodes.some((n) => n.id === 'annex-i-toys')).toBe(false)
 
     const serialised = JSON.stringify(topo)
-    expect(serialised).not.toContain('description')
-    expect(serialised).not.toContain('explainers')
-    expect(serialised).not.toContain('sources')
-    expect(serialised).not.toContain('annex-i-toys')
+    expect(serialised).not.toContain('"description"')
+    expect(serialised).not.toContain('"explainers"')
+    expect(serialised).not.toContain('"sources"')
 
     const liveExt = topo.edges.filter((e) => e.target.kind === 'external')
     expect(liveExt).toHaveLength(2)
@@ -261,6 +268,98 @@ describe('Store.graphTopology & public /<tree-id>/graph.json route', () => {
       expect(missing.status, hiddenOrMissing).toBe(404)
       expect(missing.headers.get('set-cookie')).toBeNull()
     }
+  })
+
+  test('GET /<tree-id>/node.json?id=<node-id> serves single-Node detail with asides & externalTargets, zero cookies, and 404 for hidden/unknown/explanation', async () => {
+    expect(nodeDetailHref('ai-act-applicability-agrifood', 'high-risk')).toBe(
+      '/ai-act-applicability-agrifood/node.json?id=high-risk',
+    )
+
+    const ok = await publicNodeDetailRoute(
+      new Request('http://localhost/ai-act-applicability-agrifood/node.json?id=high-risk'),
+      { params: Promise.resolve({ lang: 'en', tree: 'ai-act-applicability-agrifood' }) },
+    )
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('content-type')).toBe('application/json; charset=utf-8')
+    expect(ok.headers.get('cache-control')).toBe('public, max-age=60')
+    expect(ok.headers.get('access-control-allow-origin')).toBe('*')
+    expect(ok.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(ok.headers.get('set-cookie')).toBeNull()
+
+    const detail = await ok.json()
+    expect(detail).toMatchObject({
+      format: 'elsa-graph-node/1',
+      treeId: 'ai-act-applicability-agrifood',
+      node: { id: 'high-risk', kind: 'step' },
+    })
+    expect(detail.externalTargets['ethics-data-governance:start']).toMatchObject({
+      status: 'available',
+      treeId: 'ethics-data-governance',
+      nodeId: 'start',
+    })
+
+    const withAsides = await publicNodeDetailRoute(
+      new Request('http://localhost/ai-act-applicability-agrifood/node.json?id=annex-i-legislation'),
+      { params: Promise.resolve({ lang: 'en', tree: 'ai-act-applicability-agrifood' }) },
+    )
+    expect(withAsides.status).toBe(200)
+    const asidePayload = await withAsides.json()
+    expect(Object.keys(asidePayload.asides).length).toBe(20)
+
+    const cases: Array<[string, string]> = [
+      ['hidden-draft', 'start'],
+      ['no-such-tree', 'start'],
+      ['ethics-data-governance', 'farm-data-rights'],
+      ['ethics-data-governance', 'missing-node'],
+      ['ethics-data-governance', ''],
+    ]
+    for (const [tree, id] of cases) {
+      const url = id ? `http://localhost/${tree}/node.json?id=${encodeURIComponent(id)}` : `http://localhost/${tree}/node.json`
+      const missing = await publicNodeDetailRoute(new Request(url), {
+        params: Promise.resolve({ lang: 'en', tree }),
+      })
+      expect(missing.status, `${tree}:${id}`).toBe(404)
+      expect(missing.headers.get('set-cookie')).toBeNull()
+    }
+  })
+
+  test('GET /admin/api/trees/<t>/nodes/<n> emits NodeDetailPayload fields alongside violations & titles with auth + RBAC', async () => {
+    const unauth = await adminNodeRoute(
+      new Request('http://localhost/admin/api/trees/hidden-draft/nodes/start'),
+      { params: Promise.resolve({ tree: 'hidden-draft', node: 'start' }) },
+    )
+    expect(unauth.status).toBe(401)
+
+    const forbidden = await adminNodeRoute(
+      new Request('http://localhost/admin/api/trees/hidden-draft/nodes/start', {
+        headers: { cookie: outsiderCookie },
+      }),
+      { params: Promise.resolve({ tree: 'hidden-draft', node: 'start' }) },
+    )
+    expect(forbidden.status).toBe(403)
+
+    const allowed = await adminNodeRoute(
+      new Request('http://localhost/admin/api/trees/hidden-draft/nodes/start', {
+        headers: { cookie: creatorCookie },
+      }),
+      { params: Promise.resolve({ tree: 'hidden-draft', node: 'start' }) },
+    )
+    expect(allowed.status).toBe(200)
+    expect(allowed.headers.get('cache-control')).toBe('no-store')
+    expect(allowed.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+    const payload = await allowed.json()
+    expect(payload).toMatchObject({
+      format: 'elsa-graph-node/1',
+      treeId: 'hidden-draft',
+      node: { id: 'start' },
+      asides: {},
+      violations: expect.any(Array),
+      titles: expect.any(Object),
+    })
+    expect(payload.externalTargets['ethics-data-governance:start']).toMatchObject({
+      status: 'available',
+      treeId: 'ethics-data-governance',
+    })
   })
 })
 

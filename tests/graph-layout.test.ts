@@ -71,6 +71,7 @@ function stepNode(id: string, position?: { x: number; y: number }): GraphTopolog
     title: { en: `Step ${id}` },
     ...(position ? { position } : {}),
     optionCount: 0,
+    options: [],
     hasMainImage: false,
   }
 }
@@ -216,6 +217,7 @@ describe('layoutGraphTopology', () => {
       title: { en: `Decision step ${i + 1}` },
       ...(i >= 21 ? { terminalLabel: { en: `Outcome ${i - 20}` } } : {}),
       optionCount: i % 4,
+      options: [],
       hasMainImage: i % 3 === 0,
     }))
     const edges: GraphTopologyEdge[] = []

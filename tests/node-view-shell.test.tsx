@@ -69,6 +69,7 @@ const MINI_TOPOLOGY: GraphTopology = {
       title: { en: 'Start node', nl: 'Startstap' },
       terminalLabel: { en: 'End', nl: 'Einde' },
       optionCount: 0,
+      options: [],
       hasMainImage: false,
     },
   ],

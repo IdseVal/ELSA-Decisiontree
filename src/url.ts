@@ -216,6 +216,10 @@ export function graphHref(treeId: string): string {
   return `/${treeId}/graph.json`
 }
 
+export function nodeDetailHref(treeId: string, nodeId: string): string {
+  return `/${treeId}/node.json?id=${encodeURIComponent(nodeId)}`
+}
+
 export const SCHEMA_HREF = '/schemas/elsa-graph-1.json'
 
 function href(a: PageAddress, ids: string[]): string {

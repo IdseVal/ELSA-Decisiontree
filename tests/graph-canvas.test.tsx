@@ -52,6 +52,10 @@ const SAMPLE_TOPOLOGY: GraphTopology = {
       kind: 'step',
       title: { en: 'Stakeholder transparency', nl: 'Transparantie belanghebbenden' },
       optionCount: 2,
+      options: [
+        { index: 0, target: 'opt-1' as NodeId, title: { en: 'Option 1', nl: 'Optie 1' } },
+        { index: 1, target: 'opt-2' as NodeId, title: { en: 'Option 2', nl: 'Optie 2' } },
+      ],
       hasMainImage: true,
     },
     {
@@ -60,6 +64,7 @@ const SAMPLE_TOPOLOGY: GraphTopology = {
       title: { en: 'Governance complete', nl: 'Governance compleet' },
       terminalLabel: { en: 'Ready', nl: 'Gereed' },
       optionCount: 0,
+      options: [],
       hasMainImage: false,
     },
   ],

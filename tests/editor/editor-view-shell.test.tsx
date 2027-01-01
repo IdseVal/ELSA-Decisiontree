@@ -80,8 +80,8 @@ const sampleTopology: GraphTopology = {
   hasStartPage: false,
   title: { en: 'Demo graph' },
   nodes: [
-    { id: 'start' as NodeId, kind: 'step', title: { en: 'Root step' }, optionCount: 0, hasMainImage: false },
-    { id: 'step-2' as NodeId, kind: 'terminal', title: { en: 'Step two' }, optionCount: 0, hasMainImage: false },
+    { id: 'start' as NodeId, kind: 'step', title: { en: 'Root step' }, optionCount: 0, options: [], hasMainImage: false },
+    { id: 'step-2' as NodeId, kind: 'terminal', title: { en: 'Step two' }, optionCount: 0, options: [], hasMainImage: false },
   ],
   edges: [
     {
