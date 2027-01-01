@@ -30,13 +30,27 @@ import { useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LiveBubbleShapeContext } from '../components/bubble-shape-context.ts'
 import { SlideGate } from '../components/slide-gate.ts'
-import type { BubbleShapeConfig, DraftNode, Violation } from '../tree/types.ts'
+import type { ClientId, PresenceEntry, RealtimeEvent } from '../store/realtime.ts'
+import type { BubbleShapeConfig, DraftNode, LocalisedText, Manifest, StartPage, Violation } from '../tree/types.ts'
 import { fieldValues, keyOf } from './fields.ts'
 import { ExplainerSheet } from './ExplainerSheet.tsx'
 import { LoginForm, type LoginWords } from './LoginForm.tsx'
 import type { EditorWords } from './mode.ts'
 import { WriteQueue, type QueueState, type Write } from './queue.ts'
-import { sendChange, type Answer, type Change, type WriteResponse } from './writes.ts'
+import {
+  createClientId,
+  normalizePresenceNodeId,
+  RealtimeClient,
+  type ConnectionStatus,
+} from './realtime-client.ts'
+import {
+  clearActiveClientId,
+  sendChange,
+  setActiveClientId,
+  type Answer,
+  type Change,
+  type WriteResponse,
+} from './writes.ts'
 
 /** How long the saved time, an accent outline and `changedElsewhere` stay (29.3, 29.7). */
 const SHOWN_MS = 5_000
@@ -89,6 +103,14 @@ export interface EditorApi {
   setTree(change: Partial<TreeState>): void
   bubbleShape: BubbleShapeConfig | undefined
   setBubbleShape(shape: BubbleShapeConfig | undefined): void
+  manifest: Manifest | undefined
+  presence: readonly PresenceEntry[]
+  presenceAt(nodeId: string, keyPath?: string): readonly PresenceEntry[]
+  connectionStatus: ConnectionStatus
+  reportTyping(nodeId: string, keyPath: string): void
+  draggingNodeId: string | null
+  setDraggingNode(nodeId: string | null): void
+  structuralVersion: number
 }
 
 /** **[#142]** The whole Tree's state of 22.3's `tree`, and whether the public routes serve it (18.3). */
@@ -127,6 +149,10 @@ export function Editor({
   violations: initialViolations,
   tree: initialTree,
   initialBubbleShape,
+  initialManifest,
+  currentNodeId,
+  currentAccountId,
+  fallbackHref,
   children,
 }: {
   treeId: string
@@ -150,15 +176,24 @@ export function Editor({
   /** The Tree's state at load (22.1). */
   tree: TreeState
   initialBubbleShape?: BubbleShapeConfig
+  initialManifest?: Manifest
+  currentNodeId?: string
+  currentAccountId?: string
+  fallbackHref?: string
   children: ReactNode
 }) {
   const router = useRouter()
+  const localClientId = useRef<ClientId>(createClientId())
   const [nodes, setNodes] = useState(initialNodes)
+  const [manifest, setManifest] = useState<Manifest | undefined>(initialManifest)
   const [advisory, setAdvisory] = useState<Record<string, Violation[]>>(() => byNode(initialViolations))
   const [refusals, setRefusals] = useState<Record<string, Refused>>({})
   const [notEditable, setNotEditable] = useState<string | null>(null)
+  const [deletedNotice, setDeletedNotice] = useState(false)
   const [tree, setTreeState] = useState(initialTree)
-  const [bubbleShape, setBubbleShape] = useState<BubbleShapeConfig | undefined>(initialBubbleShape)
+  const [bubbleShape, setBubbleShape] = useState<BubbleShapeConfig | undefined>(
+    initialBubbleShape ?? initialManifest?.theme?.bubbleShape,
+  )
   const [changed, setChanged] = useState<Record<string, number>>({})
   const [changedUntil, setChangedUntil] = useState(0)
   const [sessionExpired, setSessionExpired] = useState(false)
@@ -168,14 +203,40 @@ export function Editor({
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const [pictureRefused, setPictureRefused] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
+  const [structuralVersion, setStructuralVersion] = useState(0)
+  const [presence, setPresence] = useState<readonly PresenceEntry[]>([])
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting')
+  const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null)
   const [explainer, setExplainer] = useState<{ nodeId: string; id: string } | null>(null)
   const openExplainer = useCallback((nodeId: string, id: string) => setExplainer({ nodeId, id }), [])
   const [, tick] = useState(0)
-  // The latest Nodes, for the diff of 29.7 inside the queue's callback.
   const known = useRef(initialNodes)
   known.current = nodes
-  // **[#234]** The highest revision the page has seen, drawn or answered: no render older than it replaces a Node.
+  const manifestRef = useRef(manifest)
+  manifestRef.current = manifest
+  const focusedRef = useRef(focused)
+  focusedRef.current = focused
   const seen = useRef(revision)
+  const pendingStructuralRefresh = useRef(false)
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const realtimeRef = useRef<RealtimeClient | null>(null)
+
+  const scheduleStructuralRefresh = useCallback(() => {
+    if (focusedRef.current !== null || queue.current?.busy()) {
+      pendingStructuralRefresh.current = true
+      return
+    }
+    pendingStructuralRefresh.current = false
+    if (refreshTimer.current !== null) clearTimeout(refreshTimer.current)
+    refreshTimer.current = setTimeout(() => {
+      refreshTimer.current = null
+      if (focusedRef.current !== null || queue.current?.busy()) {
+        pendingStructuralRefresh.current = true
+        return
+      }
+      router.refresh()
+    }, 150)
+  }, [router])
 
   const apply = useCallback(
     (write: Write, answer: Answer): void => {
@@ -203,6 +264,10 @@ export function Editor({
           next[node.id] = node
         }
         setNodes(next)
+        if (response.manifest !== undefined) {
+          setManifest(response.manifest)
+          setBubbleShape(response.manifest.theme?.bubbleShape)
+        }
         if (write.nodeId === '') {
           setAdvisory((held) => ({ ...held, manifest: response.violations }))
         } else {
@@ -253,15 +318,188 @@ export function Editor({
     })
   }
 
-  // **[#234]** The page drawn again -- `router.refresh()` after a history step (42.8) -- from a draft
-  // newer than any response: its Nodes replace the page's, and every field not being edited, with
-  // no write waiting, shows the store's value (29.7). An operation's own refresh is no newer.
+  useEffect(() => {
+    const id = localClientId.current
+    setActiveClientId(id)
+    return () => clearActiveClientId(id)
+  }, [])
+
+  const handleRealtimeEvent = useCallback(
+    (event: RealtimeEvent): void => {
+      switch (event.type) {
+        case 'connected': {
+          if (event.catchUp === 'up-to-date') {
+            seen.current = Math.max(seen.current, event.serverRevision)
+          }
+          setPresence(
+            event.presence.filter(
+              (entry) =>
+                entry.clientId !== localClientId.current &&
+                (currentAccountId === undefined || entry.accountId !== currentAccountId),
+            ),
+          )
+          return
+        }
+        case 'presence': {
+          setPresence(
+            event.presence.filter(
+              (entry) =>
+                entry.clientId !== localClientId.current &&
+                (currentAccountId === undefined || entry.accountId !== currentAccountId),
+            ),
+          )
+          return
+        }
+        case 'revoked': {
+          setPresence([])
+          return
+        }
+        case 'draft-updated': {
+          if (event.revision <= seen.current) return
+          seen.current = event.revision
+
+          if (event.originClientId === localClientId.current) {
+            if (event.manifest !== undefined) {
+              setManifest(event.manifest)
+              setBubbleShape(event.manifest.theme?.bubbleShape)
+            }
+            setTreeState(event.tree)
+            return
+          }
+
+          const now = Date.now()
+          const marks: Record<string, number> = {}
+          const prevNodes = known.current
+          let nextNodes: Record<string, DraftNode>
+
+          if (event.scope === 'snapshot') {
+            nextNodes = { ...event.nodes }
+            setAdvisory(cloneViolationsMap(event.violationsByNode))
+          } else {
+            nextNodes = { ...prevNodes }
+            for (const [id, node] of Object.entries(event.nodes)) {
+              nextNodes[id] = node
+            }
+            for (const deletedId of event.deletedNodeIds) {
+              delete nextNodes[deletedId]
+            }
+            setAdvisory((held) => {
+              const out = { ...held }
+              for (const [file, list] of Object.entries(event.violationsByNode)) {
+                out[file] = [...list]
+              }
+              for (const deletedId of event.deletedNodeIds) {
+                delete out[deletedId]
+              }
+              return out
+            })
+          }
+
+          for (const [id, nextNode] of Object.entries(event.nodes)) {
+            const prevNode = prevNodes[id]
+            if (!prevNode) continue
+            const was = fieldValues(prevNode)
+            const is = fieldValues(nextNode)
+            for (const [keyPath, value] of Object.entries(is)) {
+              if (was[keyPath] !== value && !queue.current!.hasWrite(id, keyPath)) {
+                marks[keyOf(id, keyPath)] = now + SHOWN_MS
+              }
+            }
+          }
+
+          if (event.manifest !== undefined) {
+            diffStartPage(
+              manifestRef.current?.startPage,
+              event.manifest.startPage,
+              (nodeId, keyPath) => queue.current!.hasWrite(nodeId, keyPath),
+              now + SHOWN_MS,
+              marks,
+            )
+            setManifest(event.manifest)
+            setBubbleShape(event.manifest.theme?.bubbleShape)
+          }
+
+          known.current = nextNodes
+          setNodes(nextNodes)
+          setTreeState(event.tree)
+
+          if (Object.keys(marks).length > 0) {
+            setChanged((held) => ({ ...held, ...marks }))
+            setChangedUntil(now + SHOWN_MS)
+          }
+
+          setVersion((v) => v + 1)
+
+          if (event.structural) {
+            setStructuralVersion((v) => v + 1)
+            scheduleStructuralRefresh()
+          }
+
+          const currentDeleted =
+            currentNodeId !== undefined &&
+            (event.deletedNodeIds.includes(currentNodeId) ||
+              (event.scope === 'snapshot' && !(currentNodeId in event.nodes)))
+          if (currentDeleted) {
+            setDeletedNotice(true)
+            void queue.current!.flushAll().then(() => {
+              if (fallbackHref && typeof window !== 'undefined') window.location.assign(fallbackHref)
+            })
+          }
+          return
+        }
+        default: {
+          const exhaustive: never = event
+          return exhaustive
+        }
+      }
+    },
+    [currentAccountId, currentNodeId, fallbackHref, scheduleStructuralRefresh],
+  )
+
+  const handleRealtimeEventRef = useRef(handleRealtimeEvent)
+  handleRealtimeEventRef.current = handleRealtimeEvent
+
+  useEffect(() => {
+    const client = new RealtimeClient({
+      treeId,
+      clientId: localClientId.current,
+      getSeenRevision: () => seen.current,
+      onEvent: (event) => handleRealtimeEventRef.current(event),
+      onStatus: setConnectionStatus,
+      onAuthRequired: () => setSessionExpired(true),
+      onRevoked: (reason) => {
+        setPresence([])
+        setNotEditable(reason)
+      },
+    })
+    realtimeRef.current = client
+    client.start()
+    return () => {
+      client.stop()
+      if (realtimeRef.current === client) realtimeRef.current = null
+      if (refreshTimer.current !== null) {
+        clearTimeout(refreshTimer.current)
+        refreshTimer.current = null
+      }
+    }
+  }, [treeId])
+
+  useEffect(() => {
+    if (focused === null && !queueState.saving && pendingStructuralRefresh.current) {
+      scheduleStructuralRefresh()
+    }
+  }, [focused, queueState.saving, scheduleStructuralRefresh])
+
   useEffect(() => {
     if (revision <= seen.current) return
     seen.current = revision
     setNodes((held) => ({ ...held, ...initialNodes }))
+    if (initialManifest !== undefined) {
+      setManifest(initialManifest)
+      setBubbleShape(initialManifest.theme?.bubbleShape)
+    }
     setVersion((v) => v + 1)
-  }, [initialNodes, revision])
+  }, [initialNodes, initialManifest, revision])
 
   useEffect(() => {
     setBubbleShape(initialBubbleShape)
@@ -335,10 +573,13 @@ export function Editor({
       },
       hasWrite: (nodeId, keyPath) => queue.current!.hasWrite(nodeId, keyPath),
       settle: () => queue.current!.flushAll(),
-      setCurrent: setFocused,
+      setCurrent: (field) => {
+        focusedRef.current = field
+        setFocused(field)
+        realtimeRef.current?.reportFocus(field ? field.nodeId : null, field ? field.keyPath : null)
+      },
       refuseLocally: (nodeId, keyPath, violation) => {
         setLastEdited({ nodeId, keyPath })
-        // The older value the field still had waiting would be saved behind the refused one.
         queue.current!.drop(nodeId, keyPath)
         setRefusals((held) => ({ ...held, [keyOf(nodeId, keyPath)]: { violations: [violation], code: 'blocking', local: true } }))
       },
@@ -348,8 +589,44 @@ export function Editor({
       setTree: (change) => setTreeState((held) => ({ ...held, ...change })),
       bubbleShape,
       setBubbleShape,
+      manifest,
+      presence,
+      presenceAt: (nodeId, keyPath) => {
+        const normalized = normalizePresenceNodeId(nodeId)
+        if (normalized === null) return []
+        return presence.filter(
+          (entry) => entry.nodeId === normalized && (keyPath === undefined || entry.keyPath === keyPath),
+        )
+      },
+      connectionStatus,
+      reportTyping: (nodeId, keyPath) => {
+        if (notEditable !== null) return
+        realtimeRef.current?.reportTyping(nodeId, keyPath)
+      },
+      draggingNodeId,
+      setDraggingNode: setDraggingNodeId,
+      structuralVersion,
     }),
-    [treeId, lang, words, notEditable, nodes, version, focusKey, advisory, refusals, changed, openExplainer, tree, bubbleShape],
+    [
+      treeId,
+      lang,
+      words,
+      notEditable,
+      nodes,
+      version,
+      focusKey,
+      advisory,
+      refusals,
+      changed,
+      openExplainer,
+      tree,
+      bubbleShape,
+      manifest,
+      presence,
+      connectionStatus,
+      draggingNodeId,
+      structuralVersion,
+    ],
   )
 
   const liveBubbleShape = useMemo(() => ({ shape: bubbleShape }), [bubbleShape])
@@ -367,6 +644,7 @@ export function Editor({
   const indicator: IndicatorState = {
     queue: queueState,
     notEditable,
+    deletedNotice,
     changedElsewhere: changedUntil > Date.now(),
     message: current ? api.violationsAt(current.nodeId, current.keyPath)[0] ?? null : null,
     refusedCode: current ? (refusals[keyOf(current.nodeId, current.keyPath)]?.code ?? null) : null,
@@ -393,6 +671,7 @@ export function Editor({
                 onSuccess={() => {
                   setSessionExpired(false)
                   queue.current!.resume()
+                  realtimeRef.current?.reconnectNow()
                 }}
               />
               <a className="admin-link" href={adminHref}>
@@ -409,6 +688,7 @@ export function Editor({
 interface IndicatorState {
   queue: QueueState
   notEditable: string | null
+  deletedNotice: boolean
   changedElsewhere: boolean
   /** The first violation at the field being edited, if any (28.4, 29.4). */
   message: Violation | null
@@ -425,7 +705,7 @@ const IndicatorContext = createContext<IndicatorState | null>(null)
 export function SaveIndicator({ words }: { words: EditorWords }) {
   const state = useContext(IndicatorContext)
   if (!state) throw new Error('outside the Editor')
-  const { queue, notEditable, changedElsewhere, message, refusedCode, pictureRefused } = state
+  const { queue, notEditable, deletedNotice, changedElsewhere, message, refusedCode, pictureRefused } = state
   const refused = message !== null && !(message.advisory ?? true)
   const notSaved = notEditable !== null || queue.failure !== null || refused || refusedCode !== null || pictureRefused !== null
   const recent = queue.savedAt !== null && queue.savedAt + SHOWN_MS > Date.now()
@@ -440,6 +720,7 @@ export function SaveIndicator({ words }: { words: EditorWords }) {
   else word = ''
 
   const parts: ReactNode[] = []
+  if (deletedNotice) parts.push(words.collaboratorNodeDeleted)
   if (notEditable !== null) parts.push(`${words.notEditable} (${notEditable})`)
   if (queue.failure !== null) {
     parts.push(
@@ -478,4 +759,38 @@ function byNode(violations: Violation[]): Record<string, Violation[]> {
   const out: Record<string, Violation[]> = {}
   for (const violation of violations) (out[violation.file] ??= []).push(violation)
   return out
+}
+
+function cloneViolationsMap(
+  violationsByNode: Readonly<Record<string, readonly Violation[]>>,
+): Record<string, Violation[]> {
+  const out: Record<string, Violation[]> = {}
+  for (const [file, list] of Object.entries(violationsByNode)) out[file] = [...list]
+  return out
+}
+
+function diffStartPage(
+  before: StartPage | undefined,
+  after: StartPage | undefined,
+  hasWrite: (nodeId: string, keyPath: string) => boolean,
+  until: number,
+  marks: Record<string, number>,
+): void {
+  if (!before || !after) return
+  const checkLoc = (prefix: string, prev: LocalisedText | undefined, next: LocalisedText | undefined): void => {
+    const langs = new Set([...Object.keys(prev ?? {}), ...Object.keys(next ?? {})])
+    for (const lang of langs) {
+      const kp = `${prefix}.${lang}`
+      if ((prev?.[lang] ?? '') !== (next?.[lang] ?? '') && !hasWrite('', kp)) {
+        marks[keyOf('', kp)] = until
+      }
+    }
+  }
+  checkLoc('startPage.title', before.title, after.title)
+  checkLoc('startPage.description', before.description, after.description)
+  checkLoc('startPage.buttonLabel', before.buttonLabel, after.buttonLabel)
+  checkLoc('startPage.image.description', before.image?.description, after.image?.description)
+  if ((before.image?.credit ?? '') !== (after.image?.credit ?? '') && !hasWrite('', 'startPage.image.credit')) {
+    marks[keyOf('', 'startPage.image.credit')] = until
+  }
 }

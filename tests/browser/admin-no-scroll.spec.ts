@@ -749,7 +749,11 @@ test('the editor with the session Sheet open never scrolls at the guarantee and 
   for (const [width, height] of [VIEWPORTS[0], VIEWPORTS[7]] as const) {
     const page = await loggedIn(browser, ADMIN_EMAIL, ADMIN_PASSWORD)
     await page.setViewportSize({ width, height })
+    const eventsReady = page.waitForResponse(
+      (response) => response.url().includes('/admin/api/trees/hidden-draft/events') && response.status() === 200,
+    )
     await page.goto(`${origin}/admin/trees/hidden-draft/full`)
+    await eventsReady
     await page.context().clearCookies()
     const title = page.locator('[data-field="full title.en"] textarea')
     await title.click()

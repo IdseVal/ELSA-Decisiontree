@@ -8,6 +8,7 @@ import type { Drafts } from '../store/drafts.ts'
 import { isStoreError } from '../store/errors.ts'
 import type { Account } from '../store/accounts.ts'
 import { MAX_IMAGE_BYTES } from '../store/images.ts'
+import { parseClientId, type ClientId } from '../store/realtime.ts'
 import { authenticated, json, refuse } from './authenticated.ts'
 
 /** Maximum JSON write request body size (accommodates 20,000-char UTF-8 Starting Page descriptions). */
@@ -15,6 +16,10 @@ export const MAX_BODY_BYTES = 128 * 1024
 
 /** Maximum code points for any single string in a JSON write body (above the 20,000-char startPage.description ceiling). */
 export const MAX_STRING = 24_000
+
+export function clientIdOf(request: Request): ClientId | null {
+  return parseClientId(request.headers.get('x-elsa-client-id'))
+}
 
 /** The acting account and the drafts, or the 401 or 403 that refuses the request (20.6, 22.1). */
 export async function caller(request: Request, { upload = false } = {}): Promise<{ account: Account; drafts: Drafts } | Response> {

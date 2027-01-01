@@ -107,6 +107,7 @@ export function EditorViewProvider({
   const [fetchNonce, setFetchNonce] = useState(0)
   const switchingRef = useRef(false)
   const draggedInCanvasRef = useRef(false)
+  const lastStructuralRef = useRef(api.structuralVersion)
 
   useEffect(() => {
     setViewState(readViewFromLocation(initialView))
@@ -138,6 +139,23 @@ export function EditorViewProvider({
       cancelled = true
     }
   }, [view, treeId, fetchNonce])
+
+  useEffect(() => {
+    if (view !== 'graph') return
+    if (api.structuralVersion === lastStructuralRef.current) return
+    lastStructuralRef.current = api.structuralVersion
+    let cancelled = false
+    void graphCalls.draftTopology(treeId).then((answer) => {
+      if (cancelled) return
+      if (answer.status === 200 && answer.body && 'nodes' in answer.body) {
+        setTopology(answer.body)
+        setError(false)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [view, treeId, api.structuralVersion])
 
   const setView = useCallback(
     async (next: EditorViewMode) => {

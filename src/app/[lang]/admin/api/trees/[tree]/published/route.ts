@@ -4,7 +4,7 @@
  * otherwise; `false` hides the Tree from every public route at once.
  */
 import { json, refuse } from '../../../../../../../admin/authenticated.ts'
-import { answered, caller, limitedBody } from '../../../../../../../admin/requests.ts'
+import { answered, caller, clientIdOf, limitedBody } from '../../../../../../../admin/requests.ts'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +17,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ tree
     const body = await limitedBody(request)
     if (body instanceof Response) return body
     if (typeof body.published !== 'boolean') return refuse(422, 'malformed', 'published')
-    const entry = await who.drafts.publish(who.account, tree, body.published)
+    const entry = await who.drafts.publish(who.account, tree, body.published, clientIdOf(request))
     return json({ published: entry.published, publishedAt: entry.meta.publishedAt ?? null })
   })
 }

@@ -12,7 +12,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
-import { DEFAULT_COLOURS, DEFAULT_FONT_STACK, DRAFT_FAMILY_PREFIX, themeLogo, themeStyle } from '../src/theme.ts'
+import { DEFAULT_COLOURS, DEFAULT_FONT_STACK, DRAFT_FAMILY_PREFIX, externalThemePreview, themeLogo, themeStyle } from '../src/theme.ts'
 import { openTree } from '../src/tree/loader.ts'
 import type { Colours, Theme } from '../src/tree/types.ts'
 import { adminThemeHref } from '../src/url.ts'
@@ -411,6 +411,68 @@ describe('escaping: the one place author text becomes code (13.3)', () => {
     // Belt and braces: every part above is escaped, so this can only fire if one is not.
     for (const style of [themeStyle(themedTree.manifest.theme, themedTree.id), themeStyle(family('</style><script>'), 'a-tree')]) {
       expect(style.css.toLowerCase()).not.toContain('</style')
+    }
+  })
+})
+
+describe('externalThemePreview (V2.1 cross-tree colour preview sink)', () => {
+  test('derives validated target palette and WCAG-readable foregrounds for themed light and dark Trees', async () => {
+    const agriTree = await openTree(path.join(here, '..', 'trees', 'ai-act-applicability-agrifood'))
+    const agriPreview = externalThemePreview(agriTree.manifest.theme)
+    expect(agriPreview).toEqual({
+      background: '#ffffff',
+      surface: '#f0f3f7',
+      text: '#2d2e33',
+      accent: '#ffc600',
+      'accent-secondary': '#159a2f',
+      onAccent: '#2d2e33',
+      onAccentSecondary: '#ffffff',
+    })
+    expect(contrast(agriPreview.text, agriPreview.surface)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(agriPreview.onAccent, agriPreview.accent)).toBeGreaterThanOrEqual(4.5)
+
+    const darkPreview = externalThemePreview(themedTree.manifest.theme)
+    expect(darkPreview).toEqual({
+      background: '#161a1d',
+      surface: '#212729',
+      text: '#eef1f2',
+      accent: '#e2604a',
+      'accent-secondary': '#5aa9c9',
+      onAccent: '#161a1d',
+      onAccentSecondary: '#161a1d',
+    })
+    expect(contrast(darkPreview.text, darkPreview.surface)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(darkPreview.onAccent, darkPreview.accent)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(darkPreview.onAccentSecondary, darkPreview['accent-secondary'])).toBeGreaterThanOrEqual(4.5)
+  })
+
+  test('falls back cleanly to DEFAULT_COLOURS when the external Tree has no custom Theme', () => {
+    expect(externalThemePreview(plainTree.manifest.theme)).toEqual({
+      background: DEFAULT_COLOURS.background,
+      surface: DEFAULT_COLOURS.surface,
+      text: DEFAULT_COLOURS.text,
+      accent: DEFAULT_COLOURS.accent,
+      'accent-secondary': DEFAULT_COLOURS['accent-secondary'],
+      onAccent: DEFAULT_COLOURS.background,
+      onAccentSecondary: DEFAULT_COLOURS.background,
+    })
+  })
+
+  test('re-validates every role against /^#[0-9a-f]{6}$/ and refuses CSS injection values', () => {
+    const hostile = {
+      ...DEFAULT_COLOURS,
+      surface: 'red; background:url(evil)',
+      accent: '#FFF',
+      'accent-secondary': 'var(--elsa-danger)',
+      text: '#14181c',
+      background: '#fbfaf6',
+    } as Colours
+    const preview = externalThemePreview({ colours: hostile })
+    expect(preview.surface).toBe(DEFAULT_COLOURS.surface)
+    expect(preview.accent).toBe(DEFAULT_COLOURS.accent)
+    expect(preview['accent-secondary']).toBe(DEFAULT_COLOURS['accent-secondary'])
+    for (const value of Object.values(preview)) {
+      expect(value).toMatch(/^#[0-9a-f]{6}$/)
     }
   })
 })

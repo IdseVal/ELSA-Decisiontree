@@ -88,6 +88,13 @@ export function editorWords(ui: Chrome): EditorWords {
     placeholderExplanation: ui.placeholderExplanation,
     markedIn: ui.markedIn,
     notMarkedIn: ui.notMarkedIn,
+    coeditingLive: ui.coeditingLive,
+    coeditingReconnecting: ui.coeditingReconnecting,
+    coeditingOffline: ui.coeditingOffline,
+    collaboratorTyping: ui.collaboratorTyping,
+    collaboratorEditing: ui.collaboratorEditing,
+    collaboratorsActive: ui.collaboratorsActive,
+    collaboratorNodeDeleted: ui.collaboratorNodeDeleted,
   }
 }
 

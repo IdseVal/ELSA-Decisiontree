@@ -5,7 +5,7 @@
  * hidden Tree, which its creator or the administrator may.
  */
 import { json } from '../../../../../../admin/authenticated.ts'
-import { answered, caller, limitedBody } from '../../../../../../admin/requests.ts'
+import { answered, caller, clientIdOf, limitedBody } from '../../../../../../admin/requests.ts'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +27,7 @@ export async function PATCH(request: Request, { params }: Context): Promise<Resp
     const body = await limitedBody(request)
     if (body instanceof Response) return body
     const change = typeof body.op === 'string' ? { ...body, op: body.op } : { path: body.path as string, value: body.value }
-    return json(await who.drafts.write(who.account, tree, null, change))
+    return json(await who.drafts.write(who.account, tree, null, change, clientIdOf(request)))
   })
 }
 

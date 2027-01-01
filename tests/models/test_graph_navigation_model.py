@@ -1,12 +1,14 @@
-"""Executable formal state-machine model for ELSA-Decisiontree V2 graph navigation.
+"""Executable formal state-machine model for ELSA-Decisiontree V2.1 graph navigation.
 
 Implements docs/specs/application.md Section 17 & ADR-281-formal-graph-navigation-model,
 following `.agents/skills/formal-verification/SKILL.md`:
   1. Replays four real naive-design bugs FIRST and proves the model catches each with
-     concrete counterexample traces (`INV-1`, `INV-2`, `INV-3`, `INV-7`).
-  2. Exhaustively explores 100% of reachable states of the hardened V2 navigation protocol
-     across cycles, diamond convergence, Starting Page bypass, Bubble/Graph view toggling,
-     two-step cross-tree confirmation, and concurrent `env_unpublish` / `env_publish` races.
+     concrete counterexample traces (`INV-1`, `INV-2`/`INV-3`, `INV-3`, `INV-7`).
+  2. Exhaustively explores 100% of reachable states of the hardened V2.1 navigation protocol
+     across cycles, diamond convergence, Starting Page bypass, unified Spatial Canvas
+     camera transitions (`start` / `focused` / `overview`), seamless single-click
+     live-verified cross-tree jumps (no confirmation popup), and concurrent
+     `env_unpublish` / `env_publish` races.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Literal
 
-ViewMode = Literal["start", "bubble", "graph"]
+CameraState = Literal["start", "focused", "overview"]
 
 START_SENTINEL = "__start__"
 MAX_TRAIL = 4
@@ -67,9 +69,8 @@ TREES: dict[str, TreeSpec] = {
 class NavState:
     current_tree: str
     current_node: str
-    view_mode: ViewMode
+    camera_state: CameraState
     trail: tuple[tuple[str, str], ...]
-    pending_confirm: tuple[str, str] | None
     published_trees: frozenset[str]
 
 
@@ -86,32 +87,41 @@ def push_trail(
     return nxt
 
 
-def resolve_go_back(state: NavState) -> NavState | None:
-    """Scan trail newest-to-oldest, skipping unpublished trees; return to StartPage at root if enabled."""
+def resolve_go_back(state: NavState, *, skip_unpublished: bool = True) -> NavState | None:
+    """Scan trail newest-to-oldest, skipping unpublished trees when hardened; return to StartPage at root if enabled."""
+    if not skip_unpublished and state.trail:
+        t_id, n_id = state.trail[-1]
+        return NavState(
+            current_tree=t_id,
+            current_node=n_id,
+            camera_state="focused",
+            trail=state.trail[:-1],
+            published_trees=state.published_trees,
+        )
+
     for idx in range(len(state.trail) - 1, -1, -1):
         t_id, n_id = state.trail[idx]
         if t_id in state.published_trees and n_id in TREES[t_id].nodes:
             return NavState(
                 current_tree=t_id,
                 current_node=n_id,
-                view_mode="bubble",
+                camera_state="focused",
                 trail=state.trail[:idx],
-                pending_confirm=None,
                 published_trees=state.published_trees,
             )
+
     tree = TREES[state.current_tree]
     if (
         state.current_tree in state.published_trees
         and state.current_node == tree.root
         and tree.has_start_page
-        and state.view_mode != "start"
+        and state.camera_state != "start"
     ):
         return NavState(
             current_tree=state.current_tree,
             current_node=START_SENTINEL,
-            view_mode="start",
+            camera_state="start",
             trail=(),
-            pending_confirm=None,
             published_trees=state.published_trees,
         )
     return None
@@ -140,8 +150,8 @@ def compute_reachable_bfs(tree_id: str, *, cycle_safe: bool, step_cap: int = 100
 def explore_navigation(
     *,
     bounded_trail: bool = True,
-    require_confirm: bool = True,
-    recheck_on_confirm: bool = True,
+    recheck_on_external_click: bool = True,
+    skip_unpublished_ancestors: bool = True,
     max_trail: int = MAX_TRAIL,
     max_states: int = 200_000,
 ) -> tuple[int, tuple[str, NavState, list[str]] | None, set[NavState], set[str]]:
@@ -152,9 +162,8 @@ def explore_navigation(
     init = NavState(
         current_tree="A",
         current_node=START_SENTINEL,
-        view_mode="start",
+        camera_state="start",
         trail=(),
-        pending_confirm=None,
         published_trees=frozenset({"A", "B", "C"}),
     )
     queue: deque[tuple[NavState, list[str]]] = deque([(init, [])])
@@ -171,149 +180,123 @@ def explore_navigation(
 
         transitions: list[tuple[str, NavState, str]] = []
 
-        # 1. Enter from Starting Page -> root in Bubble View
-        if st.view_mode == "start" and st.pending_confirm is None:
+        # 1. Enter from Starting Page -> root in focused Node state
+        if st.camera_state == "start":
             tree = TREES[st.current_tree]
             if st.current_tree in st.published_trees:
                 nxt = NavState(
                     current_tree=st.current_tree,
                     current_node=tree.root,
-                    view_mode="bubble",
+                    camera_state="focused",
                     trail=(),
-                    pending_confirm=None,
                     published_trees=st.published_trees,
                 )
                 transitions.append(("enter_from_start_page", nxt, "nav"))
 
-        # 2. Direct open of a published Node URL (always bypasses Starting Page)
-        if st.pending_confirm is None:
-            for t_id, t_spec in TREES.items():
-                if t_id not in st.published_trees:
+        # 2. Direct open of a published Node URL (always bypasses Starting Page into focused)
+        for t_id, t_spec in TREES.items():
+            if t_id not in st.published_trees:
+                continue
+            for n_id in t_spec.nodes:
+                if (
+                    t_id == st.current_tree
+                    and n_id == st.current_node
+                    and st.camera_state == "focused"
+                    and st.trail == ()
+                ):
                     continue
-                for n_id in t_spec.nodes:
-                    if t_id == st.current_tree and n_id == st.current_node and st.view_mode == "bubble" and st.trail == ():
-                        continue
-                    nxt = NavState(
-                        current_tree=t_id,
-                        current_node=n_id,
-                        view_mode="bubble",
-                        trail=(),
-                        pending_confirm=None,
-                        published_trees=st.published_trees,
-                    )
-                    transitions.append((f"direct_open_node({t_id}:{n_id})", nxt, "direct"))
+                nxt = NavState(
+                    current_tree=t_id,
+                    current_node=n_id,
+                    camera_state="focused",
+                    trail=(),
+                    published_trees=st.published_trees,
+                )
+                transitions.append((f"direct_open_node({t_id}:{n_id})", nxt, "direct"))
 
-        # 3. Toggle Bubble <-> Graph view
-        if st.view_mode in ("bubble", "graph") and st.pending_confirm is None:
-            toggled: ViewMode = "graph" if st.view_mode == "bubble" else "bubble"
+        # 3. Zoom out from focused Node to bird's-eye overview
+        if st.camera_state == "focused":
             nxt = NavState(
                 current_tree=st.current_tree,
                 current_node=st.current_node,
-                view_mode=toggled,
+                camera_state="overview",
                 trail=st.trail,
-                pending_confirm=None,
                 published_trees=st.published_trees,
             )
-            transitions.append((f"toggle_view({st.view_mode}->{toggled})", nxt, "view"))
+            transitions.append(("zoom_out_to_overview", nxt, "zoom"))
 
-        # 4 & 5. Click local or external relation (in either Bubble or Graph view)
-        if st.view_mode in ("bubble", "graph") and st.pending_confirm is None:
+        # 4. Click any local node in overview -> focused on that node
+        if st.camera_state == "overview" and st.current_tree in st.published_trees:
+            for target_node in TREES[st.current_tree].nodes:
+                nxt = NavState(
+                    current_tree=st.current_tree,
+                    current_node=target_node,
+                    camera_state="focused",
+                    trail=st.trail,
+                    published_trees=st.published_trees,
+                )
+                observed_events.add(f"canvas_focus({st.current_tree}:{target_node})")
+                transitions.append((f"click_canvas_node({st.current_tree}:{target_node})", nxt, "canvas_select"))
+
+        # 5 & 6. Click local or external relation (in either focused or overview)
+        if st.camera_state in ("focused", "overview"):
             node_spec = TREES[st.current_tree].nodes[st.current_node]
+
             for local_target in node_spec.local:
                 if st.current_tree not in st.published_trees:
                     continue
-                new_trail = push_trail(st.trail, (st.current_tree, st.current_node), bounded=bounded_trail, max_trail=max_trail)
+                new_trail = push_trail(
+                    st.trail,
+                    (st.current_tree, st.current_node),
+                    bounded=bounded_trail,
+                    max_trail=max_trail,
+                )
                 nxt = NavState(
                     current_tree=st.current_tree,
                     current_node=local_target,
-                    view_mode="bubble",
+                    camera_state="focused",
                     trail=new_trail,
-                    pending_confirm=None,
                     published_trees=st.published_trees,
                 )
                 transitions.append((f"click_local_relation({st.current_tree}:{local_target})", nxt, "nav"))
 
             for ext_tree, ext_node in node_spec.external:
-                if ext_tree not in st.published_trees or ext_node not in TREES[ext_tree].nodes:
-                    # Unavailable portal is disabled -> safe no-op
-                    observed_events.add(f"blocked_unavailable({ext_tree}:{ext_node})")
-                    continue
-                if require_confirm:
-                    nxt = NavState(
-                        current_tree=st.current_tree,
-                        current_node=st.current_node,
-                        view_mode=st.view_mode,
-                        trail=st.trail,
-                        pending_confirm=(ext_tree, ext_node),
-                        published_trees=st.published_trees,
+                still_live = ext_tree in st.published_trees and ext_node in TREES[ext_tree].nodes
+                if still_live or not recheck_on_external_click:
+                    new_trail = push_trail(
+                        st.trail,
+                        (st.current_tree, st.current_node),
+                        bounded=bounded_trail,
+                        max_trail=max_trail,
                     )
-                    transitions.append((f"click_external_relation({ext_tree}:{ext_node})", nxt, "click_ext"))
-                else:
-                    new_trail = push_trail(st.trail, (st.current_tree, st.current_node), bounded=bounded_trail, max_trail=max_trail)
                     nxt = NavState(
                         current_tree=ext_tree,
                         current_node=ext_node,
-                        view_mode="bubble",
+                        camera_state="focused",
                         trail=new_trail,
-                        pending_confirm=None,
                         published_trees=st.published_trees,
                     )
-                    transitions.append((f"click_external_relation({ext_tree}:{ext_node})", nxt, "click_ext"))
+                    observed_events.add(f"seamless_cross_tree({st.current_tree}:{st.current_node}->{ext_tree}:{ext_node})")
+                    transitions.append((f"click_external_relation({ext_tree}:{ext_node})", nxt, "ext_jump"))
+                else:
+                    observed_events.add(f"toctou_aborted({ext_tree}:{ext_node})")
+                    transitions.append((f"click_external_relation_aborted({ext_tree}:{ext_node})", st, "ext_abort"))
 
-        # 6 & 7. Confirm or cancel pending cross-tree modal
-        if st.pending_confirm is not None:
-            ext_tree, ext_node = st.pending_confirm
-            still_live = ext_tree in st.published_trees and ext_node in TREES[ext_tree].nodes
-            if still_live or not recheck_on_confirm:
-                new_trail = push_trail(st.trail, (st.current_tree, st.current_node), bounded=bounded_trail, max_trail=max_trail)
-                nxt = NavState(
-                    current_tree=ext_tree,
-                    current_node=ext_node,
-                    view_mode="bubble",
-                    trail=new_trail,
-                    pending_confirm=None,
-                    published_trees=st.published_trees,
-                )
-                transitions.append((f"confirm_cross_tree({ext_tree}:{ext_node})", nxt, "confirm"))
-            else:
-                observed_events.add(f"toctou_aborted({ext_tree}:{ext_node})")
-                nxt = NavState(
-                    current_tree=st.current_tree,
-                    current_node=st.current_node,
-                    view_mode=st.view_mode,
-                    trail=st.trail,
-                    pending_confirm=None,
-                    published_trees=st.published_trees,
-                )
-                transitions.append((f"confirm_cross_tree_aborted({ext_tree}:{ext_node})", nxt, "abort_confirm"))
+        # 7. Back navigation (skips unpublished ancestors cleanly when hardened, or returns to StartPage at root)
+        back = resolve_go_back(st, skip_unpublished=skip_unpublished_ancestors)
+        if back is not None:
+            if st.trail and st.trail[-1][0] not in st.published_trees and skip_unpublished_ancestors:
+                observed_events.add(f"go_back_skipped_unpublished({st.trail[-1][0]})")
+            transitions.append((f"go_back({back.current_tree}:{back.current_node})", back, "back"))
 
-            cancelled = NavState(
-                current_tree=st.current_tree,
-                current_node=st.current_node,
-                view_mode=st.view_mode,
-                trail=st.trail,
-                pending_confirm=None,
-                published_trees=st.published_trees,
-            )
-            transitions.append(("cancel_cross_tree", cancelled, "cancel"))
-
-        # 8. Back navigation (skips unpublished ancestors cleanly, or returns to StartPage at root)
-        if st.pending_confirm is None:
-            back = resolve_go_back(st)
-            if back is not None:
-                if st.trail and st.trail[-1][0] not in st.published_trees:
-                    observed_events.add(f"go_back_skipped_unpublished({st.trail[-1][0]})")
-                transitions.append((f"go_back({back.current_tree}:{back.current_node})", back, "back"))
-
-        # 9. Environment publish/unpublish events for any Tree A, B, or C
+        # 8. Concurrent publish / unpublish events for any Tree A, B, or C
         for env_tree in ("A", "B", "C"):
             if env_tree in st.published_trees:
                 nxt = NavState(
                     current_tree=st.current_tree,
                     current_node=st.current_node,
-                    view_mode=st.view_mode,
+                    camera_state=st.camera_state,
                     trail=st.trail,
-                    pending_confirm=st.pending_confirm,
                     published_trees=st.published_trees - {env_tree},
                 )
                 transitions.append((f"env_unpublish({env_tree})", nxt, "env"))
@@ -321,27 +304,34 @@ def explore_navigation(
                 nxt = NavState(
                     current_tree=st.current_tree,
                     current_node=st.current_node,
-                    view_mode=st.view_mode,
+                    camera_state=st.camera_state,
                     trail=st.trail,
-                    pending_confirm=st.pending_confirm,
                     published_trees=st.published_trees | {env_tree},
                 )
                 transitions.append((f"env_publish({env_tree})", nxt, "env"))
 
-        # Verify all transition invariants before enqueuing
+        # Verify all V2.1 invariants on every transition before enqueuing
         for action, nxt, kind in transitions:
             next_trace = trace + [action]
 
-            # INV-1: Bounded Trail
+            # INV-1: Bounded Trail under Cycles
             if len(nxt.trail) > max_trail:
                 return len(seen), ("INV-1:UNBOUNDED_TRAIL", nxt, next_trace), seen, observed_events
 
-            # INV-2: No unconfirmed cross-tree jump
-            if kind == "click_ext" and nxt.current_tree != st.current_tree:
-                return len(seen), ("INV-2:UNCONFIRMED_CROSS_TREE_JUMP", nxt, next_trace), seen, observed_events
+            # INV-2: Seamless Live-Verified Cross-Tree Jump (no popup, live availability enforced, origin recorded)
+            if kind == "ext_jump":
+                if nxt.current_tree not in nxt.published_trees:
+                    return (
+                        len(seen),
+                        (f"INV-2/INV-3:STALE_EXTERNAL_JUMP_TO_UNPUBLISHED({nxt.current_tree}:{nxt.current_node})", nxt, next_trace),
+                        seen,
+                        observed_events,
+                    )
+                if nxt.camera_state != "focused" or (max_trail > 0 and nxt.trail[-1] != (st.current_tree, st.current_node)):
+                    return len(seen), ("INV-2:SEAMLESS_CROSS_TREE_STATE_MISMATCH", nxt, next_trace), seen, observed_events
 
-            # INV-3: No navigation transition ever lands on an unpublished Tree
-            if kind in ("nav", "direct", "confirm", "back"):
+            # INV-3: No Navigation to Unpublished Target
+            if kind in ("nav", "direct", "canvas_select", "ext_jump", "back"):
                 if nxt.current_tree not in nxt.published_trees:
                     return (
                         len(seen),
@@ -350,26 +340,29 @@ def explore_navigation(
                         observed_events,
                     )
 
-            # INV-4: Direct Node URL always bypasses StartPage into Bubble View with empty trail
+            # INV-4: Direct Node URL Bypasses Start Page into Focused Node with empty trail
             if kind == "direct":
-                if nxt.view_mode != "bubble" or nxt.current_node == START_SENTINEL or nxt.trail != ():
+                if nxt.camera_state != "focused" or nxt.current_node == START_SENTINEL or nxt.trail != ():
                     return len(seen), ("INV-4:DIRECT_NODE_FAILED_BYPASS", nxt, next_trace), seen, observed_events
 
-            # INV-5: Cancel preserves exact position, view mode, and trail
-            if kind == "cancel":
-                if (
-                    nxt.current_tree != st.current_tree
-                    or nxt.current_node != st.current_node
-                    or nxt.view_mode != st.view_mode
-                    or nxt.trail != st.trail
-                    or nxt.pending_confirm is not None
+            # INV-5: Unavailable / TOCTOU-aborted External Click Preserves Exact State
+            if kind == "ext_abort":
+                if (nxt.current_tree, nxt.current_node, nxt.camera_state, nxt.trail) != (
+                    st.current_tree,
+                    st.current_node,
+                    st.camera_state,
+                    st.trail,
                 ):
-                    return len(seen), ("INV-5:CANCEL_MUTATED_STATE", nxt, next_trace), seen, observed_events
+                    return len(seen), ("INV-5:UNAVAILABLE_CLICK_MUTATED_STATE", nxt, next_trace), seen, observed_events
 
-            # INV-6: Round-trip Back fidelity immediately after confirmed cross-tree jump
-            if kind == "confirm" and st.current_tree in nxt.published_trees:
-                returned = resolve_go_back(nxt)
-                if returned is None or (returned.current_tree, returned.current_node) != (st.current_tree, st.current_node):
+            # INV-6: Round-Trip Cross-Tree Back Fidelity immediately after seamless external jump
+            if kind == "ext_jump" and st.current_tree in nxt.published_trees:
+                returned = resolve_go_back(nxt, skip_unpublished=True)
+                if (
+                    returned is None
+                    or returned.camera_state != "focused"
+                    or (returned.current_tree, returned.current_node) != (st.current_tree, st.current_node)
+                ):
                     return len(seen), ("INV-6:ROUND_TRIP_BACK_MISMATCH", nxt, next_trace), seen, observed_events
 
             if nxt not in seen:
@@ -389,23 +382,28 @@ class TestGraphNavigationFormalModel(unittest.TestCase):
         self.assertGreater(len(bad_state.trail), MAX_TRAIL)
         self.assertGreaterEqual(len(trace), MAX_TRAIL + 1)
 
-    def test_bug_replay_unpublish_toctou_race(self) -> None:
-        """Prove-it-fails-first: skipping live re-check on confirm violates INV-3 under concurrent unpublish."""
-        _, violation, _, _ = explore_navigation(recheck_on_confirm=False)
-        self.assertIsNotNone(violation, "Expected TOCTOU unpublish race to trigger an INV-3 counterexample!")
+    def test_bug_replay_stale_external_jump_without_recheck(self) -> None:
+        """Prove-it-fails-first: seamless jump trusting stale render availability violates INV-2/INV-3 under env_unpublish."""
+        _, violation, _, _ = explore_navigation(recheck_on_external_click=False)
+        self.assertIsNotNone(violation, "Expected stale external jump to trigger an INV-2/INV-3 counterexample!")
+        code, bad_state, trace = violation
+        self.assertTrue(
+            code.startswith("INV-2/INV-3:STALE_EXTERNAL_JUMP_TO_UNPUBLISHED"),
+            f"Unexpected violation: {code}",
+        )
+        self.assertNotIn(bad_state.current_tree, bad_state.published_trees)
+        self.assertTrue(any(step.startswith("env_unpublish(") for step in trace))
+        self.assertTrue(trace[-1].startswith("click_external_relation("))
+
+    def test_bug_replay_go_back_to_unpublished_ancestor(self) -> None:
+        """Prove-it-fails-first: blind go_back popping an unpublished ancestor violates INV-3."""
+        _, violation, _, _ = explore_navigation(skip_unpublished_ancestors=False)
+        self.assertIsNotNone(violation, "Expected blind go_back to trigger an INV-3 counterexample!")
         code, bad_state, trace = violation
         self.assertTrue(code.startswith("INV-3:LANDED_ON_UNPUBLISHED"), f"Unexpected violation: {code}")
         self.assertNotIn(bad_state.current_tree, bad_state.published_trees)
         self.assertTrue(any(step.startswith("env_unpublish(") for step in trace))
-        self.assertTrue(trace[-1].startswith("confirm_cross_tree("))
-
-    def test_bug_replay_unconfirmed_cross_tree_jump(self) -> None:
-        """Prove-it-fails-first: direct jump on external click without pending_confirm violates INV-2."""
-        _, violation, _, _ = explore_navigation(require_confirm=False)
-        self.assertIsNotNone(violation, "Expected unconfirmed external click to trigger an INV-2 counterexample!")
-        code, _, trace = violation
-        self.assertEqual(code, "INV-2:UNCONFIRMED_CROSS_TREE_JUMP")
-        self.assertTrue(trace[-1].startswith("click_external_relation("))
+        self.assertTrue(trace[-1].startswith("go_back("))
 
     def test_bug_replay_naive_reachability_loops_on_cycle(self) -> None:
         """Prove-it-fails-first: reachability without a visited set fails to terminate on cyclic Tree A (INV-7)."""
@@ -413,8 +411,8 @@ class TestGraphNavigationFormalModel(unittest.TestCase):
         self.assertFalse(terminated, "Expected naive reachability to loop on cyclic graph A!")
         self.assertGreater(steps, len(TREES["A"].nodes))
 
-    def test_v2_navigation_protocol_exhaustive_bfs(self) -> None:
-        """Exhaustively prove INV-1..INV-7 across 100% of reachable states of the hardened V2 protocol."""
+    def test_v21_seamless_navigation_protocol_exhaustive_bfs(self) -> None:
+        """Exhaustively prove INV-1..INV-7 across 100% of reachable states of the hardened V2.1 protocol."""
         # INV-7: Cycle-safe BFS reachability terminates in <= |V| steps on cyclic Tree A
         visited_nodes, steps, terminated = compute_reachable_bfs("A", cycle_safe=True)
         self.assertTrue(terminated)
@@ -423,19 +421,25 @@ class TestGraphNavigationFormalModel(unittest.TestCase):
 
         visited, violation, states, events = explore_navigation(
             bounded_trail=True,
-            require_confirm=True,
-            recheck_on_confirm=True,
+            recheck_on_external_click=True,
+            skip_unpublished_ancestors=True,
         )
-        self.assertIsNone(violation, f"V2 protocol violated invariant: {violation}")
+        self.assertIsNone(violation, f"V2.1 protocol violated invariant: {violation}")
         self.assertGreater(visited, 500)
 
-        # Liveness 1: Direct open of A:a2 bypasses StartPage into Bubble View
+        # Liveness 1: Direct open of A:a2 bypasses StartPage into focused Node
         self.assertTrue(
-            any(s.current_tree == "A" and s.current_node == "a2" and s.view_mode == "bubble" and s.trail == () for s in states)
+            any(
+                s.current_tree == "A"
+                and s.current_node == "a2"
+                and s.camera_state == "focused"
+                and s.trail == ()
+                for s in states
+            )
         )
         # Liveness 2: Trail reaches full MAX_TRAIL under cycle without violating INV-1
         self.assertTrue(any(len(s.trail) == MAX_TRAIL for s in states))
-        # Liveness 3: Cross-tree round trip A -> B -> A reached
+        # Liveness 3: Seamless cross-tree round trip A -> B -> A reached with zero confirmation popup
         self.assertTrue(
             any(
                 s.current_tree == "A"
@@ -444,12 +448,15 @@ class TestGraphNavigationFormalModel(unittest.TestCase):
                 for s in states
             )
         )
-        # Liveness 4: TOCTOU race (unpublish while popup open) was exercised and safely aborted
+        # Liveness 4: Unified spatial canvas zoom-out to overview and click-to-focus exercised
+        self.assertTrue(any(s.camera_state == "overview" for s in states))
+        self.assertTrue(any(ev.startswith("canvas_focus(") for ev in events))
+        # Liveness 5: Stale-render TOCTOU unpublish on external click was exercised and safely aborted
         self.assertTrue(
             any(ev.startswith("toctou_aborted(") for ev in events),
-            "Expected exhaustive BFS to exercise TOCTOU abort when target unpublishes mid-dialog.",
+            "Expected exhaustive BFS to exercise TOCTOU abort when target unpublishes before external click.",
         )
-        # Liveness 5: Back-navigation skipping an unpublished intermediate tree was exercised
+        # Liveness 6: Back-navigation skipping an unpublished intermediate tree was exercised
         self.assertTrue(
             any(ev.startswith("go_back_skipped_unpublished(") for ev in events),
             "Expected exhaustive BFS to exercise go_back skipping an unpublished intermediate tree.",

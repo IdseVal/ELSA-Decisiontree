@@ -11,11 +11,12 @@ const FIX_MESSAGE =
   'Use Store public surface (`publicLab`, `authorsOfTree`, `labsOfTree`, `panelLogoOfTree`, `labImagePath`, `panelLogoImagePath`) instead of admin store members on public routes.'
 
 const FORBIDDEN_PUBLIC_PATTERNS: readonly RegExp[] = [
-  /\b(?:store|s)\s*\.\s*(?:accounts|drafts|labs|sessions)\b/,
-  /\(\s*await\s+store\s*\(\s*\)\s*\)\s*\.\s*(?:accounts|drafts|labs|sessions)\b/,
-  /\{\s*[^}]*\b(?:accounts|drafts|labs|sessions)\b[^}]*\}\s*=\s*await\s+store\s*\(\s*\)/,
+  /\b(?:store|s)\s*\.\s*(?:accounts|drafts|labs|sessions|realtime)\b/,
+  /\(\s*await\s+store\s*\(\s*\)\s*\)\s*\.\s*(?:accounts|drafts|labs|sessions|realtime)\b/,
+  /\{\s*[^}]*\b(?:accounts|drafts|labs|sessions|realtime)\b[^}]*\}\s*=\s*await\s+store\s*\(\s*\)/,
   /['"`](?:accounts|sessions|labs)\.json['"`]/,
-  /from\s+['"][^'"]*\/store\/(?:accounts|drafts|labs|sessions)(?:\.ts)?['"]/,
+  /from\s+['"][^'"]*\/store\/(?:accounts|drafts|labs|sessions|realtime)(?:\.ts)?['"]/,
+  /\bnew\s+EventSource\b/,
 ]
 
 export function checkPublicRouteSource(relativePath: string, source: string): string[] {
@@ -49,8 +50,12 @@ describe('public route privacy seam (L3 static guard)', () => {
       'const list = (await store()).accounts.all()',
       'const { drafts } = await store()',
       'const lab = (await store()).labs.get(id)',
+      'const { realtime } = await store()',
+      'const presence = (await store()).realtime.snapshotPresence(id)',
       'const raw = await readFile("accounts.json")',
       "import { openLabs } from '../../../store/labs.ts'",
+      "import { openRealtimeBroker } from '../../../store/realtime.ts'",
+      "const es = new EventSource('/admin/api/trees/demo/events')",
     ]
     for (const sample of samples) {
       const violations = checkPublicRouteSource('src/app/[lang]/page.tsx', sample)
