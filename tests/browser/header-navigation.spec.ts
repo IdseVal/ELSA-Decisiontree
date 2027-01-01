@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Browser, type Page } from '@playwright/test'
@@ -7,18 +7,21 @@ import { ADMIN_EMAIL, ADMIN_ENV, ADMIN_PASSWORD, buildDataDir, login } from './a
 import { BASE_PORT, serveStore, stopServers } from './serve.ts'
 
 const repo = fileURLToPath(new URL('../..', import.meta.url))
+const RESULTS = path.join(repo, 'tests', 'browser', '.results')
 const SHOTS =
   process.env.ELSA_SHOTS === '1'
     ? path.join(repo, 'docs', 'screenshots', 'issue-310')
-    : path.join(repo, 'tests', 'browser', '.results', 'shots-310')
+    : path.join(RESULTS, 'shots-310')
 const PORT = BASE_PORT + 310
 
 const ANNA = { email: 'anna@example.org', name: 'Anna de Vries', password: 'annas first password' }
 
 let origin: string
+const sampledRows: string[] = []
 
 test.beforeAll(async () => {
   await mkdir(SHOTS, { recursive: true })
+  await mkdir(RESULTS, { recursive: true })
   const dir = await buildDataDir({
     trees: [
       { folder: path.join(repo, 'trees', 'ai-act-applicability-agrifood'), creator: ANNA.email },
@@ -32,6 +35,15 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await stopServers()
+  await writeFile(
+    path.join(RESULTS, 'header-navigation.md'),
+    [
+      '| route | viewport | header height | brand href | back href | logout outer-right | overflow (doc/body/win) |',
+      '|---|---|---:|---|---|---|---|',
+      ...sampledRows,
+      '',
+    ].join('\n'),
+  )
 })
 
 async function loggedIn(
@@ -110,20 +122,31 @@ test('consistent thicker Start-Page-grade header, clickable brand home, zero bac
         width >= 640 ? 64 : 56,
       )
 
-      const overflow = await publicPage.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth + 1,
-      )
-      expect(overflow, `${route.label} at ${width}x${height} horizontal overflow`).toBe(false)
+      const overflow = await publicPage.evaluate(() => ({
+        docSw: document.documentElement.scrollWidth,
+        bodySw: document.body.scrollWidth,
+        innerW: window.innerWidth,
+      }))
+      expect(
+        overflow.docSw > overflow.innerW + 1 || overflow.bodySw > overflow.innerW + 1,
+        `${route.label} at ${width}x${height} horizontal overflow (${overflow.docSw}/${overflow.bodySw} > ${overflow.innerW})`,
+      ).toBe(false)
 
+      let backHref = 'none'
       if (route.hasPageBack) {
         const pageBack = publicPage.locator('[data-page-back]')
         await expect(pageBack, `${route.label} page back`).toBeVisible()
+        backHref = (await pageBack.getAttribute('href')) ?? 'none'
         const backBox = (await pageBack.boundingBox())!
         const headerBox = (await header.boundingBox())!
         expect(backBox.y, `${route.label} page back below header`).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1)
       } else {
         await expect(publicPage.locator('[data-page-back]')).toHaveCount(0)
       }
+
+      sampledRows.push(
+        `| ${route.label} (\`${route.path}\`) | ${width}x${height} | ${Math.round(headerHeight)}px | \`/\` | \`${backHref}\` | n/a (anon) | ${overflow.docSw}/${overflow.bodySw}/${overflow.innerW} |`,
+      )
     }
   }
 
@@ -231,10 +254,20 @@ test('administrator routes share consistent thicker header, outer-right danger L
       await expect(header.locator('[data-logout-button]'), `${subPath} ${width}x${height}`).toBeVisible()
       await expect(header.locator('a, button').last(), `${subPath} ${width}x${height}`).toHaveAttribute('data-logout-button', '')
       await expect(page.locator('[data-page-back]'), `${subPath} ${width}x${height}`).toBeVisible()
+      const headerHeight = (await header.boundingBox())!.height
+      const backHref = (await page.locator('[data-page-back]').getAttribute('href')) ?? 'none'
+      const overflow = await page.evaluate(() => ({
+        docSw: document.documentElement.scrollWidth,
+        bodySw: document.body.scrollWidth,
+        innerW: window.innerWidth,
+      }))
       expect(
-        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1),
-        `${subPath} ${width}x${height} horizontal overflow`,
+        overflow.docSw > overflow.innerW + 1 || overflow.bodySw > overflow.innerW + 1,
+        `${subPath} ${width}x${height} horizontal overflow (${overflow.docSw}/${overflow.bodySw} > ${overflow.innerW})`,
       ).toBe(false)
+      sampledRows.push(
+        `| Admin (\`${subPath}\`) | ${width}x${height} | ${Math.round(headerHeight)}px | \`/\` | \`${backHref}\` | yes (last control) | ${overflow.docSw}/${overflow.bodySw}/${overflow.innerW} |`,
+      )
     }
   }
 
