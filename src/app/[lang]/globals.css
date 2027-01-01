@@ -2403,31 +2403,37 @@ fieldset:disabled .admin-submit {
 
 @media (max-width: 1023px) {
   header.admin-chrome,
-  header.preview-chrome,
-  header.node-chrome:not(.start-page-chrome) {
+  header.preview-chrome {
     padding-inline: 12px;
     gap: 8px;
   }
 
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
+    padding-inline: 10px;
+  }
+
   header.admin-chrome .brand-home,
-  header.preview-chrome .brand-home,
-  header.node-chrome:not(.start-page-chrome) .brand-home {
+  header.preview-chrome .brand-home {
     font-size: 13.5px;
     line-height: 18px;
   }
 
-  header.node-chrome:not(.start-page-chrome) .page-brand {
-    gap: 8px;
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
+    font-size: 12.5px;
+    line-height: 18px;
   }
 
-  header.node-chrome:not(.start-page-chrome) .logo {
-    max-width: min(9.5rem, 21vw);
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-brand {
+    gap: 6px;
   }
 
   header.admin-chrome .page-controls,
-  header.preview-chrome .page-controls,
-  header.node-chrome:not(.start-page-chrome) .page-controls {
+  header.preview-chrome .page-controls {
     gap: 6px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
+    gap: 4px;
   }
 
   header.admin-chrome .admin-nav {
@@ -2445,12 +2451,24 @@ fieldset:disabled .admin-submit {
     line-height: 18px;
   }
 
-  header.node-chrome:not(.start-page-chrome) .language,
-  header.node-chrome:not(.start-page-chrome) .share,
-  header.node-chrome:not(.start-page-chrome) .to-editor {
-    padding: 3px 8px;
-    font-size: 12px;
-    line-height: 18px;
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
+    padding: 3px 6px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+}
+
+@media (max-width: 766px) {
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
+    max-width: min(6.5rem, 18vw);
+    height: 24px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .tree-title {
+    font-size: 11px;
+    line-height: 14px;
   }
 }
 
@@ -2567,42 +2585,6 @@ fieldset:disabled .admin-submit {
     font-size: 11px;
     line-height: 16px;
   }
-
-  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
-    padding-inline: 10px;
-    gap: 6px;
-  }
-
-  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-brand {
-    gap: 6px;
-  }
-
-  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
-    font-size: 12.5px;
-    line-height: 18px;
-  }
-
-  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
-    max-width: min(6.5rem, 18vw);
-    height: 24px;
-  }
-
-  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .tree-title {
-    font-size: 11px;
-    line-height: 14px;
-  }
-
-  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
-    gap: 4px;
-  }
-
-  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
-  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
-  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
-    padding: 3px 6px;
-    font-size: 11px;
-    line-height: 16px;
-  }
 }
 
 @media (max-width: 639px) {
@@ -2674,35 +2656,44 @@ fieldset:disabled .admin-submit {
 }
 
 @media (max-width: 479px) {
-  :root:has(header.node-chrome:not(.start-page-chrome):not(.preview-chrome)) {
-    --chrome-row: 74px;
-  }
-
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
-    flex-wrap: wrap;
-    row-gap: 4px;
-    column-gap: 6px;
-    padding: 6px 10px;
+    padding-inline: 8px;
+    gap: 8px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-brand {
-    flex: 1 1 100%;
-    min-width: 0;
-    justify-content: flex-start;
+    gap: 4px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
+    font-size: 10.5px;
+    line-height: 14px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-divider {
+    height: 13px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
-    max-width: min(10rem, 40vw);
-    height: 22px;
+    max-width: min(4.5rem, 15vw);
+    height: 20px;
   }
 
-  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .tree-title[data-clamp] {
-    -webkit-line-clamp: 1;
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .tree-title {
+    font-size: 10px;
+    line-height: 13px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
-    margin-left: auto;
-    gap: 4px;
+    gap: 3px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
+    padding: 2px 4px;
+    font-size: 10px;
+    line-height: 14px;
   }
 
   .admin-nav {
@@ -3236,6 +3227,26 @@ fieldset:disabled .admin-submit {
 }
 
 @media (max-width: 359px) {
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
+    padding-inline: 5px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
+    font-size: 9.5px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
+    max-width: 32px;
+    height: 18px;
+  }
+
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
+  header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
+    padding: 2px 3px;
+    font-size: 9px;
+  }
+
   header.admin-chrome .admin-link,
   header.admin-chrome .language,
   header.admin-chrome .logout-button,
@@ -5815,42 +5826,7 @@ body:has([data-editor-graph-stage]) main {
   }
 }
 
-@media (max-width: 767px) {
-  .editor-chrome:has(.editor-view-toggle) .logo {
-    max-width: min(14rem, 30vw, 100%);
-  }
-}
-
-@media (max-width: 599px) {
-  .editor-chrome:has(.editor-view-toggle) {
-    padding: 8px 10px;
-    gap: 6px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .logo {
-    max-width: min(8rem, 22vw, 100%);
-  }
-}
-
 @media (max-width: 479px) {
-  .editor-chrome:has(.editor-view-toggle) {
-    padding: 6px 8px;
-    row-gap: 6px;
-    column-gap: 4px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .page-brand {
-    gap: 4px;
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .logo {
-    max-width: min(18vw - 10px, 100%);
-  }
-
-  .editor-chrome:has(.editor-view-toggle) .admin-nav {
-    gap: 4px;
-  }
-
   .editor-chrome:has(.editor-view-toggle) .language-switch ul {
     gap: 2px;
   }
@@ -5921,16 +5897,6 @@ body:has([data-editor-graph-stage]) main {
 }
 
 @media (max-width: 1199px) {
-  .node-chrome:has(.view-toggle) .page-controls {
-    gap: 6px;
-  }
-
-  .node-chrome:has(.view-toggle) .language,
-  .node-chrome:has(.view-toggle) .share,
-  .node-chrome:has(.view-toggle) .to-editor {
-    padding: 3px 8px;
-  }
-
   .view-toggle-label {
     display: none;
   }
@@ -5941,46 +5907,13 @@ body:has([data-editor-graph-stage]) main {
   }
 }
 
-@media (max-width: 599px) {
-  .node-chrome:has(.view-toggle) {
-    padding: 6px 10px;
-  }
-
-  .node-chrome:has(.view-toggle) .logo {
-    max-width: min(12rem, 42vw);
-  }
-}
-
 @media (max-width: 479px) {
-  .node-chrome:has(.view-toggle) {
-    padding: 6px 8px;
-  }
-
-  .node-chrome:has(.view-toggle) .page-brand {
-    gap: 6px;
-  }
-
-  .node-chrome:has(.view-toggle) .logo {
-    max-width: min(10rem, 40vw);
-  }
-
-  .node-chrome:has(.view-toggle) .page-controls {
-    gap: 3px;
-  }
-
-  .node-chrome:has(.view-toggle) .language,
-  .node-chrome:has(.view-toggle) .share,
-  .node-chrome:has(.view-toggle) .to-editor {
-    padding: 3px 4px;
-    font-size: 10.5px;
-  }
-
   .node-chrome:has(.view-toggle) .view-toggle {
     padding: 1px;
     gap: 1px;
   }
 
   .node-chrome:has(.view-toggle) .view-toggle-option {
-    padding: 3px 4px;
+    padding: 2px 3px;
   }
 }

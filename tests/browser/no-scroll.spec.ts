@@ -1151,7 +1151,7 @@ for (const lang of LANGUAGES) {
       expect((await page.goto(url))?.status()).toBe(200)
       await page.evaluate(() => document.fonts.ready)
       const bar = (await page.locator('header.page-chrome').boundingBox())!
-      expect(bar.height, `${where}: the bar`).toBe(width < 480 ? 36 : 44)
+      expect(bar.height, `${where}: the bar`).toBe(width < 640 ? 56 : 64)
       const title = page.locator('.page-chrome .tree-title')
       const box = (await title.boundingBox())!
       expect(box.y, `${where}: the title's top, inside the bar`).toBeGreaterThanOrEqual(bar.y)
