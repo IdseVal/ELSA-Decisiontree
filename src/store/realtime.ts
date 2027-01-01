@@ -133,7 +133,7 @@ export interface RealtimeBroker {
     account: ActorSummary,
     patch: { clientId: ClientId; nodeId: string | null; keyPath: string | null; typing: boolean },
   ): void
-  removePresence(treeId: string, clientId: ClientId): void
+  removePresence(treeId: string, clientId: ClientId, accountId?: string): void
   revokeAccountOnTree(treeId: string, accountId: string, reason: RevokeReason): void
   revokeAccount(accountId: string, reason: RevokeReason, keepTokenHash?: string): void
   revokeSession(tokenHash: string, reason: RevokeReason): void
@@ -342,12 +342,13 @@ export function openRealtimeBroker(options?: { now?: () => number; sweepMs?: num
 
   return {
     async subscribe(opts) {
-      const { treeId, clientId, sinceRevision, currentRevision, buildSnapshot, send, close } = opts
+      const { treeId, sinceRevision, currentRevision, buildSnapshot, send, close } = opts
       const actor = toActorSummary(opts.account)
       const channel = channelOf(treeId)
 
-      const existing = channel.subscribers.get(clientId)
-      if (existing) {
+      const existing = channel.subscribers.get(opts.clientId)
+      const clientId = existing && existing.account.id !== actor.id ? newClientId() : opts.clientId
+      if (existing && existing.account.id === actor.id) {
         channel.subscribers.delete(clientId)
         safeClose(existing)
       }
@@ -510,6 +511,9 @@ export function openRealtimeBroker(options?: { now?: () => number; sweepMs?: num
       const channel = channelOf(treeId)
       const actor = toActorSummary(account)
       const prev = channel.presence.get(patch.clientId)
+      if (prev && prev.accountId !== actor.id) return
+      const existingSub = channel.subscribers.get(patch.clientId)
+      if (existingSub && existingSub.account.id !== actor.id) return
       const next: PresenceEntry = {
         clientId: patch.clientId,
         accountId: actor.id,
@@ -531,9 +535,12 @@ export function openRealtimeBroker(options?: { now?: () => number; sweepMs?: num
       if (changed) broadcastPresence(treeId, channel)
     },
 
-    removePresence(treeId, clientId) {
+    removePresence(treeId, clientId, accountId) {
       const channel = channels.get(treeId)
       if (!channel) return
+      const existing = channel.presence.get(clientId)
+      if (!existing) return
+      if (accountId !== undefined && existing.accountId !== accountId) return
       if (channel.presence.delete(clientId)) broadcastPresence(treeId, channel)
     },
 

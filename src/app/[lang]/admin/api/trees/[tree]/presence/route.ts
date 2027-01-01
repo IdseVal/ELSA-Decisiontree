@@ -59,7 +59,7 @@ export async function POST(
       return refuse(422, 'malformed', 'leave')
     }
     if (body.leave === true) {
-      s.realtime.removePresence(tree, clientId)
+      s.realtime.removePresence(tree, clientId, session.account.id)
       return json(undefined, 204)
     }
 

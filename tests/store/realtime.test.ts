@@ -289,6 +289,72 @@ describe('RealtimeBroker unit invariants (clock, ring buffer, presence dedup/TTL
       broker.dispose()
     }
   })
+
+  test('isolates clientId ownership across accounts so one collaborator cannot spoof, overwrite, or evict another', async () => {
+    const broker = openRealtimeBroker({ sweepMs: 60_000 })
+    try {
+      let annaClosed = false
+      const annaClientId = parseClientId('anna-shared-cid-01')!
+      const noopSnapshot = async () => {
+        throw new Error('unused')
+      }
+
+      await broker.subscribe({
+        treeId: 'demo',
+        account: { id: 'acc-anna', name: 'Anna' },
+        tokenHash: 'tok-anna',
+        clientId: annaClientId,
+        sinceRevision: null,
+        currentRevision: 0,
+        buildSnapshot: noopSnapshot,
+        send: () => {},
+        close: () => {
+          annaClosed = true
+        },
+      })
+      broker.updatePresence('demo', { id: 'acc-anna', name: 'Anna' }, {
+        clientId: annaClientId,
+        nodeId: 'start',
+        keyPath: 'title.en',
+        typing: true,
+      })
+
+      // Bram attempts to subscribe with Anna's clientId: Anna's stream stays open and Bram gets a fresh clientId.
+      const bramSub = await broker.subscribe({
+        treeId: 'demo',
+        account: { id: 'acc-bram', name: 'Bram' },
+        tokenHash: 'tok-bram',
+        clientId: annaClientId,
+        sinceRevision: null,
+        currentRevision: 0,
+        buildSnapshot: noopSnapshot,
+        send: () => {},
+        close: () => {},
+      })
+      expect(annaClosed).toBe(false)
+      expect(bramSub.clientId).not.toBe(annaClientId)
+
+      // Bram attempts to overwrite or remove Anna's presence using Anna's clientId: ignored.
+      broker.updatePresence('demo', { id: 'acc-bram', name: 'Bram' }, {
+        clientId: annaClientId,
+        nodeId: 'other',
+        keyPath: 'description.en',
+        typing: false,
+      })
+      broker.removePresence('demo', annaClientId, 'acc-bram')
+
+      const annaPresence = broker.snapshotPresence('demo').find((entry) => entry.clientId === annaClientId)
+      expect(annaPresence).toMatchObject({
+        accountId: 'acc-anna',
+        name: 'Anna',
+        nodeId: 'start',
+        keyPath: 'title.en',
+        typing: true,
+      })
+    } finally {
+      broker.dispose()
+    }
+  })
 })
 
 describe('Real ELSA_DATA_DIR SSE, presence, store hooks, security & privacy', () => {
