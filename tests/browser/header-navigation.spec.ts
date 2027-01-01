@@ -45,15 +45,26 @@ async function loggedIn(
   return page
 }
 
-function rgbToHex(rgb: string): string {
-  const match = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(rgb)
-  if (!match) throw new Error(`Expected rgb(), got "${rgb}"`)
-  return (
-    '#' +
-    [match[1]!, match[2]!, match[3]!]
-      .map((channel) => Number(channel).toString(16).padStart(2, '0'))
-      .join('')
-  )
+function cssColorToHex(value: string): string {
+  const rgbMatch = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(value)
+  if (rgbMatch) {
+    return (
+      '#' +
+      [rgbMatch[1]!, rgbMatch[2]!, rgbMatch[3]!]
+        .map((channel) => Number(channel).toString(16).padStart(2, '0'))
+        .join('')
+    )
+  }
+  const srgbMatch = /color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(value)
+  if (srgbMatch) {
+    return (
+      '#' +
+      [srgbMatch[1]!, srgbMatch[2]!, srgbMatch[3]!]
+        .map((channel) => Math.round(Number(channel) * 255).toString(16).padStart(2, '0'))
+        .join('')
+    )
+  }
+  throw new Error(`Expected rgb() or color(srgb), got "${value}"`)
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -158,7 +169,7 @@ test('non-admin creator navigating Editor -> Account -> language toggle -> Back 
     const style = getComputedStyle(el)
     return { fg: style.color, bg: style.backgroundColor }
   })
-  expect(contrast(rgbToHex(logoutColors.fg), rgbToHex(logoutColors.bg))).toBeGreaterThanOrEqual(4.5)
+  expect(contrast(cssColorToHex(logoutColors.fg), cssColorToHex(logoutColors.bg))).toBeGreaterThanOrEqual(4.5)
 
   await shoot(page, 'non-admin-account-desktop-1280x720')
   await page.setViewportSize({ width: 390, height: 844 })

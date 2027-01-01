@@ -1387,7 +1387,7 @@ header.page-chrome .admin-link[aria-current='page'] {
 .sheet-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9;
+  z-index: 50;
   background: var(--veil);
   backdrop-filter: blur(4px);
 }
@@ -1399,13 +1399,13 @@ header.page-chrome .admin-link[aria-current='page'] {
 
 .sheet[open]:not(:has(> .sheet-backdrop)) > .sheet-open {
   position: relative;
-  z-index: 11;
+  z-index: 52;
 }
 
 .sheet-panel {
   position: fixed;
   inset: 16px;
-  z-index: 10;
+  z-index: 51;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4307,7 +4307,7 @@ fieldset:disabled .admin-submit {
 }
 
 .editor-float:has(> .sheet[open]) {
-  z-index: 12;
+  z-index: 50;
 }
 
 .editor-float > .sheet > .sheet-open {
@@ -5124,7 +5124,7 @@ body:has([data-start-page]) .preview-back {
 }
 
 body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
-  z-index: 45;
+  z-index: 50;
 }
 
 .share.share--pill {
