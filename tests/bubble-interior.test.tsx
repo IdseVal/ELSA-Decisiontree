@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { act, createRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
 import { chrome } from '../src/chrome.ts'
 import { Bubble, Interior } from '../src/components/Bubble.tsx'
+import { Sheet, type SheetHandle } from '../src/components/Sheet.tsx'
 import { Editor } from '../src/editor/Editor.tsx'
 import { Field } from '../src/editor/Field.tsx'
 import { ImageSlot } from '../src/editor/ImageSlot.tsx'
@@ -233,6 +234,49 @@ describe('V2.1 three-zone Bubble & Overlay Interior (ADR-281)', () => {
       const textarea = container.querySelector('textarea.editor-input')!
       expect(textarea.getAttribute('data-description-box')).toBe('')
       expect(textarea.getAttribute('data-scroll-body')).toBe('true')
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+
+  test('Sheet.open(at) does not revert a Next page turn when the native details toggle event fires later', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const sheetRef = createRef<SheetHandle>()
+    ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+
+    try {
+      act(() => {
+        root.render(
+          <Sheet
+            ref={sheetRef}
+            className="carousel-sheet"
+            summary="Images"
+            pages={[<p key={0}>Page 0</p>, <p key={1}>Page 1</p>, <p key={2}>Page 2</p>, <p key={3}>Page 3</p>]}
+            words={{ close: 'Close', previous: 'Previous', next: 'Next', opensInNewTab: 'Opens in new tab' }}
+            uiLang={undefined}
+          />,
+        )
+      })
+
+      act(() => {
+        sheetRef.current!.open(2)
+      })
+      expect(container.querySelector('.sheet-page')?.textContent).toBe('Page 2')
+
+      const nextButton = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Next')!
+      act(() => {
+        nextButton.click()
+      })
+      expect(container.querySelector('.sheet-page')?.textContent).toBe('Page 3')
+
+      const details = container.querySelector('details')!
+      act(() => {
+        details.dispatchEvent(new Event('toggle'))
+      })
+      expect(container.querySelector('.sheet-page')?.textContent).toBe('Page 3')
     } finally {
       act(() => root.unmount())
       container.remove()
