@@ -60,12 +60,14 @@ import {
 import type {
   BubbleShapeConfig,
   CanvasPosition,
+  ExternalThemePreview,
   GraphTopology,
   GraphTopologyExternalTarget,
   GraphTopologyNode,
   NodeId,
 } from '../tree/types.ts'
 import { BubbleShapeMiniature } from './BubbleShape.tsx'
+import { externalThemeVars } from './cross-tree.ts'
 
 export interface GraphCanvasProps {
   topology: GraphTopology
@@ -102,6 +104,7 @@ interface PortalNodeData extends Record<string, unknown> {
   portalLabel: string
   unavailableLabel: string
   relationHint: string
+  themeColours?: ExternalThemePreview
   isHighlighted: boolean
   onSelectPortal?: (target: GraphTopologyExternalTarget) => void
 }
@@ -110,6 +113,7 @@ interface RelationEdgeData extends Record<string, unknown> {
   label: string
   labelLang?: string
   isExternal: boolean
+  targetThemeColours?: ExternalThemePreview
   isActiveSource: boolean
   isSelfLoop: boolean
   isBidirectional: boolean
@@ -262,11 +266,13 @@ const GraphPortalNode = memo(function GraphPortalNode({ data }: NodeProps<GraphP
     portalLabel,
     unavailableLabel,
     relationHint,
+    themeColours,
     isHighlighted,
     onSelectPortal,
   } = data
 
   const available = status === 'available'
+  const themed = available && themeColours !== undefined
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!available || !onSelectPortal) return
@@ -278,13 +284,18 @@ const GraphPortalNode = memo(function GraphPortalNode({ data }: NodeProps<GraphP
 
   return (
     <div
-      style={{ width: GRAPH_PORTAL_WIDTH, minHeight: GRAPH_PORTAL_HEIGHT }}
+      style={{
+        width: GRAPH_PORTAL_WIDTH,
+        minHeight: GRAPH_PORTAL_HEIGHT,
+        ...(themed ? externalThemeVars(themeColours) : undefined),
+      }}
       className={cn(
         'elsa-graph-portal group relative select-none',
         available ? 'cursor-pointer' : 'cursor-not-allowed',
       )}
       data-graph-portal={portalTarget.ref}
       data-portal-status={status}
+      data-external-theme={themed ? '' : undefined}
       data-highlighted={isHighlighted ? 'true' : undefined}
       role="button"
       tabIndex={available ? 0 : -1}
@@ -300,28 +311,26 @@ const GraphPortalNode = memo(function GraphPortalNode({ data }: NodeProps<GraphP
       />
       <div
         className={cn(
-          'rounded-panel-outer p-1 transition-[transform,box-shadow] duration-200 ease-elsa-tactile',
+          'elsa-graph-portal-bezel rounded-panel-outer p-1 transition-[transform,box-shadow] duration-200 ease-elsa-tactile',
           available
-            ? 'bg-elsa-bezel-shell shadow-elsa-soft ring-1 ring-elsa-accent-secondary/55 group-hover:-translate-y-0.5 group-hover:ring-elsa-accent-secondary'
+            ? 'shadow-elsa-soft group-hover:-translate-y-0.5'
             : 'border border-dashed border-elsa-rule bg-elsa-bezel-shell/75 opacity-75',
           isHighlighted && 'ring-2 ring-elsa-accent-secondary',
         )}
       >
         <div
           className={cn(
-            'flex min-h-[102px] flex-col justify-between gap-2 rounded-panel-inner border px-3 py-2.5 shadow-[inset_0_1px_0_var(--bezel-highlight)]',
+            'elsa-graph-portal-card flex min-h-[102px] flex-col justify-between gap-2 rounded-panel-inner border px-3 py-2.5',
             available
-              ? 'border-elsa-rule-soft bg-elsa-surface text-elsa-text'
+              ? 'shadow-[inset_0_1px_0_var(--bezel-highlight)]'
               : 'border-dashed border-elsa-rule bg-elsa-surface/75 text-elsa-text-muted',
           )}
         >
           <div className="flex items-center justify-between gap-2">
             <span
               className={cn(
-                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-elsa-body text-[10px] font-medium tracking-[0.12em] uppercase',
-                available
-                  ? 'bg-elsa-wash-secondary text-elsa-accent-secondary-read'
-                  : 'bg-elsa-bezel-shell text-elsa-text-muted',
+                'elsa-graph-portal-pill inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-elsa-body text-[10px] font-semibold tracking-[0.12em] uppercase',
+                !available && 'bg-elsa-bezel-shell text-elsa-text-muted',
               )}
             >
               {available ? (
@@ -335,7 +344,7 @@ const GraphPortalNode = memo(function GraphPortalNode({ data }: NodeProps<GraphP
             {available ? (
               <span
                 aria-hidden="true"
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-elsa-wash-secondary text-elsa-accent-secondary-read transition-transform duration-200 ease-elsa-tactile group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                className="elsa-graph-portal-arrow inline-flex size-6 shrink-0 items-center justify-center rounded-full transition-transform duration-200 ease-elsa-tactile group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
               >
                 <ArrowUpRight size={13} weight="light" />
               </span>
@@ -344,10 +353,10 @@ const GraphPortalNode = memo(function GraphPortalNode({ data }: NodeProps<GraphP
 
           {available ? (
             <div className="min-w-0 text-left">
-              <div className="truncate font-elsa-body text-[11px] text-elsa-accent-secondary-read">
+              <div className="elsa-graph-portal-tree truncate font-elsa-body text-[11px] font-medium">
                 {treeTitle}
               </div>
-              <div className="mt-0.5 line-clamp-2 font-elsa-heading text-[13px] leading-snug font-semibold text-elsa-text">
+              <div className="elsa-graph-portal-node mt-0.5 line-clamp-2 font-elsa-heading text-[13px] leading-snug font-semibold">
                 {nodeTitle}
               </div>
             </div>
@@ -380,6 +389,7 @@ const RelationEdge = memo(function RelationEdge({
   const label = data?.label ?? ''
   const labelLang = data?.labelLang
   const isExternal = data?.isExternal ?? false
+  const targetThemeColours = data?.targetThemeColours
   const isActiveSource = data?.isActiveSource ?? false
   const isSelfLoop = data?.isSelfLoop ?? false
   const parallelIndex = data?.parallelIndex ?? 0
@@ -437,6 +447,7 @@ const RelationEdge = memo(function RelationEdge({
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
+        style={isExternal && targetThemeColours ? { stroke: targetThemeColours['accent-secondary'] } : undefined}
         className={cn(
           'elsa-graph-edge-path',
           isExternal && 'elsa-graph-edge-path--external',
@@ -456,15 +467,18 @@ const RelationEdge = memo(function RelationEdge({
             <span
               data-edge-label={id}
               data-edge-external={isExternal ? 'true' : undefined}
+              style={isExternal && targetThemeColours ? externalThemeVars(targetThemeColours) : undefined}
               title={label}
               lang={labelLang}
               className={cn(
                 'inline-block max-w-[172px] truncate rounded-full border px-2.5 py-0.5 font-elsa-body text-[11px] leading-tight font-medium shadow-elsa-soft',
-                isExternal
-                  ? 'border-elsa-accent-secondary/50 bg-elsa-wash-secondary text-elsa-accent-secondary-read'
-                  : isActiveSource
-                    ? 'border-elsa-accent-secondary/45 bg-elsa-surface text-elsa-text'
-                    : 'border-elsa-rule bg-elsa-surface text-elsa-text',
+                isExternal && targetThemeColours
+                  ? 'elsa-graph-edge-pill--themed'
+                  : isExternal
+                    ? 'border-elsa-accent-secondary/50 bg-elsa-wash-secondary text-elsa-accent-secondary-read'
+                    : isActiveSource
+                      ? 'border-elsa-accent-secondary/45 bg-elsa-surface text-elsa-text'
+                      : 'border-elsa-rule bg-elsa-surface text-elsa-text',
               )}
             >
               {label}
@@ -551,15 +565,18 @@ function GraphCanvasInner({
       }
 
       const portalTarget = item.portalTarget!
-      const isUnavailable =
-        portalTarget.status === 'unavailable' || Boolean(unavailableRefs?.has(portalTarget.ref))
-      const status = isUnavailable ? 'unavailable' : 'available'
-      const treeTitle = portalTarget.treeTitle
-        ? shown(portalTarget.treeTitle, lang, `${portalTarget.ref}.treeTitle`).value || portalTarget.treeId
-        : portalTarget.treeId
-      const nodeTitle = portalTarget.nodeTitle
-        ? shown(portalTarget.nodeTitle, lang, `${portalTarget.ref}.nodeTitle`).value || portalTarget.nodeId
-        : portalTarget.nodeId
+      const isLive =
+        portalTarget.status === 'available' && !unavailableRefs?.has(portalTarget.ref)
+      const status = isLive ? 'available' : 'unavailable'
+      const treeTitle =
+        portalTarget.status === 'available'
+          ? shown(portalTarget.treeTitle, lang, `${portalTarget.ref}.treeTitle`).value || portalTarget.treeId
+          : portalTarget.treeId
+      const nodeTitle =
+        portalTarget.status === 'available'
+          ? shown(portalTarget.nodeTitle, lang, `${portalTarget.ref}.nodeTitle`).value || portalTarget.nodeId
+          : portalTarget.nodeId
+      const themeColours = isLive ? portalTarget.themeColours : undefined
 
       return {
         id: item.id,
@@ -574,6 +591,7 @@ function GraphCanvasInner({
           portalLabel: ui.graphPortalLabel,
           unavailableLabel: ui.crossTreeUnavailable,
           relationHint: ui.crossTreeRelationHint(treeTitle),
+          themeColours,
           isHighlighted: highlightedId === item.id,
           onSelectPortal: onExternalPortalSelect,
         },
@@ -597,9 +615,17 @@ function GraphCanvasInner({
     return layoutResult.edges.map((entry) => {
       const labelShown = shown(entry.edge.label, lang, `${entry.edge.source}.relations[${entry.edge.index}].label`)
       const isActiveSource = entry.source === activeNodeId
-      const markerColor = entry.isExternal || isActiveSource
-        ? 'var(--elsa-accent-secondary)'
-        : 'var(--elsa-text-muted)'
+      const targetThemeColours =
+        entry.edge.target.kind === 'external' &&
+        entry.edge.target.status === 'available' &&
+        !unavailableRefs?.has(entry.edge.target.ref)
+          ? entry.edge.target.themeColours
+          : undefined
+      const markerColor = targetThemeColours
+        ? targetThemeColours['accent-secondary']
+        : entry.isExternal || isActiveSource
+          ? 'var(--elsa-accent-secondary)'
+          : 'var(--elsa-text-muted)'
       return {
         id: entry.id,
         source: entry.source,
@@ -615,6 +641,7 @@ function GraphCanvasInner({
           label: labelShown.value,
           labelLang: labelShown.lang,
           isExternal: entry.isExternal,
+          targetThemeColours,
           isActiveSource,
           isSelfLoop: entry.isSelfLoop,
           isBidirectional: entry.isBidirectional,
@@ -623,7 +650,7 @@ function GraphCanvasInner({
         },
       } satisfies GraphRelationFlowEdge
     })
-  }, [layoutResult.edges, lang, activeNodeId])
+  }, [layoutResult.edges, lang, activeNodeId, unavailableRefs])
 
   const [nodes, setNodes, onNodesChange] = useNodesState<GraphFlowNode>(initialFlowNodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<GraphRelationFlowEdge>(initialFlowEdges)
@@ -795,7 +822,9 @@ function GraphCanvasInner({
             zoomable
             className="elsa-graph-minimap"
             nodeColor={(node) => {
-              if (node.type === 'graphPortal') return 'var(--elsa-accent-secondary)'
+              if (node.type === 'graphPortal') {
+                return node.data.themeColours?.['accent-secondary'] ?? 'var(--elsa-accent-secondary)'
+              }
               if (node.id === activeNodeId) return 'var(--elsa-accent-secondary)'
               return 'var(--elsa-accent)'
             }}

@@ -84,6 +84,17 @@ const SAMPLE_TOPOLOGY: GraphTopology = {
         status: 'available',
         treeTitle: { en: 'EU AI Act Applicability', nl: 'Toepasbaarheid EU AI-verordening' },
         nodeTitle: { en: 'Is your system an AI system?', nl: 'Is uw systeem een AI-systeem?' },
+        languages: ['en', 'nl'] as LanguageTag[],
+        defaultLanguage: 'en' as LanguageTag,
+        themeColours: {
+          background: '#ffffff',
+          surface: '#f0f3f7',
+          text: '#2d2e33',
+          accent: '#ffc600',
+          'accent-secondary': '#159a2f',
+          onAccent: '#2d2e33',
+          onAccentSecondary: '#ffffff',
+        },
       },
     },
     {
@@ -155,11 +166,16 @@ describe('GraphCanvas', () => {
         '[data-graph-portal="ai-act-applicability-agrifood:start"]',
       )!
       expect(livePortal.getAttribute('data-portal-status')).toBe('available')
+      expect(livePortal.hasAttribute('data-external-theme')).toBe(true)
+      expect(livePortal.style.getPropertyValue('--ext-surface')).toBe('#f0f3f7')
+      expect(livePortal.style.getPropertyValue('--ext-accent')).toBe('#ffc600')
+      expect(livePortal.style.getPropertyValue('--ext-accent-secondary')).toBe('#159a2f')
       expect(livePortal.textContent).toContain('EU AI Act Applicability')
       expect(livePortal.textContent).toContain('Is your system an AI system?')
 
       const deadPortal = document.querySelector<HTMLElement>('[data-graph-portal="retired-tree:root"]')!
       expect(deadPortal.getAttribute('data-portal-status')).toBe('unavailable')
+      expect(deadPortal.hasAttribute('data-external-theme')).toBe(false)
       expect(deadPortal.getAttribute('aria-disabled')).toBe('true')
       expect(deadPortal.textContent).toContain('External tree unavailable')
 
@@ -206,6 +222,7 @@ describe('GraphCanvas', () => {
         '[data-graph-portal="ai-act-applicability-agrifood:start"]',
       )!
       expect(flipped.getAttribute('data-portal-status')).toBe('unavailable')
+      expect(flipped.hasAttribute('data-external-theme')).toBe(false)
       expect(flipped.textContent).toContain('Externe boom niet beschikbaar')
     } finally {
       mounted.cleanup()

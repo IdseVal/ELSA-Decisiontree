@@ -204,13 +204,15 @@ describe('the chrome strings', () => {
     ])
   })
 
-  test('graph canvas, view toggle, and cross-tree chrome keys match application.md 3.2 in en and nl (#287, #288)', () => {
+  test('graph canvas, view toggle, and cross-tree chrome keys match application.md 3.2 in en and nl (#287, #288, #309)', () => {
     const en = chrome('en')
     const nl = chrome('nl')
+    for (const ui of [en, nl]) {
+      expect(ui).not.toHaveProperty('crossTreeConfirmTitle')
+      expect(ui).not.toHaveProperty('crossTreeConfirmBody')
+      expect(ui).not.toHaveProperty('crossTreeContinue')
+    }
     expect([
-      en.crossTreeConfirmTitle,
-      en.crossTreeConfirmBody('Ethics Guide'),
-      en.crossTreeContinue,
       en.crossTreeUnavailable,
       en.crossTreeRelationHint('Ethics Guide'),
       en.bubbleView,
@@ -222,9 +224,6 @@ describe('the chrome strings', () => {
       en.sideBubblesCount(1),
       en.sideBubblesCount(3),
     ]).toEqual([
-      'Leave this decision tree?',
-      'You will move to a different decision tree (Ethics Guide), but you can always go back.',
-      'Continue',
       'External tree unavailable',
       'Opens another decision tree: Ethics Guide',
       'Bubble view',
@@ -237,9 +236,6 @@ describe('the chrome strings', () => {
       '3 side bubbles',
     ])
     expect([
-      nl.crossTreeConfirmTitle,
-      nl.crossTreeConfirmBody('Ethiekgids'),
-      nl.crossTreeContinue,
       nl.crossTreeUnavailable,
       nl.crossTreeRelationHint('Ethiekgids'),
       nl.bubbleView,
@@ -251,9 +247,6 @@ describe('the chrome strings', () => {
       nl.sideBubblesCount(1),
       nl.sideBubblesCount(3),
     ]).toEqual([
-      'Deze beslisboom verlaten?',
-      'U gaat naar een andere beslisboom (Ethiekgids), maar u kunt altijd terug.',
-      'Doorgaan',
       'Externe boom niet beschikbaar',
       'Opent een andere beslisboom: Ethiekgids',
       'Bubbelweergave',
