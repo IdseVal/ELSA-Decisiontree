@@ -130,6 +130,7 @@
 
   body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: var(--chrome-row) minmax(0, 1fr) var(--disclaimer-row);
     background: var(--elsa-background);
     color: var(--elsa-text);
@@ -192,6 +193,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  min-width: 0;
   height: var(--chrome-row);
   padding: 0 16px;
   border-bottom: 1px solid var(--rule-soft);
@@ -266,6 +268,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .authors-room {
