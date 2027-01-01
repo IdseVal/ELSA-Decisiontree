@@ -2387,9 +2387,9 @@ fieldset:disabled .admin-submit {
 }
 
 @media (max-width: 767px) {
-  body:has(header.admin-chrome .admin-nav),
-  body:has(header.editor-chrome),
-  body:has(header.preview-chrome) {
+  :root:has(header.admin-chrome .admin-nav),
+  :root:has(header.editor-chrome),
+  :root:has(header.preview-chrome) {
     --chrome-row: 86px;
   }
 
@@ -2457,8 +2457,8 @@ fieldset:disabled .admin-submit {
     --chrome-row: 56px;
   }
 
-  body:has(header.node-chrome:not(.start-page-chrome):not(.preview-chrome)) {
-    --chrome-row: 80px;
+  :root:has(header.node-chrome:not(.start-page-chrome):not(.preview-chrome)) {
+    --chrome-row: 82px;
   }
 
   .page-chrome {
@@ -4124,7 +4124,7 @@ fieldset:disabled .admin-submit {
   top: 8px;
   left: 0;
   right: 0;
-  z-index: 10;
+  z-index: 51;
   display: flex;
   flex-direction: column;
   align-items: center;
