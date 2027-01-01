@@ -15,6 +15,7 @@ import { countedLength } from '../tree/measure.ts'
 import type { StartPage, StartPageImage } from '../tree/types.ts'
 import { useEditor } from './Editor.tsx'
 import { heldToLimit } from './Field.tsx'
+import { FieldPresenceBadge } from './FieldPresenceBadge.tsx'
 import { plainLine, RAW_HTML } from './fields.ts'
 import { pictureRefusal } from './ImageSlot.tsx'
 import { deleteImage, startPageCalls, uploadImage } from './writes.ts'
@@ -77,13 +78,15 @@ export function StartPageEditor({
 }) {
   const router = useRouter()
   const api = useEditor()
+  const liveStartPage = api.manifest?.startPage ?? startPage
 
-  const [title, setTitle] = useState(startPage.title[lang] ?? '')
-  const [description, setDescription] = useState(startPage.description[lang] ?? '')
-  const [buttonLabel, setButtonLabel] = useState(startPage.buttonLabel?.[lang] ?? '')
-  const [image, setImage] = useState<StartPageImage | undefined>(startPage.image)
-  const [imageDescription, setImageDescription] = useState(startPage.image?.description[lang] ?? '')
-  const [imageCredit, setImageCredit] = useState(startPage.image?.credit ?? '')
+  const [title, setTitle] = useState(liveStartPage.title[lang] ?? '')
+  const [description, setDescription] = useState(liveStartPage.description[lang] ?? '')
+  const [buttonLabel, setButtonLabel] = useState(liveStartPage.buttonLabel?.[lang] ?? '')
+  const [image, setImage] = useState<StartPageImage | undefined>(liveStartPage.image)
+  const [imageDescription, setImageDescription] = useState(liveStartPage.image?.description[lang] ?? '')
+  const [imageCredit, setImageCredit] = useState(liveStartPage.image?.credit ?? '')
+  const [focusedKeyPath, setFocusedKeyPath] = useState<string | null>(null)
   const [previewBody, setPreviewBody] = useState(false)
   const [busy, setBusy] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -91,15 +94,6 @@ export function StartPageEditor({
   const [error, setError] = useState<string | null>(null)
   const creditWrapRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    setTitle(startPage.title[lang] ?? '')
-    setDescription(startPage.description[lang] ?? '')
-    setButtonLabel(startPage.buttonLabel?.[lang] ?? '')
-    setImage(startPage.image)
-    setImageDescription(startPage.image?.description[lang] ?? '')
-    setImageCredit(startPage.image?.credit ?? '')
-  }, [lang, startPage])
 
   const titlePath = `startPage.title.${lang}`
   const descriptionPath = `startPage.description.${lang}`
@@ -112,16 +106,140 @@ export function StartPageEditor({
   const buttonViolations = api.violationsAt('', buttonPath)
   const creditViolations = api.violationsAt('', imageCreditPath)
   const descImageViolations = api.violationsAt('', imageDescPath)
+  const descriptionRefused = descriptionViolations.some((v) => !(v.advisory ?? true))
+
+  const prevLangRef = useRef(lang)
+  const lastServerRef = useRef({
+    title: liveStartPage.title[lang] ?? '',
+    description: liveStartPage.description[lang] ?? '',
+    buttonLabel: liveStartPage.buttonLabel?.[lang] ?? '',
+    imageDescription: liveStartPage.image?.description[lang] ?? '',
+    imageCredit: liveStartPage.image?.credit ?? '',
+  })
+  const deferredRef = useRef<Partial<Record<'title' | 'description' | 'buttonLabel' | 'imageDescription' | 'imageCredit', string>>>({})
+
+  useEffect(() => {
+    const serverTitle = liveStartPage.title[lang] ?? ''
+    const serverDesc = liveStartPage.description[lang] ?? ''
+    const serverButton = liveStartPage.buttonLabel?.[lang] ?? ''
+    const serverImgDesc = liveStartPage.image?.description[lang] ?? ''
+    const serverImgCredit = liveStartPage.image?.credit ?? ''
+
+    if (prevLangRef.current !== lang) {
+      prevLangRef.current = lang
+      lastServerRef.current = {
+        title: serverTitle,
+        description: serverDesc,
+        buttonLabel: serverButton,
+        imageDescription: serverImgDesc,
+        imageCredit: serverImgCredit,
+      }
+      deferredRef.current = {}
+      setTitle(serverTitle)
+      setDescription(serverDesc)
+      setButtonLabel(serverButton)
+      setImage(liveStartPage.image)
+      setImageDescription(serverImgDesc)
+      setImageCredit(serverImgCredit)
+      return
+    }
+
+    if (serverTitle !== lastServerRef.current.title) {
+      lastServerRef.current.title = serverTitle
+      deferredRef.current.title = serverTitle
+    }
+    if (serverDesc !== lastServerRef.current.description) {
+      lastServerRef.current.description = serverDesc
+      deferredRef.current.description = serverDesc
+    }
+    if (serverButton !== lastServerRef.current.buttonLabel) {
+      lastServerRef.current.buttonLabel = serverButton
+      deferredRef.current.buttonLabel = serverButton
+    }
+    if (serverImgDesc !== lastServerRef.current.imageDescription) {
+      lastServerRef.current.imageDescription = serverImgDesc
+      deferredRef.current.imageDescription = serverImgDesc
+    }
+    if (serverImgCredit !== lastServerRef.current.imageCredit) {
+      lastServerRef.current.imageCredit = serverImgCredit
+      deferredRef.current.imageCredit = serverImgCredit
+    }
+
+    if (deferredRef.current.title !== undefined && focusedKeyPath !== titlePath && !api.hasWrite('', titlePath)) {
+      setTitle(deferredRef.current.title)
+      delete deferredRef.current.title
+    }
+    if (
+      deferredRef.current.description !== undefined &&
+      focusedKeyPath !== descriptionPath &&
+      !api.hasWrite('', descriptionPath) &&
+      !descriptionRefused
+    ) {
+      setDescription(deferredRef.current.description)
+      delete deferredRef.current.description
+    }
+    if (deferredRef.current.buttonLabel !== undefined && focusedKeyPath !== buttonPath && !api.hasWrite('', buttonPath)) {
+      setButtonLabel(deferredRef.current.buttonLabel)
+      delete deferredRef.current.buttonLabel
+    }
+    if (!uploading) {
+      setImage(liveStartPage.image)
+    }
+    if (deferredRef.current.imageDescription !== undefined && focusedKeyPath !== imageDescPath && !api.hasWrite('', imageDescPath)) {
+      setImageDescription(deferredRef.current.imageDescription)
+      delete deferredRef.current.imageDescription
+    }
+    if (deferredRef.current.imageCredit !== undefined && focusedKeyPath !== imageCreditPath && !api.hasWrite('', imageCreditPath)) {
+      setImageCredit(deferredRef.current.imageCredit)
+      delete deferredRef.current.imageCredit
+    }
+  }, [
+    lang,
+    liveStartPage,
+    api,
+    api.version,
+    focusedKeyPath,
+    descriptionRefused,
+    uploading,
+    titlePath,
+    descriptionPath,
+    buttonPath,
+    imageDescPath,
+    imageCreditPath,
+  ])
+
+  useEffect(() => {
+    if (api.manifest !== undefined && api.manifest.startPage === undefined && !busy && focusedKeyPath === null) {
+      void api.settle().then(() => {
+        if (typeof window !== 'undefined') window.location.assign(rootEditorHref)
+      })
+    }
+  }, [api, api.manifest, busy, focusedKeyPath, rootEditorHref])
+
+  const focusField = (keyPath: string): void => {
+    setFocusedKeyPath(keyPath)
+    api.setCurrent({ nodeId: '', keyPath })
+  }
+
+  const blurField = (keyPath: string): void => {
+    api.flush('', keyPath)
+    setFocusedKeyPath((current) => (current === keyPath ? null : current))
+    api.setCurrent(null)
+  }
 
   const handleTitleChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    delete deferredRef.current.title
     const next = heldToLimit(event.target, title, plainLine(event.target.value), TITLE_LIMIT)
     setTitle(next)
+    api.reportTyping('', titlePath)
     api.write('', titlePath, next)
   }
 
   const handleDescriptionChange = (event: ChangeEvent<HTMLTextAreaElement>): void => {
+    delete deferredRef.current.description
     const next = heldToLimit(event.target, description, event.target.value, DESCRIPTION_LIMIT)
     setDescription(next)
+    api.reportTyping('', descriptionPath)
     if (RAW_HTML.test(next)) {
       api.refuseLocally('', descriptionPath, {
         file: 'manifest',
@@ -136,20 +254,26 @@ export function StartPageEditor({
   }
 
   const handleButtonLabelChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    delete deferredRef.current.buttonLabel
     const next = heldToLimit(event.target, buttonLabel, plainLine(event.target.value), BUTTON_LIMIT)
     setButtonLabel(next)
+    api.reportTyping('', buttonPath)
     api.write('', buttonPath, next)
   }
 
   const handleImageCreditChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    delete deferredRef.current.imageCredit
     const next = heldToLimit(event.target, imageCredit, plainLine(event.target.value), IMAGE_TEXT_LIMIT)
     setImageCredit(next)
+    api.reportTyping('', imageCreditPath)
     api.write('', imageCreditPath, next)
   }
 
   const handleImageDescChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    delete deferredRef.current.imageDescription
     const next = heldToLimit(event.target, imageDescription, plainLine(event.target.value), IMAGE_TEXT_LIMIT)
     setImageDescription(next)
+    api.reportTyping('', imageDescPath)
     api.write('', imageDescPath, next)
   }
 
@@ -250,7 +374,7 @@ export function StartPageEditor({
   }
 
   const renderedDescription = richTextToHtml(description, {
-    explainers: startPage.explainers,
+    explainers: liveStartPage.explainers,
     lang,
     idPrefix: 'sp-edit-',
   })
@@ -311,9 +435,12 @@ export function StartPageEditor({
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2" lang={uiLang}>
-              <label htmlFor="start-page-title-input" className="text-xs font-medium text-elsa-text-muted">
-                {words.title}
-              </label>
+              <div className="flex items-center gap-2">
+                <label htmlFor="start-page-title-input" className="text-xs font-medium text-elsa-text-muted">
+                  {words.title}
+                </label>
+                <FieldPresenceBadge nodeId="" keyPath={titlePath} inline />
+              </div>
               <span className="text-xs text-elsa-text-muted" aria-label={`${titleCount} / ${TITLE_LIMIT.characters} ${words.characters}`}>
                 {titleCount} / {TITLE_LIMIT.characters}
               </span>
@@ -327,11 +454,8 @@ export function StartPageEditor({
               placeholder={words.placeholderTitle}
               aria-invalid={titleViolations.some((v) => !v.advisory) || undefined}
               data-start-page-field="title"
-              onFocus={() => api.setCurrent({ nodeId: '', keyPath: titlePath })}
-              onBlur={() => {
-                api.flush('', titlePath)
-                api.setCurrent(null)
-              }}
+              onFocus={() => focusField(titlePath)}
+              onBlur={() => blurField(titlePath)}
               onChange={handleTitleChange}
               className="w-full rounded-2xl border border-elsa-rule bg-elsa-surface/85 px-4 py-3 font-elsa-heading text-2xl leading-tight font-semibold tracking-[-0.02em] text-elsa-text placeholder:text-elsa-text-muted/60 focus-visible:border-elsa-accent-secondary-read focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elsa-accent-secondary-read sm:text-3xl"
             />
@@ -342,9 +466,12 @@ export function StartPageEditor({
 
           <SurfaceBezel variant="card" innerClassName="flex flex-col gap-3 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2" lang={uiLang}>
-              <label htmlFor="start-page-description-input" className="text-xs font-medium text-elsa-text-muted">
-                {words.placeholderText}
-              </label>
+              <div className="flex items-center gap-2">
+                <label htmlFor="start-page-description-input" className="text-xs font-medium text-elsa-text-muted">
+                  {words.placeholderText}
+                </label>
+                <FieldPresenceBadge nodeId="" keyPath={descriptionPath} inline />
+              </div>
               <div className="flex items-center gap-3">
                 <span className="text-xs text-elsa-text-muted" aria-label={`${descCount} / ${DESCRIPTION_LIMIT.characters} ${words.characters}`}>
                   {descCount} / {DESCRIPTION_LIMIT.characters}
@@ -377,11 +504,8 @@ export function StartPageEditor({
                 placeholder={words.placeholderText}
                 aria-invalid={descriptionViolations.some((v) => !v.advisory) || undefined}
                 data-start-page-field="description"
-                onFocus={() => api.setCurrent({ nodeId: '', keyPath: descriptionPath })}
-                onBlur={() => {
-                  api.flush('', descriptionPath)
-                  api.setCurrent(null)
-                }}
+                onFocus={() => focusField(descriptionPath)}
+                onBlur={() => blurField(descriptionPath)}
                 onChange={handleDescriptionChange}
                 className="min-h-56 text-base leading-relaxed"
               />
@@ -390,9 +514,12 @@ export function StartPageEditor({
 
           <SurfaceBezel variant="panel" innerClassName="flex flex-col gap-4 p-5">
             <div className="flex items-center justify-between gap-2" lang={uiLang}>
-              <label htmlFor="start-page-button-input" className="text-xs font-medium text-elsa-text-muted">
-                {words.startPageButtonLabel}
-              </label>
+              <div className="flex items-center gap-2">
+                <label htmlFor="start-page-button-input" className="text-xs font-medium text-elsa-text-muted">
+                  {words.startPageButtonLabel}
+                </label>
+                <FieldPresenceBadge nodeId="" keyPath={buttonPath} inline />
+              </div>
               <span className="text-xs text-elsa-text-muted" aria-label={`${buttonCount} / ${BUTTON_LIMIT.characters} ${words.characters}`}>
                 {buttonCount} / {BUTTON_LIMIT.characters}
               </span>
@@ -405,11 +532,8 @@ export function StartPageEditor({
               placeholder={words.startTree}
               aria-invalid={buttonViolations.some((v) => !v.advisory) || undefined}
               data-start-page-field="buttonLabel"
-              onFocus={() => api.setCurrent({ nodeId: '', keyPath: buttonPath })}
-              onBlur={() => {
-                api.flush('', buttonPath)
-                api.setCurrent(null)
-              }}
+              onFocus={() => focusField(buttonPath)}
+              onBlur={() => blurField(buttonPath)}
               onChange={handleButtonLabelChange}
             />
             <div className="flex items-center pt-1">
@@ -459,9 +583,12 @@ export function StartPageEditor({
                 </div>
 
                 <div ref={creditWrapRef} className="flex flex-col gap-1.5">
-                  <label htmlFor="start-page-image-credit" className="text-xs font-medium text-elsa-text-muted" lang={uiLang}>
-                    {words.credit}
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="start-page-image-credit" className="text-xs font-medium text-elsa-text-muted" lang={uiLang}>
+                      {words.credit}
+                    </label>
+                    <FieldPresenceBadge nodeId="" keyPath={imageCreditPath} inline />
+                  </div>
                   <Input
                     id="start-page-image-credit"
                     value={imageCredit}
@@ -469,19 +596,19 @@ export function StartPageEditor({
                     placeholder={words.placeholderCredit}
                     aria-invalid={creditViolations.some((v) => !v.advisory) || undefined}
                     data-start-page-field="image.credit"
-                    onFocus={() => api.setCurrent({ nodeId: '', keyPath: imageCreditPath })}
-                    onBlur={() => {
-                      api.flush('', imageCreditPath)
-                      api.setCurrent(null)
-                    }}
+                    onFocus={() => focusField(imageCreditPath)}
+                    onBlur={() => blurField(imageCreditPath)}
                     onChange={handleImageCreditChange}
                   />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="start-page-image-desc" className="text-xs font-medium text-elsa-text-muted" lang={uiLang}>
-                    {words.imageDescription}
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="start-page-image-desc" className="text-xs font-medium text-elsa-text-muted" lang={uiLang}>
+                      {words.imageDescription}
+                    </label>
+                    <FieldPresenceBadge nodeId="" keyPath={imageDescPath} inline />
+                  </div>
                   <Input
                     id="start-page-image-desc"
                     lang={lang}
@@ -490,11 +617,8 @@ export function StartPageEditor({
                     placeholder={words.placeholderImageDescription}
                     aria-invalid={descImageViolations.some((v) => !v.advisory) || undefined}
                     data-start-page-field="image.description"
-                    onFocus={() => api.setCurrent({ nodeId: '', keyPath: imageDescPath })}
-                    onBlur={() => {
-                      api.flush('', imageDescPath)
-                      api.setCurrent(null)
-                    }}
+                    onFocus={() => focusField(imageDescPath)}
+                    onBlur={() => blurField(imageDescPath)}
                     onChange={handleImageDescChange}
                   />
                 </div>

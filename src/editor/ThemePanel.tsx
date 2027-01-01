@@ -196,8 +196,8 @@ export function ThemePanel({
   licences: readonly FontLicence[]
 }) {
   const router = useRouter()
-  const { setTree, setBubbleShape, readOnly } = useEditor()
-  const [theme, setTheme] = useState<Theme>(initialTheme ?? {})
+  const { setTree, setBubbleShape, readOnly, manifest } = useEditor()
+  const [theme, setTheme] = useState<Theme>(manifest?.theme ?? initialTheme ?? {})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [lastSeed, setLastSeed] = useState<number>(initialTheme?.bubbleShape?.seed ?? DEFAULT_BUBBLE_SHAPE_SEED)
@@ -211,6 +211,17 @@ export function ThemePanel({
   const seedInputId = useId()
   const styleLabelId = useId()
   const disabled = busy || readOnly
+
+  useEffect(() => {
+    if (manifest === undefined || busy || settle.current || settleOpacity.current || settleShape.current) return
+    const next = manifest.theme ?? {}
+    setTheme(next)
+    if (next.bubbleShape) {
+      setLastSeed(next.bubbleShape.seed)
+      setLastStyle(next.bubbleShape.style)
+      setSeedText(String(next.bubbleShape.seed))
+    }
+  }, [manifest, busy])
 
   useEffect(
     () => () => {

@@ -329,7 +329,7 @@ test.describe('autosave (29)', () => {
     await expect(status(page)).toHaveText(/^Saved \d/)
   })
 
-  test('two contexts: a collaborator\u2019s write arrives with the next response, repaints the field not being edited, and the indicator says changedElsewhere (29.7)', async ({ browser }) => {
+  test('two contexts: a collaborator\u2019s write arrives live over SSE, repaints the field not being edited, and the indicator says changedElsewhere (V2.1, ADR-307)', async ({ browser }) => {
     const anna = await loggedIn(browser, ANNA)
     const bram = await loggedIn(browser, BRAM)
     await anna.page.goto(`${origin}/admin/trees/hidden-draft/full`)
@@ -337,20 +337,25 @@ test.describe('autosave (29)', () => {
 
     await retype(bram.page, 'full', 'sources[2].label.en', 'Source 3, by Bram')
     await expect(status(bram.page)).toContainText(/^Saved \d/)
-    await expect(field(anna.page, 'full', 'sources[2].label.en').locator('textarea')).toHaveValue(/^Source 3 \(literature\)/)
-
-    await retype(anna.page, 'full', 'sources[0].label.en', 'Source 1, by Anna')
-    await expect(status(anna.page)).toContainText(/^Saved \d/)
     await expect(field(anna.page, 'full', 'sources[2].label.en').locator('textarea')).toHaveValue('Source 3, by Bram')
     await expect(field(anna.page, 'full', 'sources[2].label.en')).toHaveClass(/editor-field--changed/)
     await expect(status(anna.page)).toContainText('changed by a collaborator')
-    // Bram's own field is not marked: the value was his.
+    await expect(field(bram.page, 'full', 'sources[2].label.en')).not.toHaveClass(/editor-field--changed/)
+
+    await retype(anna.page, 'full', 'sources[0].label.en', 'Source 1, by Anna')
+    await expect(status(anna.page)).toContainText(/^Saved \d/)
     await expect(field(anna.page, 'full', 'sources[0].label.en')).not.toHaveClass(/editor-field--changed/)
+    await expect(field(bram.page, 'full', 'sources[0].label.en').locator('textarea')).toHaveValue('Source 1, by Anna')
+    await expect(field(bram.page, 'full', 'sources[0].label.en')).toHaveClass(/editor-field--changed/)
   })
 
   test('a session that expires opens the login form in a Sheet; signing in resumes the queue with the same write (29.6)', async ({ browser }) => {
     const { page, cookie } = await loggedIn(browser, ANNA)
+    const eventsReady = page.waitForResponse(
+      (response) => response.url().includes('/admin/api/trees/hidden-draft/events') && response.status() === 200,
+    )
     await page.goto(`${origin}/admin/trees/hidden-draft/full`)
+    await eventsReady
     await page.context().clearCookies()
 
     await retype(page, 'full', 'options[0].title.en', 'Option one, after lunch')

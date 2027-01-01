@@ -102,8 +102,21 @@ describe('the editor’s client components (34.4)', () => {
       const name = path.basename(file)
       expect(runtimeImports(text).filter((i) => i.startsWith('node:')), name).toEqual([])
       expect(text.includes('process.env'), `${name} reads the environment`).toBe(false)
-      if (name !== 'writes.ts' && name !== 'request.ts') expect(/\bfetch\(/.test(text), `${name} calls fetch`).toBe(false)
+      if (name !== 'writes.ts' && name !== 'request.ts') {
+        expect(
+          /\bfetch\(/.test(text),
+          `${name} calls fetch directly; route HTTP calls through src/editor/writes.ts instead`,
+        ).toBe(false)
+      }
     }
+  })
+
+  test('realtime-client.ts imports store/realtime.ts as type-only and routes HTTP calls through writes.ts', async () => {
+    const source = await readFile(path.join(src, 'editor', 'realtime-client.ts'), 'utf8')
+    const imports = runtimeImports(source)
+    expect(imports.filter((i) => i.includes('store/'))).toEqual([])
+    expect(imports).toContain('./writes.ts')
+    expect(/\bfetch\(/.test(source)).toBe(false)
   })
 })
 

@@ -511,6 +511,13 @@ export interface Chrome {
   labHasNoLogo: string
   singleLabAutoLogo: string
   multiLabLogoNudge: string
+  coeditingLive: string
+  coeditingReconnecting: string
+  coeditingOffline: string
+  collaboratorTyping: string
+  collaboratorEditing: string
+  collaboratorsActive: string
+  collaboratorNodeDeleted: string
 }
 
 /** **[#197]** `names` as one list, a comma between all but the last two, which `and` joins (39.4). */
@@ -867,6 +874,13 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     singleLabAutoLogo: 'Shown automatically from the associated lab.',
     multiLabLogoNudge:
       "This tree involves multiple labs. Pick one lab's logo or upload a custom collaboration logo (such as a collage) for the overview panel.",
+    coeditingLive: 'Live',
+    coeditingReconnecting: 'Reconnecting…',
+    coeditingOffline: 'Offline',
+    collaboratorTyping: '{name} is typing…',
+    collaboratorEditing: '{name} is editing',
+    collaboratorsActive: '{count} editing',
+    collaboratorNodeDeleted: 'This step was deleted by a collaborator',
   },
   nl: {
     options: 'Wat hieronder valt',
@@ -1216,6 +1230,13 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     singleLabAutoLogo: 'Wordt automatisch getoond vanuit het gekoppelde lab.',
     multiLabLogoNudge:
       'Bij deze boom zijn meerdere labs betrokken. Kies het logo van één lab of upload een eigen samenwerkingslogo (bijvoorbeeld een collage) voor het overzichtspaneel.',
+    coeditingLive: 'Live',
+    coeditingReconnecting: 'Opnieuw verbinden…',
+    coeditingOffline: 'Offline',
+    collaboratorTyping: '{name} typt…',
+    collaboratorEditing: '{name} bewerkt',
+    collaboratorsActive: '{count} actief',
+    collaboratorNodeDeleted: 'Deze stap is verwijderd door een medewerker',
   },
 }
 

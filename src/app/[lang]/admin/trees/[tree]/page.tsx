@@ -16,6 +16,7 @@ import { Editor, SaveIndicator } from '../../../../../editor/Editor.tsx'
 import { editorLinks, editorStartPageHref, previewStartPageHref } from '../../../../../editor/links.ts'
 import { LogoutButton } from '../../../../../editor/LogoutButton.tsx'
 import type { PanelRole } from '../../../../../editor/Panel.tsx'
+import { PresenceBar } from '../../../../../editor/PresenceBar.tsx'
 import { PreviewButton } from '../../../../../editor/PreviewButton.tsx'
 import { StartPageEditor } from '../../../../../editor/StartPageEditor.tsx'
 import { StartPageLangSwitch } from '../../../../../editor/StartPageLangSwitch.tsx'
@@ -80,6 +81,8 @@ export default async function EditorRoot({ params }: { params: Promise<{ lang: s
       violations={draft.advisory.filter((violation) => violation.file === 'manifest')}
       tree={{ advisory: entry.advisory.length, published: entry.published, servable: entry.servable }}
       initialBubbleShape={draft.manifest.theme?.bubbleShape}
+      initialManifest={draft.manifest}
+      currentAccountId={session.account.id}
     >
       <ThemeStyle tree={draft} href={adminThemeHref} revision={entry.meta.revision} editor />
       <header className="page-chrome admin-chrome editor-chrome sticky top-0 z-20 bg-elsa-bg" data-editor-ui="">
@@ -105,6 +108,7 @@ export default async function EditorRoot({ params }: { params: Promise<{ lang: s
               href: editorStartPageHref(draft, language),
             }))}
           />
+          <PresenceBar />
           <SaveIndicator words={words} />
           <nav className="admin-nav" aria-label={ui.account} lang={uiLangAttr}>
             <a className="admin-link" href={adminHref('/admin/account', uiLang)} title={session.account.name}>

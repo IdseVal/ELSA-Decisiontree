@@ -56,6 +56,8 @@ export interface Sessions {
   start(account: Account, secure: boolean): Promise<{ cookie: string; session: Session }>
   /** The live session the `Cookie` header carries; null when absent, unknown, expired or deactivated. */
   resolve(cookieHeader: string | null): Promise<Session | null>
+  /** Zero-I/O in-memory liveness check for an already resolved `tokenHash` (keepalive ticks). */
+  isLive(tokenHash: string): boolean
   /** Deletes `session` and answers the clearing `Set-Cookie` value, `Secure` when `secure`. */
   end(session: Session, secure: boolean): Promise<{ cookie: string }>
   /** Deletes every session of `accountId` but `keep`'s: deactivation, a password change (20.4). */
@@ -80,11 +82,21 @@ export function tokenOf(cookieHeader: string | null): string | null {
   return null
 }
 
+export interface SessionHooks {
+  onEnd?: (tokenHash: string) => void
+  onEndAll?: (accountId: string, keepTokenHash?: string) => void
+}
+
 /**
  * Opens `sessions.json` in the data directory `root`. `now` is the clock, a parameter so the
  * expiry rule can be tested without waiting twelve hours.
  */
-export async function openSessions(root: string, accounts: Accounts, now: () => number = Date.now): Promise<Sessions> {
+export async function openSessions(
+  root: string,
+  accounts: Accounts,
+  now: () => number = Date.now,
+  hooks?: SessionHooks,
+): Promise<Sessions> {
   const file = path.join(/* turbopackIgnore: true */ root, 'sessions.json')
   let records: SessionRecord[] = await readRecords(file)
 
@@ -136,15 +148,23 @@ export async function openSessions(root: string, accounts: Accounts, now: () => 
       return { tokenHash: record.tokenHash, account }
     },
 
+    isLive(tokenHash) {
+      const record = find(tokenHash)
+      if (!record || !isLive(record, now())) return false
+      return Boolean(accounts.get(record.accountId)?.active)
+    },
+
     async end(session, secure) {
       records = records.filter((record) => record.tokenHash !== session.tokenHash)
       await save()
+      hooks?.onEnd?.(session.tokenHash)
       return { cookie: clearingCookie(secure) }
     },
 
     async endAll(accountId, keep) {
       records = records.filter((record) => record.accountId !== accountId || record.tokenHash === keep?.tokenHash)
       await save()
+      hooks?.onEndAll?.(accountId, keep?.tokenHash)
     },
   }
 }

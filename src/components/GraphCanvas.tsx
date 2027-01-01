@@ -69,15 +69,23 @@ import type {
 import { BubbleShapeMiniature } from './BubbleShape.tsx'
 import { externalThemeVars } from './cross-tree.ts'
 
+export interface CanvasNodePeer {
+  readonly name: string
+  readonly typing: boolean
+}
+
 export interface GraphCanvasProps {
   topology: GraphTopology
   lang: string
   activeNodeId: NodeId
   editable?: boolean
   unavailableRefs?: ReadonlySet<string>
+  presenceByNode?: Readonly<Record<string, readonly CanvasNodePeer[]>>
   onNodeSelect: (nodeId: NodeId) => void
   onExternalPortalSelect?: (target: GraphTopologyExternalTarget) => void
   onNodePositionCommit?: (nodeId: NodeId, position: CanvasPosition) => void
+  onNodeDragStart?: (nodeId: NodeId) => void
+  onNodeDragEnd?: () => void
   className?: string
 }
 
@@ -92,6 +100,7 @@ interface StepNodeData extends Record<string, unknown> {
   isHighlighted: boolean
   bubbleShape?: BubbleShapeConfig
   sideBubblesHint?: string
+  peers?: readonly CanvasNodePeer[]
   editable: boolean
   onSelect: (nodeId: NodeId) => void
 }
@@ -146,6 +155,7 @@ const GraphStepNode = memo(function GraphStepNode({ data }: NodeProps<GraphStepF
     isHighlighted,
     bubbleShape,
     sideBubblesHint,
+    peers,
     editable,
     onSelect,
   } = data
@@ -185,6 +195,25 @@ const GraphStepNode = memo(function GraphStepNode({ data }: NodeProps<GraphStepF
         className="elsa-graph-handle"
         isConnectable={false}
       />
+      {peers && peers.length > 0 ? (
+        <span
+          className="editor-canvas-presence pointer-events-none"
+          data-editor-ui=""
+          data-node-presence={localNode.id}
+          data-typing={peers.some((peer) => peer.typing) ? 'true' : undefined}
+        >
+          <span
+            className={cn(
+              'editor-presence-dot',
+              peers.some((peer) => peer.typing) && 'editor-presence-dot--typing',
+            )}
+            aria-hidden="true"
+          />
+          <span className="truncate">
+            {peers.length > 1 ? `${peers[0]!.name} +${peers.length - 1}` : peers[0]!.name}
+          </span>
+        </span>
+      ) : null}
       <BubbleShapeMiniature
         shape={bubbleShape}
         width={GRAPH_NODE_WIDTH}
@@ -509,9 +538,12 @@ function GraphCanvasInner({
   activeNodeId,
   editable = false,
   unavailableRefs,
+  presenceByNode,
   onNodeSelect,
   onExternalPortalSelect,
   onNodePositionCommit,
+  onNodeDragStart,
+  onNodeDragEnd,
   className,
 }: GraphCanvasProps) {
   const ui = chrome(lang)
@@ -528,6 +560,7 @@ function GraphCanvasInner({
   const searchContainerRef = useRef<HTMLDivElement | null>(null)
   const initializedRef = useRef(false)
   const prevActiveRef = useRef<NodeId>(activeNodeId)
+  const draggingNodeIdRef = useRef<string | null>(null)
 
   const layoutResult = useMemo(() => layoutGraphTopology(topology), [topology])
 
@@ -558,6 +591,7 @@ function GraphCanvasInner({
             bubbleShape: topology.bubbleShape,
             sideBubblesHint:
               localNode.optionCount > 0 ? ui.sideBubblesCount(localNode.optionCount) : undefined,
+            peers: presenceByNode?.[localNode.id],
             editable,
             onSelect: onNodeSelect,
           },
@@ -609,6 +643,7 @@ function GraphCanvasInner({
     onNodeSelect,
     onExternalPortalSelect,
     unavailableRefs,
+    presenceByNode,
   ])
 
   const initialFlowEdges = useMemo<GraphRelationFlowEdge[]>(() => {
@@ -656,7 +691,15 @@ function GraphCanvasInner({
   const [edges, setEdges, onEdgesChange] = useEdgesState<GraphRelationFlowEdge>(initialFlowEdges)
 
   useEffect(() => {
-    setNodes(initialFlowNodes)
+    setNodes((current) => {
+      const draggingId = draggingNodeIdRef.current
+      if (!draggingId) return initialFlowNodes
+      const activeDrag = current.find((candidate) => candidate.id === draggingId)
+      if (!activeDrag) return initialFlowNodes
+      return initialFlowNodes.map((candidate) =>
+        candidate.id === draggingId ? { ...candidate, position: activeDrag.position } : candidate,
+      )
+    })
   }, [initialFlowNodes, setNodes])
 
   useEffect(() => {
@@ -776,15 +819,26 @@ function GraphCanvasInner({
     [onNodeSelect, onExternalPortalSelect],
   )
 
+  const handleNodeDragStart: OnNodeDrag<GraphFlowNode> = useCallback(
+    (_event, node) => {
+      if (!editable || isPortalNodeId(node.id)) return
+      draggingNodeIdRef.current = node.id
+      onNodeDragStart?.(node.id as NodeId)
+    },
+    [editable, onNodeDragStart],
+  )
+
   const handleNodeDragStop: OnNodeDrag<GraphFlowNode> = useCallback(
     (_event, node) => {
+      draggingNodeIdRef.current = null
+      onNodeDragEnd?.()
       if (!editable || !onNodePositionCommit || isPortalNodeId(node.id)) return
       onNodePositionCommit(node.id as NodeId, {
         x: roundCoord(node.position.x),
         y: roundCoord(node.position.y),
       })
     },
-    [editable, onNodePositionCommit],
+    [editable, onNodeDragEnd, onNodePositionCommit],
   )
 
   return (
@@ -802,6 +856,7 @@ function GraphCanvasInner({
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeClick={handleNodeClick}
+        onNodeDragStart={handleNodeDragStart}
         onNodeDragStop={handleNodeDragStop}
         onInit={handleInit}
         nodesDraggable={editable}

@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { verifyExternalTarget } from '../components/cross-tree.ts'
-import { GraphCanvas } from '../components/GraphCanvas.tsx'
+import { GraphCanvas, type CanvasNodePeer } from '../components/GraphCanvas.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import type {
   CanvasPosition,
@@ -11,6 +11,7 @@ import type {
   NodeId,
 } from '../tree/types.ts'
 import { useEditor } from './Editor.tsx'
+import { MANIFEST_PRESENCE_NODE_ID } from './realtime-client.ts'
 
 export interface EditorGraphWords {
   graphLoading: string
@@ -47,13 +48,86 @@ export function EditorGraphStage({
 
   const liveTopology = useMemo<GraphTopology | null>(() => {
     if (!topology) return null
-    if (api.bubbleShape === topology.bubbleShape) return topology
-    if (api.bubbleShape === undefined) {
-      const { bubbleShape: _removed, ...rest } = topology
-      return rest
+    let nodesChanged = false
+    const nextNodes = topology.nodes.map((topoNode) => {
+      const live = api.nodes[topoNode.id]
+      if (!live) return topoNode
+      const keepLocalPosition = api.draggingNodeId === topoNode.id
+      const nextPosition = keepLocalPosition ? topoNode.position : live.position
+      const nextTerminal = live.kind === 'terminal' ? live.terminal.label : undefined
+      const nextHasMainImage = live.images.length > 0
+      const nextOptionCount = live.options.length
+      const nextKind =
+        live.kind === 'terminal'
+          ? 'terminal'
+          : live.kind === 'step'
+            ? 'step'
+            : topoNode.kind
+      if (
+        topoNode.position === nextPosition &&
+        topoNode.title === live.title &&
+        topoNode.terminalLabel === nextTerminal &&
+        topoNode.hasMainImage === nextHasMainImage &&
+        topoNode.optionCount === nextOptionCount &&
+        topoNode.kind === nextKind
+      ) {
+        return topoNode
+      }
+      nodesChanged = true
+      const { position: _prevPos, terminalLabel: _prevTerm, ...restNode } = topoNode
+      return {
+        ...restNode,
+        kind: nextKind,
+        title: live.title,
+        hasMainImage: nextHasMainImage,
+        optionCount: nextOptionCount,
+        ...(nextTerminal === undefined ? {} : { terminalLabel: nextTerminal }),
+        ...(nextPosition === undefined ? {} : { position: nextPosition }),
+      }
+    })
+
+    const shapeChanged = api.bubbleShape !== topology.bubbleShape
+    if (!nodesChanged && !shapeChanged) return topology
+
+    const { bubbleShape: _prevShape, ...restTopology } = topology
+    return {
+      ...restTopology,
+      nodes: nodesChanged ? nextNodes : topology.nodes,
+      ...(api.bubbleShape === undefined ? {} : { bubbleShape: api.bubbleShape }),
     }
-    return { ...topology, bubbleShape: api.bubbleShape }
-  }, [topology, api.bubbleShape])
+  }, [topology, api.nodes, api.bubbleShape, api.draggingNodeId])
+
+  const presenceByNode = useMemo<Readonly<Record<string, readonly CanvasNodePeer[]>>>(() => {
+    const grouped = new Map<string, Map<string, CanvasNodePeer>>()
+    for (const entry of api.presence) {
+      if (!entry.nodeId || entry.nodeId === MANIFEST_PRESENCE_NODE_ID) continue
+      let byAccount = grouped.get(entry.nodeId)
+      if (!byAccount) {
+        byAccount = new Map()
+        grouped.set(entry.nodeId, byAccount)
+      }
+      const existing = byAccount.get(entry.accountId)
+      if (!existing || (entry.typing && !existing.typing)) {
+        byAccount.set(entry.accountId, { name: entry.name, typing: entry.typing })
+      }
+    }
+    const out: Record<string, CanvasNodePeer[]> = {}
+    for (const [id, map] of grouped) {
+      out[id] = [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
+    }
+    return out
+  }, [api.presence])
+
+  const handleNodeDragStart = useCallback(
+    (draggedId: NodeId) => {
+      api.setDraggingNode(draggedId)
+    },
+    [api],
+  )
+
+  const handleNodeDragEnd = useCallback(() => {
+    api.setDraggingNode(null)
+  }, [api])
 
   const handleExternalPortalSelect = useCallback(
     async (target: GraphTopologyExternalTarget) => {
@@ -92,9 +166,12 @@ export function EditorGraphStage({
           activeNodeId={nodeId}
           editable={!api.readOnly}
           unavailableRefs={unavailableRefs}
+          presenceByNode={presenceByNode}
           onNodeSelect={onNodeSelect}
           onExternalPortalSelect={(target) => void handleExternalPortalSelect(target)}
           onNodePositionCommit={onNodePositionCommit}
+          onNodeDragStart={handleNodeDragStart}
+          onNodeDragEnd={handleNodeDragEnd}
         />
       ) : error ? (
         <div
