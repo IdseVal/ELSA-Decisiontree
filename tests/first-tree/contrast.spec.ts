@@ -154,8 +154,8 @@ test('**[#180]** the Sources’ lines are the Theme’s text on the Bubble, a li
     page.locator(selector).first().evaluate((el) => `${getComputedStyle(el).textDecorationLine} ${getComputedStyle(el).textDecorationColor} ${getComputedStyle(el).color}`)
   expect(await underline('.sources a')).toBe('underline rgb(45, 46, 51) rgb(45, 46, 51)')
 
-  // Below 792 pixels wide the Sources collapse to one control (10.5, step 6); its Sheet lists the same lines.
-  await page.setViewportSize({ width: 760, height: 640 })
+  // Below 564 pixels tall the Sources collapse to one control; its Sheet lists the same lines.
+  await page.setViewportSize({ width: 1280, height: 540 })
   await page.locator('.sources-sheet > .sheet-open').click()
   const collapsed = await measure(page, '.sources-sheet .sheet-list li')
   expect(collapsed.length).toBe(inline.length)

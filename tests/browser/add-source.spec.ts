@@ -75,16 +75,15 @@ for (const where of ['main', 'side'] as const) {
   for (const lang of ['en', 'nl'] as const) {
     for (const [width, height] of [
       [1280, 640],
-      [720, 800],
+      [1280, 540],
       [400, 700],
     ] as const) {
-      // Below 792 pixels of width the Sources collapse to their Sheet (10.5, step 6; 28.6).
-      const collapsed = width < 792
+      const collapsed = height < 564
       test(`on the ${where === 'main' ? 'main Bubble' : 'side bubble'}, ${lang}, ${width}x${height}${collapsed ? ' (the collapsed Sources Sheet)' : ''}: www.example.org is added as https://www.example.org; the Sheet says what it needs (28.1)`, async ({ browser }) => {
         const page = await (await browser.newContext({ viewport: { width, height } })).newPage()
         const { status, cookie } = await login(page, origin, ANNA.email, ANNA.password)
         expect(status).toBe(204)
-        const tree = `${where}-${lang}-${width}`
+        const tree = `${where}-${lang}-${width}-${height}`
         expect((await api(page, cookie, 'POST', '/trees', { id: tree, languages: ['en', 'nl'], title: { en: 'Sources', nl: 'Bronnen' } })).status()).toBe(201)
         let nodeId = 'start'
         let address = `${origin}/admin/trees/${tree}/start`

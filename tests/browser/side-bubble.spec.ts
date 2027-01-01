@@ -216,8 +216,8 @@ for (const [width, height] of [
   [1280, 560],
   [720, 800],
 ] as const) {
-  // Below 564 pixels of height or 792 of width the Sources collapse to their Sheet (10.5, step 6).
-  const collapsed = height < 564 || width < 792
+  // Below 564 pixels of height the Sources collapse to their Sheet; taller narrow viewports keep Sources pinned at the bottom.
+  const collapsed = height < 564
   test(`a Source is added, labelled, edited and removed inside the side bubble as in the centre, at ${width}x${height}${collapsed ? ', in its collapsed Sheet' : ''} (28.1, 28.6; the owner’s finding)`, async ({ browser }) => {
     const { page, cookie } = await loggedIn(browser, { width, height })
     await page.goto(editor(['start', a1]))

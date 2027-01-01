@@ -551,9 +551,9 @@ test('[#180] a Tree with a dark palette: in the editor the bar, the open panel a
   await reader.evaluate(() => document.fonts.ready)
   await reader.locator('.bubble').screenshot({ path: path.join(SHOTS_180, 'sources-dark.png') })
 
-  // Below 792 pixels wide they collapse to one Sheet (10.5); its kinds are in the Theme's text too.
+  // Below 564 pixels tall they collapse to one Sheet; its kinds are in the Theme's text too.
   const inlineKinds = await reader.locator('.bubble .sources .kind').allTextContents()
-  await reader.setViewportSize({ width: 760, height: 640 })
+  await reader.setViewportSize({ width: 1280, height: 540 })
   await reader.locator('.sources-sheet > .sheet-open').click()
   const kinds = await reader.locator('.sources-sheet .sheet-list .kind').evaluateAll((items) => items.map((item) => `${item.textContent} ${getComputedStyle(item).color}`))
   expect(inlineKinds).toHaveLength(2)

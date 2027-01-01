@@ -244,18 +244,19 @@ describe('the main image', () => {
     expect(/<a class="main-image"[^]*?<\/a>/.exec(bubble)![0]).not.toContain('loading=')
   })
 
-  test('a Node without Images shows the empty slot in its place, which says nothing to assistive technology (10.3)', async () => {
-    // The `cycle` fixture carries no picture anywhere; since #84 every Node of the example Tree does.
+  test('a public Node without Images collapses the empty main-image void so the title rises directly to the top', async () => {
     const bubble = part(await view('/cycle/first'), 'article', 'bubble')
-    expect(bubble).toContain('<div class="bubble-text"><span class="main-image main-image--empty" aria-hidden="true"></span><h1 ')
+    expect(bubble).toContain('<div class="bubble-text"><div class="bubble-zone bubble-zone--top" data-bubble-zone="top"><h1 ')
+    expect(bubble).not.toContain('main-image--empty')
     expect(bubble).not.toContain('<img')
   })
 
-  test('a neighbour frame keeps the slot and names no image file (11.4)', async () => {
-    // The Bubble a neighbour frame draws: `two` has Images of its own.
+  test('a neighbour frame keeps the withheld slot in the top zone and names no image file (11.4)', async () => {
     const node = (await trees.get('carousel')!.getNode('two'))!
     const html = renderToStaticMarkup(<Bubble node={node} treeId="carousel" lang="en" ui={chrome('en')} uiLang={undefined} idPrefix="n0-" pictures={false} up={null} />)
-    expect(html).toContain('<div class="bubble-text"><span class="main-image main-image--withheld" aria-hidden="true"></span><h1 id="n0-node-title">')
+    expect(html).toContain(
+      '<div class="bubble-text"><div class="bubble-zone bubble-zone--top" data-bubble-zone="top"><span class="main-image main-image--withheld" aria-hidden="true"></span><h1 id="n0-node-title">',
+    )
     expect(html).not.toContain('/images/')
   })
 })
