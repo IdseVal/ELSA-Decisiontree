@@ -55,17 +55,23 @@ test('the walk works by clicking: yes, an Option, and back', async ({ page }) =>
   await arrived(page, '/ai-act-example/start')
 })
 
-test('the arrow at the top left leads out of the Tree to the overview, in the language on screen (#163)', async ({ page }) => {
+test('brand home in header and page top-left Back button lead out of the Tree to the overview, in the language on screen (#310)', async ({ page }) => {
   await page.goto('/ai-act-example/start/prohibited-practices')
-  const back = page.getByRole('link', { name: 'All decision trees' })
-  // At the top left: before the Tree's mark, the first thing in the chrome bar.
-  await expect(page.locator('.page-chrome a').first()).toHaveClass('back-to-overview')
+  await expect(page.locator('.page-chrome .back-to-overview')).toHaveCount(0)
+  await expect(page.locator('.page-chrome [data-page-back]')).toHaveCount(0)
+  const brand = page.locator('.page-chrome [data-brand-home]')
+  await expect(brand).toHaveText('ELSA Decisiontree')
+  await expect(brand).toHaveAttribute('href', '/')
+
+  const back = page.locator('[data-page-back]')
+  await expect(back).toBeVisible()
+  await expect(back).toHaveAccessibleName('Back to All decision trees')
   await back.click()
   await expect(page).toHaveURL('/')
   await expect(page.locator('.tile')).toHaveCount(1)
 
   await page.goto('/ai-act-example/start/prohibited-practices?lang=nl')
-  await page.getByRole('link', { name: 'Alle beslisbomen' }).click()
+  await page.locator('[data-page-back]').click()
   await expect(page).toHaveURL('/?lang=nl')
 })
 
