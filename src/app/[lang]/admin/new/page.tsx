@@ -39,12 +39,12 @@ export default async function NewTreePage({
       <ThemeStyle tree={null} />
       <AdminChrome lang={lang} account={session.account} website />
       <main className="admin-page">
-        <div className="page-back-bar">
-          <PageBackButton href={backTarget.href} lang={lang} ariaLabel={backTarget.ariaLabel} editorUi />
-        </div>
         <noscript>
           <p className="admin-note">{ui.needsJavaScript}</p>
         </noscript>
+        <div className="page-back-bar">
+          <PageBackButton href={backTarget.href} lang={lang} ariaLabel={backTarget.ariaLabel} editorUi />
+        </div>
         <div className="admin-scroll" data-scroll-box="" tabIndex={0} aria-labelledby="new-tree">
           <NewTreeForm lang={lang} words={newTreeWords(lang)} />
         </div>

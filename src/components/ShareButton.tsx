@@ -2,7 +2,8 @@
 
 import { Check } from '@phosphor-icons/react/dist/ssr/Check'
 import { LinkSimple } from '@phosphor-icons/react/dist/ssr/LinkSimple'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { cn } from '../lib/cn.ts'
 
 async function copyToClipboard(text: string): Promise<boolean> {
@@ -51,6 +52,11 @@ export function ShareButton({
 }) {
   const [copied, setCopied] = useState(false)
   const [byHand, setByHand] = useState<string | null>(null)
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   const handleCopy = async (): Promise<void> => {
     let link: string
@@ -92,17 +98,33 @@ export function ShareButton({
           )}
           <span>{copied ? ui.copied : ui.share}</span>
         </button>
-        <div className="share-said" role="status" aria-live="polite" lang={uiLang}>
-          {copied && <span className="sr-only">{ui.copied}</span>}
-          {byHand !== null && (
-            <p className="share-by-hand">
-              {ui.copyFailed} <code>{byHand}</code>
-            </p>
-          )}
-        </div>
+        {(() => {
+          const said = (
+            <div className="share-said" role="status" aria-live="polite" lang={uiLang}>
+              {copied && <span className="sr-only">{ui.copied}</span>}
+              {byHand !== null && (
+                <p className="share-by-hand">
+                  {ui.copyFailed} <code>{byHand}</code>
+                </p>
+              )}
+            </div>
+          )
+          return mounted ? createPortal(said, document.body) : said
+        })()}
       </div>
     )
   }
+
+  const said = (
+    <div className="share-said" role="status" aria-live="polite" lang={uiLang}>
+      {copied && ui.copied}
+      {byHand !== null && (
+        <p className="share-by-hand">
+          {ui.copyFailed} <code>{byHand}</code>
+        </p>
+      )}
+    </div>
+  )
 
   return (
     <div className="share-control">
@@ -116,14 +138,7 @@ export function ShareButton({
         {copied && <Check className="share-icon" size={13} weight="light" aria-hidden="true" />}
         {ui.share}
       </button>
-      <div className="share-said" role="status" aria-live="polite" lang={uiLang}>
-        {copied && ui.copied}
-        {byHand !== null && (
-          <p className="share-by-hand">
-            {ui.copyFailed} <code>{byHand}</code>
-          </p>
-        )}
-      </div>
+      {mounted ? createPortal(said, document.body) : said}
     </div>
   )
 }

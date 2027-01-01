@@ -1384,11 +1384,11 @@ header.page-chrome .admin-link[aria-current='page'] {
   transform: scale(0.98);
 }
 
-.carousel:has(.sheet[open], .sheet-backdrop, .sheet-panel),
-.bubble:has(.sheet[open], .sheet-backdrop, .step-confirm, .explainer-sheet, .editor-attach-panel),
-.options:has(.sheet[open], .sheet-backdrop),
-.options > li:has(.sheet[open], .sheet-backdrop),
-.options-collapsed:has(.sheet[open], .sheet-backdrop) {
+.carousel:has(.sheet[open], .editor-attach-panel),
+.bubble:has(.sheet[open], .step-confirm, .explainer-sheet, .editor-attach-panel),
+.options:has(.sheet[open], .editor-attach-panel),
+.options > li:has(.sheet[open], .editor-attach-panel),
+.options-collapsed:has(.sheet[open]) {
   z-index: 50;
 }
 

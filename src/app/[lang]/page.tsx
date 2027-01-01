@@ -57,7 +57,7 @@ export default async function Home({
         }
       />
       <main className="overview-page">
-        <h1 className="sr-only" id="site-title">
+        <h1 hidden id="site-title">
           {chrome(lang).siteTitle}
         </h1>
         <Overview

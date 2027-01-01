@@ -52,13 +52,13 @@ export default async function LabsPage({
       <ThemeStyle tree={null} />
       <AdminChrome lang={lang} account={session.account} activeNav="labs" website />
       <main className="admin-page">
+        <noscript>
+          <p className="admin-note">{ui.needsJavaScript}</p>
+        </noscript>
         <div className="page-back-bar">
           <PageBackButton href={backTarget.href} lang={lang} ariaLabel={backTarget.ariaLabel} editorUi />
         </div>
         <h1 className="admin-heading">{ui.labs}</h1>
-        <noscript>
-          <p className="admin-note">{ui.needsJavaScript}</p>
-        </noscript>
         <LabsList labs={labs} words={labWords(lang)} />
       </main>
       <Disclaimer lang={lang} />

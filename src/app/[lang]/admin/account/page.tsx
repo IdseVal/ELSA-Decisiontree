@@ -42,13 +42,13 @@ export default async function AccountPage({
       <ThemeStyle tree={null} />
       <AdminChrome lang={lang} account={session.account} activeNav="account" website />
       <main className="admin-page admin-page--centred">
+        <noscript>
+          <p className="admin-note">{ui.needsJavaScript}</p>
+        </noscript>
         <div className="page-back-bar">
           <PageBackButton href={backTarget.href} lang={lang} ariaLabel={backTarget.ariaLabel} editorUi />
         </div>
         <div className="admin-centred-body">
-          <noscript>
-            <p className="admin-note">{ui.needsJavaScript}</p>
-          </noscript>
           <AccountForms
             id={id}
             name={name}

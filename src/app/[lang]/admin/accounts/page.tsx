@@ -55,13 +55,13 @@ export default async function AccountsPage({
       <ThemeStyle tree={null} />
       <AdminChrome lang={lang} account={session.account} activeNav="accounts" website />
       <main className="admin-page">
+        <noscript>
+          <p className="admin-note">{ui.needsJavaScript}</p>
+        </noscript>
         <div className="page-back-bar">
           <PageBackButton href={backTarget.href} lang={lang} ariaLabel={backTarget.ariaLabel} editorUi />
         </div>
         <h1 className="admin-heading">{ui.accounts}</h1>
-        <noscript>
-          <p className="admin-note">{ui.needsJavaScript}</p>
-        </noscript>
         <AccountsList accounts={accounts} labs={labs} words={accountWords(lang)} />
       </main>
       <Disclaimer lang={lang} />
