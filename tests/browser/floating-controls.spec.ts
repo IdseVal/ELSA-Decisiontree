@@ -304,7 +304,9 @@ test('both follow the Sheet rules -- Escape, the cross, a click outside, focus i
   const { page } = await loggedIn(browser, ANNA)
   await page.goto(`${origin}${FULL_AT_TRAIL}`)
   await page.locator('header').getByRole('button', { name: 'Log out' }).focus()
-  // **[#206]** On a hidden Tree the preview button comes first after the bar, the band's left end (40.5).
+  // V2.1 ADR-306 places the page top-left Back button first after the bar, followed by Preview on a hidden Tree.
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-page-back]')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: 'Preview', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
@@ -396,7 +398,10 @@ test('the link to the account page reads "Account" on every admin page, the acco
     await page.goto(`${origin}${address}`)
     const bar = page.locator('header')
     const link = bar.getByRole('link', { name: word, exact: true })
-    await expect(link, address).toHaveAttribute('href', address.endsWith('?lang=nl') ? '/admin/account?lang=nl' : '/admin/account')
+    const href = await link.getAttribute('href')
+    const parsed = new URL(href!, origin)
+    expect(parsed.pathname, address).toBe('/admin/account')
+    expect(parsed.searchParams.get('lang'), address).toBe(address.endsWith('?lang=nl') ? 'nl' : null)
     await expect(link, address).toHaveAccessibleDescription(name)
     await expect(bar.getByRole('link', { name, exact: true }), address).toHaveCount(0)
     await expect(bar.getByRole('button', { name: address.endsWith('?lang=nl') ? 'Uitloggen' : 'Log out' }), address).toBeVisible()
