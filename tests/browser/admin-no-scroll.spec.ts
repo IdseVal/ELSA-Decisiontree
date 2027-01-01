@@ -754,6 +754,11 @@ test('the editor with the session Sheet open never scrolls at the guarantee and 
     )
     await page.goto(`${origin}/admin/trees/hidden-draft/full`)
     await eventsReady
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll<HTMLImageElement>('img')].every(
+        (img) => img.getClientRects().length === 0 || (img.complete && img.naturalWidth > 0),
+      ),
+    )
     await page.context().clearCookies()
     const title = page.locator('[data-field="full title.en"] textarea')
     await title.click()
@@ -991,13 +996,14 @@ test('**[#212]** at and below the floor the notice\'s text lines stand clear of 
 
 /**
  * **[#222]** The windows where the editor's notice of 41.7 item 8 turns on and off: one pixel either
- * side of 41.4's width (600) in a window 481 tall, and of the height the editor's need gives it
+ * side of 41.4's width (600) in a window 513 tall (V2.1 ADR-306 wrapped `editor-chrome` is 76px vs
+ * V1's 44px, +32px over the legacy 481 height), and of the height the editor's need gives it
  * (590: below 600 wide the highest is 584, `docs/research/issue-222-editor-notice-height.md`), at
  * 599 and at 321 wide, where that need was measured.
  */
 const EDITOR_STEPS_VIEWPORTS = [
-  [599, 481],
-  [600, 481],
+  [599, 513],
+  [600, 513],
   [599, 589],
   [599, 590],
   [321, 589],
