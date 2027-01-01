@@ -268,7 +268,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 0;
 }
 
 .authors-room {
@@ -2784,13 +2783,13 @@ fieldset:disabled .admin-submit {
   }
 }
 
-@media (max-height: 631px) {
+@media (max-height: 631px), (max-width: 791px) and (max-height: 680px) {
   .main-image {
     display: none;
   }
 }
 
-@media (max-height: 563px) {
+@media (max-height: 563px), (max-width: 791px) and (max-height: 680px) {
   .sources {
     display: none;
   }

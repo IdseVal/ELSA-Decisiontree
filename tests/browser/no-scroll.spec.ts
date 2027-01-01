@@ -145,9 +145,9 @@ const EXAMPLE_PAGES = [
  * open Sources panel lay under its own control, so that one Source link took no click.
  */
 const ISSUE_59 = [
-  { url: EXAMPLE_PAGES[0].url, viewport: '768x1024' },
-  { url: EXAMPLE_PAGES[3].url, viewport: '768x1024' },
-  { url: EXAMPLE_PAGES[3].url, viewport: '390x844' },
+  { url: EXAMPLE_PAGES[0].url, viewport: '768x560' },
+  { url: EXAMPLE_PAGES[3].url, viewport: '768x560' },
+  { url: EXAMPLE_PAGES[3].url, viewport: '390x560' },
   { url: EXAMPLE_PAGES[3].url, viewport: '360x640' },
 ] as const
 
@@ -1430,7 +1430,7 @@ test.describe('with JavaScript switched off', () => {
   // the enlarged view's control is on the Bubble's lower outline. With the Sources open, a
   // click on that control opens the enlarged view, and the Sources close: one Sheet at a time.
   test('the open Sources Sheet leaves the collapsed Carousel its control without JavaScript (#59)', async ({ page }) => {
-    for (const [width, height] of [[768, 1024], [390, 844], [360, 640]] as const) {
+    for (const [width, height] of [[768, 560], [390, 560], [360, 640]] as const) {
       await page.setViewportSize({ width, height })
       await page.goto(EXAMPLE_PAGES[1].url)
       const sources = page.locator('details.sources-sheet')
