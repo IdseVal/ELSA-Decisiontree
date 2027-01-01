@@ -26,7 +26,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Browser, type Locator, type Page, type Response } from '@playwright/test'
 import { chrome, type Chrome } from '../../src/chrome.ts'
-import { ADMIN_ENV, addNextStep, buildDataDir, followNextStep, login, plusOf, typeInPlus } from './admin.ts'
+import { ADMIN_ENV, addNextStep, buildDataDir, followNextStep, plusOf, typeInPlus } from './admin.ts'
 import { arrived } from './arrived.ts'
 import { BASE_PORT, serveStore, stopServers } from './serve.ts'
 
@@ -558,14 +558,17 @@ function themeWrite(walk: Walk): Promise<Response> {
   })
 }
 
-/** Signs in on the login page by its form (25.1). */
-async function signIn(walk: Walk): Promise<void> {
+/** Signs in on the login page by its form (25.1) and returns the session Cookie header it set. */
+async function signIn(walk: Walk): Promise<string> {
   const { page, ui } = walk
   const answered = page.waitForResponse((response) => response.url() === `${origin}/admin/api/login`, { timeout: 20_000 })
   await page.getByLabel(ui.email, { exact: true }).fill(CREATOR.email)
   await page.getByLabel(ui.password, { exact: true }).fill(CREATOR.password)
   await page.getByRole('button', { name: ui.signIn, exact: true }).click()
   expect((await answered).status()).toBe(204)
+  const session = (await page.context().cookies(`${origin}/admin`)).find((c) => c.name === 'elsa-admin-session')
+  expect(session?.value).toBeTruthy()
+  return `elsa-admin-session=${session!.value}`
 }
 
 async function creator(browser: Browser, lang: Lang, width: number, height: number): Promise<Walk> {
@@ -600,7 +603,7 @@ async function walkThrough(walk: Walk): Promise<void> {
   const words = WORDS[lang]
   // Sign in, and the + tile's form: one language, the walk's own (27.1).
   await page.goto(`${origin}/admin${lang === 'en' ? '' : '?lang=nl'}`)
-  await signIn(walk)
+  const cookie = await signIn(walk)
   await page.locator('a.tile--new').click()
   await expect(page).toHaveURL(new RegExp(`/admin/new`))
   // **[#181]** The language field says what it takes: its button's word named it.
@@ -610,8 +613,6 @@ async function walkThrough(walk: Walk): Promise<void> {
   await page.waitForURL(/\/admin\/trees\/[^/]+\/start/, { timeout: 20_000 })
   walk.tree = new URL(page.url()).pathname.split('/')[3] ?? ''
   await hydrated(page)
-  // The walk's own API call -- a side bubble made where the page shows no `+`, a detour -- carries the session in the header (admin.ts).
-  const { cookie } = await login(page, origin, CREATOR.email, CREATOR.password)
   await step(walk, '01-empty-step')
 
   // The first step: title and text (28.1, 28.2), then a picture with its credit and description (31.2).

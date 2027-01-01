@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
+import { externalThemePreview } from '../src/theme.ts'
 import {
   GRAPH_NODE_HEIGHT,
   GRAPH_NODE_WIDTH,
@@ -107,6 +108,9 @@ function externalEdge(
             status,
             treeTitle: { en: `Tree ${treeId}` },
             nodeTitle: { en: `Node ${nodeId}` },
+            languages: ['en' as LanguageTag],
+            defaultLanguage: 'en' as LanguageTag,
+            themeColours: externalThemePreview(undefined),
           }
         : {
             kind: 'external',
@@ -135,6 +139,7 @@ describe('layoutGraphTopology', () => {
         nodeTitle: title,
         languages: targetTree.manifest.languages,
         defaultLanguage: targetTree.manifest.defaultLanguage,
+        themeColours: externalThemePreview(targetTree.manifest.theme),
       }
     }
 

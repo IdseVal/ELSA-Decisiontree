@@ -39,6 +39,7 @@ import {
   type PanelLogoState,
 } from './panel-logo.ts'
 import { mayCreate, permit, type Action, type TreeMeta } from './permissions.ts'
+import { toActorSummary, type ClientId, type DraftUpdateScope, type RealtimeBroker } from './realtime.ts'
 import { woff2FamilyName } from './woff2.ts'
 import { writeAtomic } from './write.ts'
 
@@ -75,16 +76,17 @@ export interface Drafts {
   list(by: Account): TreeEntry[]
   draft(by: Account, id: string): Draft
   node(by: Account, id: string, nodeId: string): Promise<NodeView>
-  write(by: Account, id: string, nodeId: string | null, change: Field | Operation): Promise<WriteResponse>
+  write(by: Account, id: string, nodeId: string | null, change: Field | Operation, originClientId?: ClientId | null): Promise<WriteResponse>
   createNode(
     by: Account,
     id: string,
     from: { node: unknown; link: unknown; label?: unknown },
     title?: unknown,
     nodeId?: unknown,
+    originClientId?: ClientId | null,
   ): Promise<WriteResponse>
-  deleteNode(by: Account, id: string, nodeId: string): Promise<WriteResponse>
-  publish(by: Account, id: string, published: boolean): Promise<TreeEntry>
+  deleteNode(by: Account, id: string, nodeId: string, originClientId?: ClientId | null): Promise<WriteResponse>
+  publish(by: Account, id: string, published: boolean, originClientId?: ClientId | null): Promise<TreeEntry>
   delete(by: Account, id: string): Promise<void>
   handOver(by: Account, id: string, to: string): Promise<TreeEntry>
   addCollaborator(by: Account, id: string, accountId: string): Promise<TreeEntry>
@@ -132,12 +134,21 @@ export interface DraftsInternal {
 }
 
 const EMPTY_LABS: Pick<Labs, 'get'> = { get: () => null }
+const STRUCTURAL_MANIFEST_FIELDS = new Set([
+  'root',
+  'theme.logo',
+  'theme.fonts',
+  'theme.colours',
+  'theme.background-image',
+])
+
 export async function openDrafts(
   treesDir: string,
   accounts: Accounts,
   swap: Swap,
   servable: (id: string) => boolean,
   labs: Pick<Labs, 'get'> = EMPTY_LABS,
+  realtime?: RealtimeBroker,
 ): Promise<DraftsInternal> {
   const held = new Map<string, Held>()
   const admin = (): Account => accounts.all().find((account) => account.administrator)!
@@ -236,6 +247,55 @@ export async function openDrafts(
     return response
   }
 
+  async function broadcastDraftUpdate(
+    by: Account,
+    tree: Held,
+    draft: Draft | null,
+    opts: {
+      scope: Exclude<DraftUpdateScope, 'snapshot'>
+      originClientId?: ClientId | null
+      changedNodeIds: readonly string[]
+      deletedNodeIds: readonly string[]
+      includeManifest: boolean
+      structural: boolean
+    },
+  ): Promise<void> {
+    if (!realtime) return
+    const changed = [...new Set(opts.changedNodeIds)]
+    const nodes: Record<string, DraftNode> = {}
+    const violationsByNode: Record<string, Violation[]> = {}
+    const advisory = draft ? draft.advisory : tree.advisory
+    if (draft) {
+      for (const id of changed) {
+        const loaded = await draft.getNode(id)
+        if (loaded) nodes[id] = loaded
+        violationsByNode[id] = advisory.filter((violation) => violation.file === id)
+      }
+    }
+    const manifest = opts.includeManifest && draft ? draft.manifest : undefined
+    if (manifest !== undefined) {
+      violationsByNode.manifest = advisory.filter((violation) => violation.file === 'manifest')
+    }
+    realtime.publishDraftUpdate({
+      treeId: tree.id,
+      revision: tree.meta.revision,
+      scope: opts.scope,
+      actor: toActorSummary(by),
+      originClientId: opts.originClientId ?? null,
+      changedNodeIds: changed,
+      deletedNodeIds: opts.deletedNodeIds,
+      nodes,
+      violationsByNode,
+      ...(manifest === undefined ? {} : { manifest }),
+      tree: {
+        advisory: advisory.length,
+        published: tree.published,
+        servable: tree.published && servable(tree.id),
+      },
+      structural: opts.structural,
+    })
+  }
+
   function log(by: Account, what: string, id: string): void {
     console.log(`${new Date().toISOString()} account ${by.id} ${what} Tree "${id}"`)
   }
@@ -316,24 +376,42 @@ export async function openDrafts(
       return { node, violations: draft.advisory.filter((violation) => violation.file === nodeId), titles }
     },
 
-    async write(by, id, nodeId, change) {
+    async write(by, id, nodeId, change, originClientId = null) {
       const tree = allowed(by, id, 'edit')
-      if (nodeId === null && 'op' in change && change.op === 'use-library-font') return useLibraryFont(by, tree, change as Operation)
+      if (nodeId === null && 'op' in change && change.op === 'use-library-font') {
+        return useLibraryFont(by, tree, change as Operation, originClientId)
+      }
       return serial(tree, async () => {
         let also: string[] = []
+        const isOp = 'op' in change
         const draft = await commit(by, tree, (next) => {
-          if ('op' in change) {
+          if (isOp) {
             if (nodeId === null) also = applyManifestOperation(next, change as Operation)
             else also = applyOperation(next, nodeId, change as Operation, () => freshNodeId(next))
           } else {
             applyField(next, nodeId, change as Field)
           }
         })
+        const scope: Exclude<DraftUpdateScope, 'snapshot'> =
+          nodeId === null ? 'manifest' : isOp ? 'node-op' : 'node-field'
+        const structural =
+          nodeId === null
+            ? isOp || STRUCTURAL_MANIFEST_FIELDS.has((change as Field).path)
+            : isOp
+        const changedNodeIds = nodeId === null ? also : [nodeId, ...also]
+        await broadcastDraftUpdate(by, tree, draft, {
+          scope,
+          originClientId,
+          changedNodeIds,
+          deletedNodeIds: [],
+          includeManifest: nodeId === null,
+          structural,
+        })
         return respond(tree, draft, nodeId, also)
       })
     },
 
-    async createNode(by, id, from, title, nodeId) {
+    async createNode(by, id, from, title, nodeId, originClientId = null) {
       const tree = allowed(by, id, 'edit')
       return serial(tree, async () => {
         let created = ''
@@ -341,22 +419,39 @@ export async function openDrafts(
           created = createNode(next, from, title, from.link === 'end' ? '' : freshNodeId(next, nodeId))
         })
         const parent = from.node as string
-        return respond(tree, draft, created, created === parent ? [] : [parent])
+        const also = created === parent ? [] : [parent]
+        await broadcastDraftUpdate(by, tree, draft, {
+          scope: 'node-create',
+          originClientId,
+          changedNodeIds: [created, ...also],
+          deletedNodeIds: [],
+          includeManifest: false,
+          structural: true,
+        })
+        return respond(tree, draft, created, also)
       })
     },
 
-    async deleteNode(by, id, nodeId) {
+    async deleteNode(by, id, nodeId, originClientId = null) {
       const tree = allowed(by, id, 'edit')
       return serial(tree, async () => {
         let referrers: string[] = []
         const draft = await commit(by, tree, (next) => {
           referrers = deleteNode(next, nodeId)
         })
+        await broadcastDraftUpdate(by, tree, draft, {
+          scope: 'node-delete',
+          originClientId,
+          changedNodeIds: referrers,
+          deletedNodeIds: [nodeId],
+          includeManifest: false,
+          structural: true,
+        })
         return respond(tree, draft, nodeId, referrers).then((response) => ({ ...response, node: null }))
       })
     },
 
-    async publish(by, id, published) {
+    async publish(by, id, published, originClientId = null) {
       const tree = allowed(by, id, 'publish')
       return serial(tree, async () => {
         editable(tree)
@@ -366,12 +461,27 @@ export async function openDrafts(
             tree.published = false
             tree.publishedImages = new Set()
             swap(id, null)
+            tree.meta = {
+              ...tree.meta,
+              revision: tree.meta.revision + 1,
+              updatedAt: new Date().toISOString(),
+              updatedBy: by.id,
+            }
+            await writeMeta(tree)
+            await broadcastDraftUpdate(by, tree, null, {
+              scope: 'publish',
+              originClientId,
+              changedNodeIds: [],
+              deletedNodeIds: [],
+              includeManifest: false,
+              structural: false,
+            })
             log(by, 'unpublished', id)
           }
           return entryOf(tree)
         }
         const publishCount = tree.meta.publishCount + 1
-        await commit(by, tree, (next) => {
+        const draft = await commit(by, tree, (next) => {
           next.metadata = { ...(next.metadata as Mapping), version: String(publishCount) }
         })
         tree.meta = { ...tree.meta, publishCount, publishedAt: new Date().toISOString() }
@@ -379,6 +489,14 @@ export async function openDrafts(
         tree.published = true
         await copyToPublic(tree, treeBytes(tree.raw!))
         await sweepImages(tree)
+        await broadcastDraftUpdate(by, tree, draft, {
+          scope: 'publish',
+          originClientId,
+          changedNodeIds: [],
+          deletedNodeIds: [],
+          includeManifest: true,
+          structural: false,
+        })
         log(by, 'published', id)
         return entryOf(tree)
       })
@@ -392,6 +510,7 @@ export async function openDrafts(
         await rename(tree.dir, doomed)
         held.delete(id)
         await rm(doomed, { recursive: true, force: true })
+        realtime?.revokeTree(id, 'tree-deleted')
         log(by, 'deleted', id)
       })
     },
@@ -430,10 +549,14 @@ export async function openDrafts(
     async removeCollaborator(by, id, accountId) {
       const tree = allowed(by, id, 'invite')
       return serial(tree, async () => {
-        if (!accounts.get(accountId)) throw malformed('meta', 'collaborators', 'account', 'not an account')
+        const target = accounts.get(accountId)
+        if (!target) throw malformed('meta', 'collaborators', 'account', 'not an account')
         if (tree.meta.collaborators.includes(accountId)) {
           tree.meta = { ...tree.meta, collaborators: tree.meta.collaborators.filter((account) => account !== accountId) }
           await writeMeta(tree)
+          if (!permit(target, tree.meta, 'edit')) {
+            realtime?.revokeAccountOnTree(id, accountId, 'collaborator-removed')
+          }
           log(by, `removed account ${accountId} from`, id)
         }
         return entryOf(tree)
@@ -632,7 +755,12 @@ export async function openDrafts(
     },
   }
 
-  async function useLibraryFont(by: Account, tree: Held, operation: Operation): Promise<WriteResponse> {
+  async function useLibraryFont(
+    by: Account,
+    tree: Held,
+    operation: Operation,
+    originClientId: ClientId | null = null,
+  ): Promise<WriteResponse> {
     const library = FONT_LIBRARY.find((family) => family.id === operation.family)
     const { role } = operation
     if (!library) throw malformed('manifest', 'theme.fonts', 'V-THEME', `"${String(operation.family)}" is not a family of the font library`)
@@ -656,6 +784,14 @@ export async function openDrafts(
       await writeAtomic(path.join(folder, licence), await readFile(path.join(shipped, 'OFL.txt')))
       tree.themeFiles.add(licence)
       const draft = await commit(by, tree, (next) => setFontFamily(next, libraryEntry(library, role)))
+      await broadcastDraftUpdate(by, tree, draft, {
+        scope: 'manifest',
+        originClientId,
+        changedNodeIds: [],
+        deletedNodeIds: [],
+        includeManifest: true,
+        structural: true,
+      })
       return respond(tree, draft, null)
     })
   }

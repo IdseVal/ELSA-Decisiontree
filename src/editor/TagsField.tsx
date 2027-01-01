@@ -15,7 +15,7 @@
  *
  * Imports of `src/`: types and the grammar, and nothing else (34.4).
  */
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { tagKey } from '../tree/grammar.ts'
 import type { LocalisedText } from '../tree/types.ts'
 import { useEditor } from './Editor.tsx'
@@ -56,12 +56,16 @@ export function TagsField({
   tags: readonly LocalisedText[]
   words: TagsWords
 }) {
-  const { setTree, readOnly } = useEditor()
-  const [tags, setTags] = useState<readonly LocalisedText[]>(initialTags)
+  const { setTree, readOnly, manifest } = useEditor()
+  const [tags, setTags] = useState<readonly LocalisedText[]>(manifest?.tags ?? initialTags)
   const [fresh, setFresh] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const disabled = busy || readOnly
+
+  useEffect(() => {
+    if (!busy && manifest !== undefined) setTags(manifest.tags ?? [])
+  }, [busy, manifest])
 
   /** Whether `text` is in this language another tag's than the one at `except`. */
   const taken = (text: string, except: number): boolean => tags.some((tag, i) => i !== except && tagKey(tag[lang] ?? '') === tagKey(text))

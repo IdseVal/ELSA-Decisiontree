@@ -2,11 +2,11 @@
 
 import { ArrowSquareOut } from '@phosphor-icons/react/dist/ssr/ArrowSquareOut'
 import { LinkBreak } from '@phosphor-icons/react/dist/ssr/LinkBreak'
-import { useRef, useState } from 'react'
-import type { NodeId, TreeId } from '../tree/types.ts'
+import { useState } from 'react'
+import type { ExternalThemePreview, NodeId, TreeId } from '../tree/types.ts'
 import { crossTreeNodeHref, type TrailEntry } from '../url.ts'
 import { Branch } from './Branch.tsx'
-import { CrossTreeConfirmDialog, verifyExternalTarget, type ExternalTargetCheck } from './CrossTreeConfirmDialog.tsx'
+import { externalThemeVars, verifyExternalTarget, type ExternalTargetCheck } from './cross-tree.ts'
 
 export interface LocalRelationItem {
   kind: 'local'
@@ -27,9 +27,10 @@ export interface ExternalAvailableRelationItem {
   label: string
   labelLang: string | undefined
   targetTreeTitle: string
+  targetTreeTitleLang: string | undefined
   targetLanguages: readonly string[]
   targetDefaultLang: string
-  confirmBody: string
+  themeColours: ExternalThemePreview
   hint: string
   name: string
 }
@@ -49,9 +50,6 @@ export type RelationTrayItem =
   | ExternalUnavailableRelationItem
 
 export interface RelationTrayWords {
-  confirmTitle: string
-  continueLabel: string
-  cancelLabel: string
   unavailableLabel: string
 }
 
@@ -80,132 +78,110 @@ export function RelationTray({
   onNavigate,
   verifyTarget = verifyExternalTarget,
 }: RelationTrayProps) {
-  const [pending, setPending] = useState<ExternalAvailableRelationItem | null>(null)
-  const [verifying, setVerifying] = useState(false)
+  const [verifyingKey, setVerifyingKey] = useState<string | null>(null)
   const [unavailableKeys, setUnavailableKeys] = useState<ReadonlySet<string>>(() => new Set())
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
 
-  const handleConfirm = async (): Promise<void> => {
-    if (!pending || verifying) return
-    setVerifying(true)
+  const handleExternalClick = async (item: ExternalAvailableRelationItem): Promise<void> => {
+    if (verifyingKey !== null) return
+    setVerifyingKey(item.targetKey)
     try {
-      const check = await verifyTarget(pending.treeId, pending.nodeId)
+      const check = await verifyTarget(item.treeId, item.nodeId)
       if (!check.available) {
         setUnavailableKeys((prev) => {
           const next = new Set(prev)
-          next.add(pending.targetKey)
+          next.add(item.targetKey)
           return next
         })
-        setPending(null)
         return
       }
       const href = crossTreeNodeHref({
-        treeId: pending.treeId,
-        nodeId: pending.nodeId,
+        treeId: item.treeId,
+        nodeId: item.nodeId,
         targetLanguages: check.languages,
         targetDefaultLang: check.defaultLanguage,
         currentLang,
         trail: nextTrail,
       })
-      setPending(null)
       if (onNavigate) onNavigate(href)
       else window.location.assign(href)
     } finally {
-      setVerifying(false)
+      setVerifyingKey(null)
     }
   }
 
   return (
-    <>
-      <div
-        className={className}
-        role="group"
-        aria-labelledby={labelledBy}
-        data-unbounded-relations={unbounded ? 'true' : undefined}
-      >
-        {items.map((item) => {
-          const labelNode = item.labelLang === undefined ? item.label : <span lang={item.labelLang}>{item.label}</span>
-          if (item.kind === 'local') {
-            return (
-              <Branch
-                key={item.key}
-                className="answer answer--next"
-                href={item.href}
-                slides={item.slides}
-                title={labelNode}
-                name={item.name}
-              />
-            )
-          }
+    <div
+      className={className}
+      role="group"
+      aria-labelledby={labelledBy}
+      data-unbounded-relations={unbounded ? 'true' : undefined}
+    >
+      {items.map((item) => {
+        const labelNode = item.labelLang === undefined ? item.label : <span lang={item.labelLang}>{item.label}</span>
+        if (item.kind === 'local') {
+          return (
+            <Branch
+              key={item.key}
+              className="answer answer--next"
+              href={item.href}
+              slides={item.slides}
+              title={labelNode}
+              name={item.name}
+            />
+          )
+        }
 
-          if (item.kind === 'external-unavailable' || unavailableKeys.has(item.targetKey)) {
-            return (
-              <button
-                key={item.key}
-                type="button"
-                disabled
-                aria-disabled="true"
-                className="branch answer answer--next answer--external answer--external-unavailable"
-                data-external-unavailable=""
-                aria-label={`${item.label} — ${words.unavailableLabel}`}
-              >
-                <span className="branch-label">
-                  <span className="branch-title">{labelNode}</span>
-                  <span className="external-unavailable-badge" lang={uiLang}>
-                    <LinkBreak size={13} weight="light" aria-hidden="true" />
-                    <span>{words.unavailableLabel}</span>
-                  </span>
-                </span>
-              </button>
-            )
-          }
-
+        if (item.kind === 'external-unavailable' || unavailableKeys.has(item.targetKey)) {
           return (
             <button
               key={item.key}
               type="button"
-              className="branch answer answer--next answer--external"
-              data-external-target={item.targetKey}
-              aria-label={item.name}
-              title={item.hint}
-              onClick={(event) => {
-                triggerRef.current = event.currentTarget
-                setPending(item)
-              }}
+              disabled
+              aria-disabled="true"
+              className="branch answer answer--next answer--external answer--external-unavailable"
+              data-external-unavailable=""
+              aria-label={`${item.label} — ${words.unavailableLabel}`}
             >
               <span className="branch-label">
                 <span className="branch-title">{labelNode}</span>
-              </span>
-              <span className="external-portal-badge" aria-hidden="true">
-                <ArrowSquareOut size={16} weight="light" aria-hidden="true" />
+                <span className="external-unavailable-badge" lang={uiLang}>
+                  <LinkBreak size={13} weight="light" aria-hidden="true" />
+                  <span>{words.unavailableLabel}</span>
+                </span>
               </span>
             </button>
           )
-        })}
-      </div>
+        }
 
-      <CrossTreeConfirmDialog
-        open={pending !== null}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen && !verifying) setPending(null)
-        }}
-        words={{
-          title: words.confirmTitle,
-          body: pending?.confirmBody ?? '',
-          continueLabel: words.continueLabel,
-          cancelLabel: words.cancelLabel,
-        }}
-        uiLang={uiLang}
-        verifying={verifying}
-        onConfirm={handleConfirm}
-        onCloseAutoFocus={(event) => {
-          const trigger = triggerRef.current
-          if (trigger?.isConnected && !trigger.disabled) {
-            event.preventDefault()
-            trigger.focus()
-          }
-        }}
-      />
-    </>
+        const busy = verifyingKey === item.targetKey
+        return (
+          <button
+            key={item.key}
+            type="button"
+            style={externalThemeVars(item.themeColours)}
+            className="branch answer answer--next answer--external"
+            data-external-target={item.targetKey}
+            data-external-theme=""
+            aria-label={item.name}
+            aria-busy={busy || undefined}
+            title={item.hint}
+            disabled={verifyingKey !== null}
+            onClick={() => {
+              void handleExternalClick(item)
+            }}
+          >
+            <span className="branch-label">
+              <span className="branch-title">{labelNode}</span>
+              <span className="external-tree-badge" data-external-tree-title="" lang={item.targetTreeTitleLang}>
+                <span className="external-tree-badge-text">{item.targetTreeTitle}</span>
+              </span>
+            </span>
+            <span className="external-portal-badge" aria-hidden="true">
+              <ArrowSquareOut size={16} weight="light" aria-hidden="true" />
+            </span>
+          </button>
+        )
+      })}
+    </div>
   )
 }

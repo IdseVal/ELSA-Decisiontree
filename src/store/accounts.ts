@@ -215,7 +215,16 @@ export function normaliseEmail(input: unknown): string | null {
  */
 const EMPTY_LABS: Pick<Labs, 'get'> = { get: () => null }
 
-export async function openAccounts(root: string, env: Environment, labs: Pick<Labs, 'get'> = EMPTY_LABS): Promise<Accounts> {
+export interface AccountHooks {
+  onDeactivate?: (accountId: string) => void
+}
+
+export async function openAccounts(
+  root: string,
+  env: Environment,
+  labs: Pick<Labs, 'get'> = EMPTY_LABS,
+  hooks?: AccountHooks,
+): Promise<Accounts> {
   const file = path.join(/* turbopackIgnore: true */ root, 'accounts.json')
   const accounts: Account[] = await readAccounts(file)
   for (const account of accounts) {
@@ -427,6 +436,7 @@ export async function openAccounts(root: string, env: Environment, labs: Pick<La
       if (checkedLabId !== undefined) account.labId = checkedLabId
       if (passwordHash !== undefined) account.passwordHash = passwordHash
       await save()
+      if (change.active === false) hooks?.onDeactivate?.(account.id)
       const what = (['name', 'email', 'active', 'password', 'labId'] as const).filter((key) => change[key] !== undefined)
       console.log(`account ${account.id} changed (${what.join(', ')}) by account ${by.id} at ${new Date().toISOString()}`)
       return account

@@ -6,6 +6,7 @@
 import { access, constants, cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Environment } from '../config.ts'
+import { externalThemePreview } from '../theme.ts'
 import { openTree, projectGraphTopology, type Tree } from '../tree/loader.ts'
 import type {
   CrossTreeResolution,
@@ -23,6 +24,7 @@ import { isReservedTreeId, openDrafts, RESERVED_TREE_IDS, type Drafts } from './
 import { openLabs, type LabReferences, type Labs, type PublicLab } from './labs.ts'
 import { loginLimit, type LoginLimit } from './login-limit.ts'
 import { labsOf, normalizePanelLogo, panelLogoFilePath, resolvePanelLogo, themeLogoOf, type ResolvedPanelLogo } from './panel-logo.ts'
+import { openRealtimeBroker, type RealtimeBroker } from './realtime.ts'
 import { openSessions, type Sessions } from './sessions.ts'
 import { writeAtomic } from './write.ts'
 
@@ -68,6 +70,7 @@ export interface Store extends PublicStoreSurface {
   sessions: Sessions
   loginLimit: LoginLimit
   drafts: Drafts
+  realtime: RealtimeBroker
 }
 
 export async function openStore(dataDir: string, env: Environment): Promise<Store> {
@@ -87,9 +90,18 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
     countActiveTrees: (labId) => boundRefs.countActiveTrees(labId),
     clearStaleTreeReferences: (labId) => boundRefs.clearStaleTreeReferences(labId),
   })
-  const accounts = await openAccounts(root, env, labs)
+  const realtime = openRealtimeBroker()
+  const accounts = await openAccounts(root, env, labs, {
+    onDeactivate: (accountId) => realtime.revokeAccount(accountId, 'account-deactivated'),
+  })
   const admin = accounts.all().find((account) => account.administrator)!
-  const sessions = await openSessions(root, accounts)
+  const sessions = await openSessions(root, accounts, Date.now, {
+    onEnd: (tokenHash) => realtime.revokeSession(tokenHash, 'session-ended'),
+    onEndAll: (accountId, keepTokenHash) => {
+      const reason = accounts.get(accountId)?.active === false ? 'account-deactivated' : 'session-ended'
+      realtime.revokeAccount(accountId, reason, keepTokenHash)
+    },
+  })
   if (accounts.adminPasswordReplaced) await sessions.endAll(admin.id)
   if (!(await isFolder(treesDir))) await seed(seedDirectory(env), treesDir, admin.id)
   const refused: Refused[] = await nameCreator(treesDir, admin.id)
@@ -124,6 +136,7 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
     swap,
     (id) => served.has(id as TreeId),
     labs,
+    realtime,
   )
   boundRefs = {
     countAccounts: (labId) => accounts.all().filter((account) => account.labId === labId).length,
@@ -177,6 +190,7 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
       nodeTitle,
       languages: tree.manifest.languages,
       defaultLanguage: tree.manifest.defaultLanguage,
+      themeColours: externalThemePreview(tree.manifest.theme),
     }
   }
 
@@ -261,6 +275,7 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
     sessions,
     loginLimit: loginLimit(),
     drafts,
+    realtime,
   }
 }
 

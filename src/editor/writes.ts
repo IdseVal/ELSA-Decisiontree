@@ -5,6 +5,7 @@
  * CSRF layer of 20.6 wants and no HTML form can send.
  */
 import type { PanelLogoState } from '../store/panel-logo.ts'
+import type { ClientId, ManifestPresenceNodeId } from '../store/realtime.ts'
 import type {
   DraftNode,
   ExternalTargetNodesResponse,
@@ -226,6 +227,71 @@ export const graphCalls = {
     request('GET', `${treeUrl(treeId)}/graph`) as Promise<Typed<GraphTopology>>,
 }
 
+export interface PresenceRequest {
+  readonly clientId: ClientId
+  readonly nodeId: string | ManifestPresenceNodeId | null
+  readonly keyPath: string | null
+  readonly typing: boolean
+  readonly leave?: boolean
+}
+
+let activeClientId: ClientId | null = null
+
+export function setActiveClientId(clientId: ClientId | null): void {
+  activeClientId = clientId
+}
+
+export function clearActiveClientId(clientId: ClientId): void {
+  if (activeClientId === clientId) activeClientId = null
+}
+
+export async function sendPresence(treeId: string, payload: PresenceRequest): Promise<number> {
+  try {
+    const response = await fetch(`${treeUrl(treeId)}/presence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      credentials: 'same-origin',
+    })
+    return response.status
+  } catch {
+    return 0
+  }
+}
+
+export function leavePresence(treeId: string, clientId: ClientId): void {
+  try {
+    const payload: PresenceRequest = {
+      clientId,
+      nodeId: null,
+      keyPath: null,
+      typing: false,
+      leave: true,
+    }
+    void fetch(`${treeUrl(treeId)}/presence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      credentials: 'same-origin',
+      keepalive: true,
+    }).catch(() => undefined)
+  } catch {
+    return
+  }
+}
+
+export async function probeTreeAccess(treeId: string): Promise<number> {
+  try {
+    const response = await fetch(treeUrl(treeId), {
+      method: 'GET',
+      credentials: 'same-origin',
+    })
+    return response.status
+  } catch {
+    return 0
+  }
+}
+
 function imagesUrl(treeId: string): string {
   return `${treeUrl(treeId)}/images`
 }
@@ -236,9 +302,12 @@ async function request(method: string, url: string, body?: unknown): Promise<Ans
 
 async function send(method: string, url: string, body?: string | FormData): Promise<Answer> {
   try {
+    const headers: Record<string, string> = {}
+    if (typeof body === 'string') headers['Content-Type'] = 'application/json'
+    if (activeClientId !== null && method !== 'GET') headers['X-ELSA-Client-Id'] = activeClientId
     const response = await fetch(url, {
       method,
-      headers: typeof body === 'string' ? { 'Content-Type': 'application/json' } : undefined,
+      headers: Object.keys(headers).length > 0 ? headers : undefined,
       body,
       credentials: 'same-origin',
     })

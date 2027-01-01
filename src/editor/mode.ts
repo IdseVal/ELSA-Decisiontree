@@ -113,4 +113,11 @@ export type EditorWords = Pick<
   | 'placeholderExplanation'
   | 'markedIn'
   | 'notMarkedIn'
+  | 'coeditingLive'
+  | 'coeditingReconnecting'
+  | 'coeditingOffline'
+  | 'collaboratorTyping'
+  | 'collaboratorEditing'
+  | 'collaboratorsActive'
+  | 'collaboratorNodeDeleted'
 >

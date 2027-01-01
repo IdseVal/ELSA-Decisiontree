@@ -181,11 +181,6 @@ describe('EditorViewShell (Bubble/Graph toggle, autosave flush, and editable can
               graphLoading: ui.graphLoading,
               graphLoadError: ui.graphLoadError,
               retry: ui.retry,
-              crossTreeConfirmTitle: ui.crossTreeConfirmTitle,
-              crossTreeConfirmBefore: 'You will move to ',
-              crossTreeConfirmAfter: '.',
-              crossTreeContinue: ui.crossTreeContinue,
-              cancel: ui.cancel,
             }}
           >
             <EditorViewToggle

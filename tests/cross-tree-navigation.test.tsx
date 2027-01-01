@@ -3,9 +3,10 @@ import { act, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { chrome } from '../src/chrome.ts'
-import { CrossTreeConfirmDialog, verifyExternalTarget } from '../src/components/CrossTreeConfirmDialog.tsx'
+import { externalThemeVars, verifyExternalTarget } from '../src/components/cross-tree.ts'
 import { RelationTray, type RelationTrayItem } from '../src/components/RelationTray.tsx'
-import type { NodeId, TreeId } from '../src/tree/types.ts'
+import { contrast } from '../src/contrast.ts'
+import type { ExternalThemePreview, NodeId, TreeId } from '../src/tree/types.ts'
 
 let root: Root | null = null
 let host: HTMLDivElement | null = null
@@ -33,7 +34,17 @@ afterEach(async () => {
   document.body.innerHTML = ''
 })
 
-describe('verifyExternalTarget', () => {
+const AGRI_THEME: ExternalThemePreview = {
+  background: '#ffffff',
+  surface: '#f0f3f7',
+  text: '#2d2e33',
+  accent: '#ffc600',
+  'accent-secondary': '#159a2f',
+  onAccent: '#2d2e33',
+  onAccentSecondary: '#ffffff',
+}
+
+describe('verifyExternalTarget & externalThemeVars', () => {
   test('returns available with target languages when graph.json lists the live step or terminal node', async () => {
     const fetcher = vi.fn().mockResolvedValue(
       new Response(
@@ -70,70 +81,25 @@ describe('verifyExternalTarget', () => {
     const networkError = vi.fn().mockRejectedValue(new Error('offline'))
     expect(await verifyExternalTarget('hidden-tree', 'start', networkError)).toEqual({ available: false })
   })
-})
 
-describe('CrossTreeConfirmDialog', () => {
-  test('renders exact English and Dutch confirmation copy and calls onConfirm', async () => {
-    const en = chrome('en')
-    const onConfirm = vi.fn()
-    const onOpenChange = vi.fn()
-
-    await mount(
-      <CrossTreeConfirmDialog
-        open
-        onOpenChange={onOpenChange}
-        words={{
-          title: en.crossTreeConfirmTitle,
-          body: en.crossTreeConfirmBody('EU AI Act Applicability'),
-          continueLabel: en.crossTreeContinue,
-          cancelLabel: en.cancel,
-        }}
-        onConfirm={onConfirm}
-      />,
-    )
-
-    const dialog = document.querySelector('[role="alertdialog"]')
-    expect(dialog).not.toBeNull()
-    expect(dialog!.textContent).toContain('Leave this decision tree?')
-    expect(dialog!.textContent).toContain(
-      'You will move to a different decision tree (EU AI Act Applicability), but you can always go back.',
-    )
-
-    const continueBtn = document.querySelector<HTMLButtonElement>('[data-cross-tree-continue]')!
-    await act(async () => {
-      continueBtn.click()
+  test('maps ExternalThemePreview into the 7 scoped --ext-* CSS custom properties', () => {
+    expect(externalThemeVars(AGRI_THEME)).toEqual({
+      '--ext-bg': '#ffffff',
+      '--ext-surface': '#f0f3f7',
+      '--ext-text': '#2d2e33',
+      '--ext-accent': '#ffc600',
+      '--ext-accent-secondary': '#159a2f',
+      '--ext-on-accent': '#2d2e33',
+      '--ext-on-accent-secondary': '#ffffff',
     })
-    expect(onConfirm).toHaveBeenCalledTimes(1)
-
-    const nl = chrome('nl')
-    await act(async () => {
-      root!.render(
-        <CrossTreeConfirmDialog
-          open
-          onOpenChange={onOpenChange}
-          words={{
-            title: nl.crossTreeConfirmTitle,
-            body: nl.crossTreeConfirmBody('EU AI-verordening'),
-            continueLabel: nl.crossTreeContinue,
-            cancelLabel: nl.cancel,
-          }}
-          onConfirm={onConfirm}
-        />,
-      )
-    })
-    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('Deze beslisboom verlaten?')
-    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain(
-      'U gaat naar een andere beslisboom (EU AI-verordening), maar u kunt altijd terug.',
-    )
+    expect(contrast(AGRI_THEME.text, AGRI_THEME.surface)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(AGRI_THEME.onAccent, AGRI_THEME.accent)).toBeGreaterThanOrEqual(4.5)
   })
 })
 
-describe('RelationTray', () => {
+describe('RelationTray seamless cross-tree navigation (V2.1)', () => {
   const ui = chrome('en')
   const words = {
-    confirmTitle: ui.crossTreeConfirmTitle,
-    continueLabel: ui.crossTreeContinue,
-    cancelLabel: ui.cancel,
     unavailableLabel: ui.crossTreeUnavailable,
   }
 
@@ -156,9 +122,10 @@ describe('RelationTray', () => {
       label: 'Check EU AI Act',
       labelLang: undefined,
       targetTreeTitle: 'EU AI Act Guide',
+      targetTreeTitleLang: undefined,
       targetLanguages: ['en', 'nl'],
       targetDefaultLang: 'en',
-      confirmBody: ui.crossTreeConfirmBody('EU AI Act Guide'),
+      themeColours: AGRI_THEME,
       hint: ui.crossTreeRelationHint('EU AI Act Guide'),
       name: 'Check EU AI Act: Opens another decision tree: EU AI Act Guide',
     },
@@ -172,7 +139,7 @@ describe('RelationTray', () => {
     },
   ]
 
-  test('cancelling the popup stays put; confirming navigates with updated trail and negotiated lang', async () => {
+  test('styles available external button in target Tree palette with target Tree title and navigates immediately with zero popup', async () => {
     const onNavigate = vi.fn()
     const verifyTarget = vi.fn().mockResolvedValue({
       available: true,
@@ -198,30 +165,28 @@ describe('RelationTray', () => {
     expect(unavailable.disabled).toBe(true)
     expect(unavailable.getAttribute('aria-disabled')).toBe('true')
     expect(unavailable.textContent).toContain('External tree unavailable')
+    expect(unavailable.hasAttribute('data-external-theme')).toBe(false)
 
     const externalButton = container.querySelector<HTMLButtonElement>('[data-external-target="ai-act:start"]')!
+    expect(externalButton.hasAttribute('data-external-theme')).toBe(true)
+    expect(externalButton.style.getPropertyValue('--ext-surface')).toBe('#f0f3f7')
+    expect(externalButton.style.getPropertyValue('--ext-accent')).toBe('#ffc600')
+    expect(externalButton.style.getPropertyValue('--ext-accent-secondary')).toBe('#159a2f')
+    expect(externalButton.style.getPropertyValue('--ext-text')).toBe('#2d2e33')
+    expect(externalButton.style.getPropertyValue('--ext-on-accent')).toBe('#2d2e33')
+    expect(externalButton.querySelector('[data-external-tree-title]')?.textContent).toBe('EU AI Act Guide')
+
     await act(async () => {
       externalButton.click()
     })
-    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull()
 
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-cross-tree-cancel]')!.click()
-    })
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
-    expect(onNavigate).not.toHaveBeenCalled()
-
-    await act(async () => {
-      externalButton.click()
-    })
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-cross-tree-continue]')!.click()
-    })
+    expect(document.querySelector('[data-cross-tree-dialog]')).toBeNull()
     expect(verifyTarget).toHaveBeenCalledWith('ai-act', 'start')
     expect(onNavigate).toHaveBeenCalledWith('/ai-act/start?lang=nl&trail=ethics%3Astart')
   })
 
-  test('TOCTOU guard: if target becomes unavailable before Continue, closes dialog and disables the relation without navigating', async () => {
+  test('TOCTOU guard: if target becomes unavailable before click completes, aborts in place and disables the relation without navigating or opening a popup', async () => {
     const onNavigate = vi.fn()
     const verifyTarget = vi.fn().mockResolvedValue({ available: false })
 
@@ -242,9 +207,6 @@ describe('RelationTray', () => {
     const externalButton = container.querySelector<HTMLButtonElement>('[data-external-target="ai-act:start"]')!
     await act(async () => {
       externalButton.click()
-    })
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-cross-tree-continue]')!.click()
     })
 
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()

@@ -51,6 +51,7 @@ import { linkOf } from '../tree/grammar.ts'
 import { countedLength } from '../tree/measure.ts'
 import type { Explainer, Source, Violation } from '../tree/types.ts'
 import { useEditor } from './Editor.tsx'
+import { FieldPresenceBadge } from './FieldPresenceBadge.tsx'
 import { capped, cutTo, keyOf, plainLine, RAW_HTML, valueAt } from './fields.ts'
 import { marked, Marker, markRefusal, trimmedSelection, type MarkerWords } from './Marker.tsx'
 import type { FieldLimit } from './mode.ts'
@@ -165,18 +166,27 @@ export function Field({
 
   const violations = api.violationsAt(nodeId, keyPath)
   const refused = violations.some((violation) => !(violation.advisory ?? true))
+  const pendingWrite = api.hasWrite(nodeId, keyPath)
+  const peerPresent = api.presenceAt(nodeId, keyPath).length > 0
 
-  // The repaint rule of 29.7: a response's value replaces the screen's unless the field is
-  // being edited, holds a value not yet accepted, or holds a refused one -- that stays until
-  // it changes, whatever another field's response brought (29.4).
   const server = valueAt(api.nodes[nodeId], path, lang)
+  const lastServerRef = useRef<string | undefined>(server)
+  const deferredServerRef = useRef<string | undefined>(undefined)
+
   useEffect(() => {
-    if (server === undefined || focused || refused || api.hasWrite(nodeId, keyPath) || server === text) return
-    setText(server)
-    setDirty(true)
-    // The screen follows the store; the text it shows is the store's, not this render's.
+    if (server !== lastServerRef.current) {
+      lastServerRef.current = server
+      if (server !== undefined) deferredServerRef.current = server
+    }
+    if (deferredServerRef.current === undefined || focused || refused || pendingWrite) return
+    const next = deferredServerRef.current
+    deferredServerRef.current = undefined
+    if (next !== text) {
+      setText(next)
+      setDirty(true)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [server, api.version])
+  }, [server, api.version, focused, pendingWrite, refused])
 
   // A marked term asks for its Sheet with a DOM event from inside the rendered text (32.3).
   const { openExplainer } = api
@@ -244,6 +254,7 @@ export function Field({
     over ? 'editor-field--over' : '',
     refused ? 'editor-field--refused' : '',
     changed ? 'editor-field--changed' : '',
+    peerPresent ? 'editor-field--peer' : '',
     rich ? 'editor-field--rich' : '',
     className,
   ]
@@ -251,14 +262,15 @@ export function Field({
     .join(' ')
 
   const commit = (next: string): void => {
+    deferredServerRef.current = undefined
     setText(next)
     setDirty(true)
+    api.reportTyping(nodeId, keyPath)
     if (rich && RAW_HTML.test(next)) {
       const violation: Violation = { file: nodeId, keyPath, rule: 'V-HTML', message: 'raw HTML is not allowed in rich text', advisory: false }
       api.refuseLocally(nodeId, keyPath, violation)
       return
     }
-    // The follower first, so the field the indicator names as last edited is this one (28.4).
     if (following.current && follower && followerPath) api.write(follower.nodeId, followerPath, cutTo(next, follower.limit))
     api.write(nodeId, keyPath, next)
   }
@@ -267,18 +279,15 @@ export function Field({
     setFocused(true)
     api.setCurrent({ nodeId, keyPath })
     if (follower && followerPath) {
-      // `api.nodes` is the last response's: a write of the follower still waiting may be the
-      // creator's own words on the button, which this title must not overwrite (30.5).
       const theirs = valueAt(api.nodes[follower.nodeId], follower.path, lang) ?? ''
       following.current = !api.hasWrite(follower.nodeId, followerPath) && (theirs === '' || theirs === cutTo(text, follower.limit))
     }
   }
   const onBlur = (): void => {
+    api.flush(nodeId, keyPath)
+    if (follower && followerPath) api.flush(follower.nodeId, followerPath)
     setFocused(false)
     api.setCurrent(null)
-    api.flush(nodeId, keyPath)
-    // With it: a structure write sent next -- the side bubble's delete -- must not overtake it (29.2).
-    if (follower && followerPath) api.flush(follower.nodeId, followerPath)
   }
   // A click inside a summary would toggle the Overlay the button opens, and **[#177]** one inside
   // a link -- the Overlay's heading, which links to the aside's address (10.9) -- would follow
@@ -290,6 +299,7 @@ export function Field({
   if (select) {
     return (
       <span ref={root} className={state} data-field={key} onClick={onClick}>
+        <FieldPresenceBadge nodeId={nodeId} keyPath={keyPath} />
         <select
           className="editor-select"
           value={text}
@@ -346,6 +356,7 @@ export function Field({
   return (
     <>
       <span ref={root} className={state} data-field={key} data-over={over || undefined} onClick={onClick}>
+        <FieldPresenceBadge nodeId={nodeId} keyPath={keyPath} />
         {editing ? (
           // The grid and the mirror in `data-value` make the box taller than its lines (28.4) for a
           // text that needs more, as one stored over its limit; both take the same font, so they

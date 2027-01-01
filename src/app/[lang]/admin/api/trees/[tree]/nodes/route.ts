@@ -5,7 +5,7 @@
  * with `link: 'end'` and a `label`, **[#179]** the ending's words, makes `from.node` a Terminal.
  */
 import { json, refuse } from '../../../../../../../admin/authenticated.ts'
-import { answered, caller, limitedBody } from '../../../../../../../admin/requests.ts'
+import { answered, caller, clientIdOf, limitedBody } from '../../../../../../../admin/requests.ts'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +19,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ tre
     if (body instanceof Response) return body
     const from = body.from
     if (from === null || typeof from !== 'object' || Array.isArray(from)) return refuse(422, 'malformed', 'from')
-    const response = await who.drafts.createNode(who.account, tree, from as { node: unknown; link: unknown; label?: unknown }, body.title, body.id)
+    const response = await who.drafts.createNode(
+      who.account,
+      tree,
+      from as { node: unknown; link: unknown; label?: unknown },
+      body.title,
+      body.id,
+      clientIdOf(request),
+    )
     return json(response, 201)
   })
 }

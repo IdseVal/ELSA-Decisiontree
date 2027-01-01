@@ -337,7 +337,7 @@ test('direct ?view=graph visit loads zero Node images and renders Fourier though
   await page.context().close()
 })
 
-test('clicking a cross-tree portal opens confirmation popup, cancels cleanly, navigates on Continue with back-navigation preserved, and handles TOCTOU unpublish safely', async ({
+test('clicking a cross-tree portal styled in target Tree palette navigates seamlessly with zero popup, preserves back-navigation, and handles TOCTOU unpublish safely', async ({
   browser,
 }) => {
   const { page, errors } = await newTrackedPage(browser, { width: 1440, height: 900 })
@@ -347,25 +347,22 @@ test('clicking a cross-tree portal opens confirmation popup, cancels cleanly, na
 
   const portal = page.locator('[data-graph-portal="ethics-data-governance:start"]')
   await expect(portal).toHaveAttribute('data-portal-status', 'available')
+  await expect(portal).toHaveAttribute('data-external-theme', '')
+  await expect(portal).toContainText('Agrifood AI Ethics & Data Governance Guide')
+  const portalPalette = await portal.evaluate((el) => ({
+    accent: el.style.getPropertyValue('--ext-accent').trim(),
+    accentSecondary: el.style.getPropertyValue('--ext-accent-secondary').trim(),
+    surface: el.style.getPropertyValue('--ext-surface').trim(),
+  }))
+  expect(portalPalette).toEqual({
+    accent: '#1b6b3a',
+    accentSecondary: '#2d5a8c',
+    surface: '#ffffff',
+  })
+
+  // Direct seamless jump with ZERO confirmation popup
   await portal.click()
-
-  const dialog = page.getByRole('alertdialog')
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('Leave this decision tree?')
-  await expect(dialog).toContainText(
-    'You will move to a different decision tree (Agrifood AI Ethics & Data Governance Guide), but you can always go back.',
-  )
-  await shoot(page, 'graph-canvas-cross-tree-dialog')
-
-  // Cancel keeps reader on the exact same URL and state
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(dialog).toHaveCount(0)
-  await expect(page).toHaveURL(`${origin}/ai-act-applicability-agrifood/high-risk?view=graph`)
-
-  // Confirm routes into target Tree/Node with cross-tree ?trail= preserved
-  await portal.click()
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
 
   await expect(page).toHaveURL(
     `${origin}/ethics-data-governance/start?trail=ai-act-applicability-agrifood%3Ahigh-risk`,
@@ -380,14 +377,11 @@ test('clicking a cross-tree portal opens confirmation popup, cancels cleanly, na
   await expect(page).toHaveURL(`${origin}/ai-act-applicability-agrifood/high-risk`)
   await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble[data-node="high-risk"]')).toBeVisible()
 
-  // TOCTOU mid-session unpublish: open dialog on live portal, unpublish target, click Continue -> no 404, flips disabled
+  // TOCTOU mid-session unpublish: unpublish target while visitor is on Graph Canvas, then click portal -> no popup, no 404, flips disabled
   await page.goto(`${origin}/toctou-source/start?view=graph`)
   const toctouPortal = page.locator('[data-graph-portal="toctou-target:start"]')
   await expect(toctouPortal).toHaveAttribute('data-portal-status', 'available')
-  await toctouPortal.click()
-  await expect(page.getByRole('alertdialog')).toBeVisible()
 
-  // Unpublish toctou-target in a separate admin session while dialog is open
   const adminPage = await (await browser.newContext()).newPage()
   const { status, cookie } = await login(adminPage, origin, ANNA.email, ANNA.password)
   expect(status).toBe(204)
@@ -400,7 +394,7 @@ test('clicking a cross-tree portal opens confirmation popup, cancels cleanly, na
 
   expect(errors).toEqual([])
 
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Continue' }).click()
+  await toctouPortal.click()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(page).toHaveURL(`${origin}/toctou-source/start?view=graph`)
   await expect(toctouPortal).toHaveAttribute('data-portal-status', 'unavailable')

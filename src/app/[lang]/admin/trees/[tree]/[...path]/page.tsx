@@ -20,6 +20,7 @@ import { EditorViewMain, EditorViewProvider, EditorViewToggle, type EditorViewMo
 import { previewLinks } from '../../../../../../editor/links.ts'
 import { LogoutButton } from '../../../../../../editor/LogoutButton.tsx'
 import type { PanelRole } from '../../../../../../editor/Panel.tsx'
+import { PresenceBar } from '../../../../../../editor/PresenceBar.tsx'
 import { PreviewButton } from '../../../../../../editor/PreviewButton.tsx'
 import type { LocalNodeSummary } from '../../../../../../editor/RelationChooserSheet.tsx'
 import { isStoreError } from '../../../../../../store/errors.ts'
@@ -100,9 +101,13 @@ export default async function EditorPage({ params, searchParams }: Props) {
   const search = searchParams ? await searchParams : {}
   const rawView = (Array.isArray(search.view) ? search.view[0] : search.view) ?? headerView
   const initialView: EditorViewMode = rawView === 'graph' ? 'graph' : 'bubble'
-  const [crossTreeConfirmBefore = '', crossTreeConfirmAfter = ''] = ui
-    .crossTreeConfirmBody('\u0000')
-    .split('\u0000')
+  const fallbackHref = edit.links.node({
+    treeId: draft.id,
+    trail: [],
+    nodeId: draft.manifest.root,
+    lang: address.lang,
+    defaultLang: address.defaultLang,
+  })
 
   return (
     <Editor
@@ -117,6 +122,10 @@ export default async function EditorPage({ params, searchParams }: Props) {
       violations={draft.advisory.filter((violation) => violation.file in nodes)}
       tree={{ advisory: entry.advisory.length, published: entry.published, servable: entry.servable }}
       initialBubbleShape={draft.manifest.theme?.bubbleShape}
+      initialManifest={draft.manifest}
+      currentNodeId={centreId}
+      currentAccountId={session.account.id}
+      fallbackHref={fallbackHref}
     >
       <ThemeStyle tree={draft} href={adminThemeHref} revision={entry.meta.revision} editor />
       <EditorViewProvider
@@ -130,11 +139,6 @@ export default async function EditorPage({ params, searchParams }: Props) {
           graphLoading: ui.graphLoading,
           graphLoadError: ui.graphLoadError,
           retry: ui.retry,
-          crossTreeConfirmTitle: ui.crossTreeConfirmTitle,
-          crossTreeConfirmBefore,
-          crossTreeConfirmAfter,
-          crossTreeContinue: ui.crossTreeContinue,
-          cancel: ui.cancel,
         }}
       >
         <header className="page-chrome admin-chrome editor-chrome" data-editor-ui="">
@@ -153,6 +157,7 @@ export default async function EditorPage({ params, searchParams }: Props) {
               uiLang={uiLangAttr}
             />
             <LanguageSwitch address={address} languages={draft.manifest.languages} edit={edit} />
+            <PresenceBar />
             <SaveIndicator words={edit.words} />
             <nav className="admin-nav" aria-label={ui.account} lang={uiLangAttr}>
               <a className="admin-link" href={adminHref('/admin/account', uiLang)} title={session.account.name}>
