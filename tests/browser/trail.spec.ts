@@ -29,6 +29,7 @@ function upArrow(page: Page) {
 
 test('the up arrow stands above the Bubble, 6 pixels clear of its outline, and no Trail is drawn', async ({ page }) => {
   await walkToChild(page)
+  await page.waitForTimeout(480)
 
   const { arrow, bubble, title } = await page.evaluate(() => {
     const box = (selector: string) => {

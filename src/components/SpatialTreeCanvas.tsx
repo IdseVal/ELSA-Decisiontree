@@ -600,7 +600,7 @@ function FocusedSideBubbles({
     const blocked: Array<[number, number]> = []
     for (const ang of connectedEdgeAngles) {
       const cos = Math.cos(ang)
-      const onWing = side === 'right' ? cos > 0.85 : cos < -0.85
+      const onWing = side === 'right' ? cos > 0.9 : cos < -0.9
       if (!onWing) continue
       const edgeY = Math.max(0, Math.min(nodeHeight, ry + Math.sin(ang) * ry))
       blocked.push([Math.max(0, edgeY - EDGE_CLEARANCE_Y), Math.min(nodeHeight, edgeY + EDGE_CLEARANCE_Y)])
