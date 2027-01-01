@@ -8,6 +8,7 @@ import { Disclaimer } from '../../../../../../components/Disclaimer.tsx'
 import { LoginPage } from '../../../../../../components/LoginPage.tsx'
 import { NodeChrome } from '../../../../../../components/NodeChrome.tsx'
 import { SpatialNodeProvider, SpatialNodeStage } from '../../../../../../components/NodeViewShell.tsx'
+import { PreviewBackLink } from '../../../../../../components/PreviewBackLink.tsx'
 import type { CameraMode } from '../../../../../../components/spatial-wheel.ts'
 import { ThemeStyle } from '../../../../../../components/ThemeStyle.tsx'
 import { TreeView } from '../../../../../../components/TreeView.tsx'
@@ -106,20 +107,11 @@ export default async function PreviewPage({ params, searchParams }: Props) {
           edit={edit}
           themeHref={adminThemeHref}
         />
-        <a
-          className="preview-back"
-          href={editorLinks().node(address)}
-          aria-label={ui.backToEditor}
-          title={ui.backToEditor}
-          lang={chromeLang(address.lang)}
-          data-editor-ui=""
-        >
-          <svg className="float-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2.5 13.5l.7-3.1 7.6-7.6a1.4 1.4 0 0 1 2 0l.4.4a1.4 1.4 0 0 1 0 2l-7.6 7.6-3.1.7Z" />
-            <path d="M9.6 4l2.4 2.4" />
-          </svg>
-          <span className="float-words">{ui.backToEditor}</span>
-        </a>
+        <PreviewBackLink
+          initialAddress={page.centre.address}
+          label={ui.backToEditor}
+          uiLang={chromeLang(address.lang)}
+        />
         <main>
           <SpatialNodeStage
             topology={topology}
@@ -127,8 +119,8 @@ export default async function PreviewPage({ params, searchParams }: Props) {
             initialAddress={page.centre.address}
             initialCameraMode={initialCameraMode}
             initialOpenAside={initialOpenAside}
+            initialOpenAsideUnbuttoned={page.centre.chain.length > 1}
             preview
-            previewEditMode={edit}
             nodeHrefBase="/admin/preview"
             includeTrail={false}
           >

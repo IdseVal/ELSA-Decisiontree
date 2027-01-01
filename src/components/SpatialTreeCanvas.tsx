@@ -38,9 +38,12 @@ import {
   type OnNodeDrag,
 } from '@xyflow/react'
 import {
+  createContext,
   memo,
   useCallback,
+  useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -48,8 +51,8 @@ import {
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
-  type WheelEvent as ReactWheelEvent,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { chrome, chromeLang, shown, type Chrome } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
 import { cn } from '../lib/cn.ts'
@@ -120,9 +123,11 @@ export interface SpatialTreeCanvasProps {
   activeNodeId: NodeId
   initialCameraMode?: CameraMode
   editable?: boolean
+  deferLinkNavigation?: boolean
   address: PageAddress
   links?: Links
   initialOpenAside?: ExplanationNode | null
+  initialOpenAsideUnbuttoned?: boolean
   backTarget?: SpatialBackTarget | null
   startAgainTarget?: { href: string; title: string } | null
   unavailableRefs?: ReadonlySet<string>
@@ -161,12 +166,14 @@ interface SpatialStepData extends Record<string, unknown> {
   placedOptions: readonly PlacedSideBubble[]
   overviewOptions: readonly GraphTopologyOption[]
   overflowOptionCount: number
+  renderOverviewImages: boolean
+  canvasReady: boolean
   imageHref: (file: string) => string
   peers?: readonly CanvasNodePeer[]
   editable: boolean
   focusedContent: ReactNode | null
   onSelect: (nodeId: NodeId) => void
-  onFocusedWheel: (event: ReactWheelEvent<HTMLDivElement>) => void
+  boundaryTracker: WheelBoundaryTracker
 }
 
 interface SpatialPortalData extends Record<string, unknown> {
@@ -179,6 +186,7 @@ interface SpatialPortalData extends Record<string, unknown> {
   relationHint: string
   themeColours?: ExternalThemePreview
   isHighlighted: boolean
+  cameraMode: CameraMode
   onSelectPortal?: (target: Extract<GraphTopologyExternalTarget, { status: 'available' }>) => void
 }
 
@@ -208,6 +216,16 @@ type SpatialPortalFlowNode = Node<SpatialPortalData, 'spatialPortal'>
 type SpatialFlowNode = SpatialStepFlowNode | SpatialPortalFlowNode
 type SpatialRelationFlowEdge = Edge<SpatialEdgeData, 'spatialEdge'>
 
+interface FocusedCanvasContextValue {
+  readonly activeNodeId: NodeId
+  readonly cameraMode: CameraMode
+  readonly focusedContent: ReactNode | null
+  readonly focusedWidth: number
+  readonly focusedHeight: number
+}
+
+const FocusedCanvasContext = createContext<FocusedCanvasContextValue | null>(null)
+
 interface SearchItem {
   id: string
   kind: 'local' | 'portal'
@@ -220,8 +238,14 @@ const OPTION_TITLE_LIMIT = { characters: 120 }
 const RELATION_LABEL_LIMIT = { characters: 80 }
 const MAX_OVERVIEW_SATELLITES = 8
 const OVERVIEW_SIDE_RADIUS = 44
-const FOCUSED_SIDE_RADIUS = 52
+const FOCUSED_SIDE_RADIUS = 30
+const FOCUSED_EDGE_CLEARANCE_RAD = Math.PI / 12
+const FOCUSED_RING_STEP_X = 248
 const CAMERA_ANIM_MS = 420
+const FOCUSED_BLOCKED_SECTORS: ReadonlyArray<readonly [number, number]> = [
+  [-Math.PI * 0.7, -Math.PI * 0.3],
+  [Math.PI * 0.3, Math.PI * 0.7],
+]
 
 function roundCoord(value: number): number {
   return Math.round(value * 100) / 100
@@ -275,20 +299,39 @@ function radialAnchorOnEllipse(
   }
 }
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
+const DEFAULT_INITIAL_VIEWPORT = { width: 1280, height: 568 } as const
+
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-function computeFocusedBox(viewportW: number, viewportH: number): { width: number; height: number; compact: boolean } {
+function computeFocusedBox(
+  viewportW: number,
+  viewportH: number,
+  hasSideBubbles: boolean,
+): { width: number; height: number; topBand: number; compact: boolean } {
   const compact = viewportW < 792
   const width = compact
     ? Math.max(296, Math.min(SPATIAL_NODE_WIDTH, viewportW - 24))
-    : SPATIAL_NODE_WIDTH
-  const height = compact
-    ? Math.max(360, Math.min(540, viewportH - 140))
-    : Math.max(396, Math.min(540, viewportH - (viewportH < 660 ? 156 : 168)))
-  return { width: Math.round(width), height: Math.round(height), compact }
+    : hasSideBubbles && viewportW < 1200
+      ? Math.max(540, Math.min(SPATIAL_NODE_WIDTH, viewportW - 432))
+      : SPATIAL_NODE_WIDTH
+  if (compact) {
+    const upAllowance = viewportH < 565 ? 42 : 58
+    const height = Math.max(220, Math.min(540, viewportH - upAllowance - 92))
+    return { width: Math.round(width), height: Math.round(height), topBand: upAllowance, compact }
+  }
+  if (viewportH < 568) {
+    const height = Math.max(280, Math.min(580, viewportH - 114))
+    const topBand = Math.max(26, Math.round((viewportH - height - 88) / 2))
+    return { width: Math.round(width), height: Math.round(height), topBand, compact }
+  }
+  const height = Math.max(396, Math.min(580, viewportH - 167))
+  const topBand = Math.max(56, Math.round((viewportH - height - 111) / 2))
+  return { width: Math.round(width), height: Math.round(height), topBand, compact }
 }
 
 function optionPicture(
@@ -461,6 +504,7 @@ function FocusedSideBubbles({
   node,
   asides,
   openAside,
+  openAsideUnbuttoned = false,
   address,
   links,
   ui,
@@ -474,6 +518,7 @@ function FocusedSideBubbles({
   node: DraftNode
   asides: Readonly<Record<NodeId, ExplanationNode>>
   openAside: ExplanationNode | null
+  openAsideUnbuttoned?: boolean
   address: PageAddress
   links: Links
   ui: Chrome
@@ -496,54 +541,148 @@ function FocusedSideBubbles({
   const count = options.length
   const sideAdd = edit?.slots.sideAdd?.(node) ?? null
   const drawn = count + (sideAdd ? 1 : 0)
-  const extra = openAside && !(openAside.id in asides) ? openAside : null
+  const extra =
+    openAside && (compactViewport || openAsideUnbuttoned || !(openAside.id in asides))
+      ? openAside
+      : null
 
   if (drawn === 0 && !extra) return null
 
   const rx = nodeWidth / 2
   const ry = nodeHeight / 2
-  const stems: Array<{ key: string; x1: number; y1: number; x2: number; y2: number }> = []
 
-  const placeStyleFor = (
-    slotIndex: number,
-  ): { style: CSSProperties; side: 'right' | 'left'; angleDeg: number; ring: number; align: 'right' | 'left' | 'top' | 'bottom' } => {
+  interface FocusedSlotLayout {
+    slotIndex: number
+    rimX: number
+    rimY: number
+    anchorX: number
+    anchorY: number
+    side: 'right' | 'left'
+    angleDeg: number
+    ring: number
+  }
+
+  const slotLayouts: FocusedSlotLayout[] = Array.from({ length: drawn }, (_, slotIndex) => {
     const placed = placedOptions[slotIndex]
     const angleRad = placed?.angleRad ?? (slotIndex % 2 === 0 ? 0 : Math.PI)
     const ring = placed?.ring ?? 0
     const side: 'right' | 'left' = placed?.side ?? (Math.cos(angleRad) >= -1e-9 ? 'right' : 'left')
-    const stem = 24 + ring * 74
+    const stem = 16 + ring * FOCUSED_RING_STEP_X
     const { rimX, rimY, anchorX, anchorY } = radialAnchorOnEllipse(rx, ry, angleRad, stem)
-    stems.push({ key: `stem-${slotIndex}`, x1: rimX, y1: rimY, x2: anchorX, y2: anchorY })
-
-    const ux = Math.cos(angleRad)
-    const uy = Math.sin(angleRad)
-    const vertical = Math.abs(ux) < 0.35
-    const align: 'right' | 'left' | 'top' | 'bottom' = vertical
-      ? uy < 0
-        ? 'top'
-        : 'bottom'
-      : side === 'right'
-        ? 'right'
-        : 'left'
-
-    const transform =
-      align === 'right'
-        ? 'translate(0, -50%)'
-        : align === 'left'
-          ? 'translate(-100%, -50%)'
-          : align === 'top'
-            ? 'translate(-50%, -100%)'
-            : 'translate(-50%, 0)'
-
     return {
-      style: {
-        left: `${anchorX}px`,
-        top: `${anchorY}px`,
-        transform,
-      },
+      slotIndex,
+      rimX,
+      rimY,
+      anchorX,
+      anchorY,
       side,
       angleDeg: Math.round((angleRad * 180) / Math.PI),
       ring,
+    }
+  })
+
+  const groups = new Map<string, FocusedSlotLayout[]>()
+  for (const item of slotLayouts) {
+    const key = `${item.side}:${item.ring}`
+    const list = groups.get(key) ?? []
+    list.push(item)
+    groups.set(key, list)
+  }
+  const maxPerWing = Math.max(1, ...[...groups.values()].map((g) => g.length))
+  const wingGap = 4
+  const slotHeight = Math.max(
+    44,
+    Math.min(100, Math.floor((nodeHeight - Math.max(0, maxPerWing - 1) * wingGap) / maxPerWing)),
+  )
+  const pillHalfH = Math.floor(slotHeight / 2)
+
+  for (const group of groups.values()) {
+    group.sort((a, b) => a.anchorY - b.anchorY)
+    const minY = Math.min(pillHalfH, Math.round(nodeHeight / 2))
+    const maxY = Math.max(minY, nodeHeight - minY)
+    if (group.length === 1) {
+      group[0]!.anchorY = roundCoord(Math.max(minY, Math.min(maxY, group[0]!.anchorY)))
+      continue
+    }
+    const maxStep = (maxY - minY) / (group.length - 1)
+    const step = Math.min(slotHeight + wingGap, maxStep)
+    const origMean = group.reduce((sum, item) => sum + item.anchorY, 0) / group.length
+    for (let i = 1; i < group.length; i += 1) {
+      const prev = group[i - 1]!
+      const curr = group[i]!
+      if (curr.anchorY - prev.anchorY < step) {
+        curr.anchorY = prev.anchorY + step
+      }
+    }
+    const newMean = group.reduce((sum, item) => sum + item.anchorY, 0) / group.length
+    const shift = origMean - newMean
+    for (const item of group) {
+      item.anchorY = roundCoord(item.anchorY + shift)
+    }
+    if (group[0]!.anchorY < minY) {
+      const pushDown = minY - group[0]!.anchorY
+      for (const item of group) item.anchorY = roundCoord(item.anchorY + pushDown)
+    }
+    const last = group[group.length - 1]!
+    if (last.anchorY > maxY) {
+      const pushUp = last.anchorY - maxY
+      for (const item of group) item.anchorY = roundCoord(item.anchorY - pushUp)
+    }
+    if (group[0]!.anchorY < minY) {
+      for (let i = 0; i < group.length; i += 1) {
+        group[i]!.anchorY = roundCoord(minY + i * maxStep)
+      }
+    }
+  }
+
+  const capsuleHalfW = (dy: number): number => {
+    const clampedDy = Math.min(ry, Math.abs(dy))
+    if (rx >= ry) {
+      return rx - ry + Math.sqrt(Math.max(0, ry * ry - clampedDy * clampedDy))
+    }
+    const norm = clampedDy / Math.max(1, ry)
+    return rx * Math.sqrt(Math.max(0, 1 - norm * norm))
+  }
+  for (const item of slotLayouts) {
+    const dyCenter = Math.abs(item.anchorY - ry)
+    const dyClosest = Math.max(0, dyCenter - pillHalfH)
+    const rimAtY = capsuleHalfW(dyCenter)
+    const rimClear = capsuleHalfW(dyClosest)
+    const stem = 16 + item.ring * FOCUSED_RING_STEP_X
+    if (item.side === 'right') {
+      item.rimX = roundCoord(rx + rimAtY)
+      item.rimY = roundCoord(item.anchorY)
+      item.anchorX = roundCoord(rx + rimClear + stem)
+    } else {
+      item.rimX = roundCoord(rx - rimAtY)
+      item.rimY = roundCoord(item.anchorY)
+      item.anchorX = roundCoord(rx - rimClear - stem)
+    }
+  }
+
+  const stems = slotLayouts.map((item) => ({
+    key: `stem-${item.slotIndex}`,
+    x1: item.rimX,
+    y1: item.rimY,
+    x2: item.anchorX,
+    y2: item.anchorY,
+  }))
+
+  const placeStyleFor = (
+    slotIndex: number,
+  ): { style: CSSProperties; side: 'right' | 'left'; angleDeg: number; ring: number; align: 'right' | 'left' } => {
+    const item = slotLayouts[slotIndex]!
+    const align = item.side
+    const transform = align === 'right' ? 'translate(0, -50%)' : 'translate(-100%, -50%)'
+    return {
+      style: {
+        left: `${item.anchorX}px`,
+        top: `${item.anchorY}px`,
+        transform,
+      },
+      side: item.side,
+      angleDeg: item.angleDeg,
+      ring: item.ring,
       align,
     }
   }
@@ -559,6 +698,7 @@ function FocusedSideBubbles({
             className="options spatial-options"
             aria-labelledby="options-label"
             data-count={count}
+            style={{ '--option-h': `${slotHeight}px` } as CSSProperties}
           >
             {options.map(({ option, index, title: said }, at) => {
               const target = asides[option.target] ?? null
@@ -585,7 +725,7 @@ function FocusedSideBubbles({
                     picture={optionPicture(target, address.treeId, lang, links, draft)}
                     aside={target}
                     asideAddress={targetAddress}
-                    open={target !== null && openAside?.id === target.id}
+                    open={!openAsideUnbuttoned && target !== null && openAside?.id === target.id}
                     treeId={address.treeId}
                     lang={lang}
                     ui={ui}
@@ -683,6 +823,7 @@ function FocusedAnswers({
   externalTargets,
   startAgainTarget,
   edit,
+  deferLinkNavigation = false,
   onLocalSelect,
   onStartAgain,
 }: {
@@ -696,6 +837,7 @@ function FocusedAnswers({
   externalTargets: Readonly<Record<string, CrossTreeResolution>>
   startAgainTarget?: { href: string; title: string } | null
   edit?: EditMode
+  deferLinkNavigation?: boolean
   onLocalSelect: (targetNodeId: NodeId, href: string) => void
   onStartAgain: (href: string) => void
 }) {
@@ -871,7 +1013,7 @@ function FocusedAnswers({
               title={words}
               name={named(label.value, targetTitle)}
               onClick={
-                isLocal
+                isLocal && !deferLinkNavigation
                   ? (event) => {
                       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
                       if (
@@ -933,19 +1075,54 @@ const SpatialStepNode = memo(function SpatialStepNode({ data }: NodeProps<Spatia
     placedOptions,
     overviewOptions,
     overflowOptionCount,
+    renderOverviewImages,
+    canvasReady,
     imageHref,
     peers,
     editable,
     focusedContent,
     onSelect,
-    onFocusedWheel,
+    boundaryTracker,
   } = data
 
-  const showFocused = isActive && cameraMode === 'focused' && focusedContent !== null
+  const liveFocused = useContext(FocusedCanvasContext)
+  const effectiveCameraMode = liveFocused?.cameraMode ?? cameraMode
+  const effectiveIsActive = liveFocused ? liveFocused.activeNodeId === localNode.id : isActive
+  const effectiveFocusedContent =
+    liveFocused && effectiveIsActive ? liveFocused.focusedContent : focusedContent
+  const effectiveWidth =
+    liveFocused && effectiveIsActive && effectiveCameraMode === 'focused'
+      ? liveFocused.focusedWidth
+      : nodeWidth
+  const effectiveHeight =
+    liveFocused && effectiveIsActive && effectiveCameraMode === 'focused'
+      ? liveFocused.focusedHeight
+      : nodeHeight
+  const showFocused =
+    effectiveIsActive && effectiveCameraMode === 'focused' && effectiveFocusedContent !== null
+  const focusedWrapRef = useRef<HTMLDivElement | null>(null)
   const isTerminal = localNode.kind === 'terminal'
   const isDraftEmpty = localNode.kind === 'draft-empty'
-  const rx = nodeWidth / 2
-  const ry = nodeHeight / 2
+  const rx = effectiveWidth / 2
+  const ry = effectiveHeight / 2
+
+  useEffect(() => {
+    if (!showFocused) return
+    const el = focusedWrapRef.current
+    if (!el) return
+    const onNativeWheel = (event: WheelEvent) => {
+      if (
+        shouldScrollCaptureWheel(event.target, event.deltaY, {
+          ctrlKey: event.ctrlKey,
+          state: boundaryTracker,
+        })
+      ) {
+        event.stopPropagation()
+      }
+    }
+    el.addEventListener('wheel', onNativeWheel, { passive: true })
+    return () => el.removeEventListener('wheel', onNativeWheel)
+  }, [showFocused, boundaryTracker])
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (showFocused) return
@@ -955,7 +1132,8 @@ const SpatialStepNode = memo(function SpatialStepNode({ data }: NodeProps<Spatia
     }
   }
 
-  const mainImageSrc = localNode.mainImageFile ? imageHref(localNode.mainImageFile) : null
+  const mainImageSrc =
+    renderOverviewImages && localNode.mainImageFile ? imageHref(localNode.mainImageFile) : null
   const mainImageAlt = localNode.mainImageDescription
     ? shown(localNode.mainImageDescription, lang, `${localNode.id}.images[0].description`).value
     : ''
@@ -963,13 +1141,13 @@ const SpatialStepNode = memo(function SpatialStepNode({ data }: NodeProps<Spatia
   if (showFocused) {
     return (
       <div
-        className="elsa-graph-node spatial-node-focused-wrap relative"
-        style={{ width: nodeWidth, height: nodeHeight }}
+        ref={focusedWrapRef}
+        className="elsa-graph-node spatial-node-focused-wrap nodrag nopan relative"
+        style={canvasReady ? { width: effectiveWidth, height: effectiveHeight } : undefined}
         data-graph-node={localNode.id}
         data-node-kind={localNode.kind}
         data-active="true"
         data-focused-node="true"
-        onWheel={onFocusedWheel}
       >
         <Handle type="target" position={Position.Top} className="elsa-graph-handle" isConnectable={false} />
         {peers && peers.length > 0 ? (
@@ -991,7 +1169,7 @@ const SpatialStepNode = memo(function SpatialStepNode({ data }: NodeProps<Spatia
             </span>
           </span>
         ) : null}
-        {focusedContent}
+        {effectiveFocusedContent}
         <Handle type="source" position={Position.Bottom} className="elsa-graph-handle" isConnectable={false} />
       </div>
     )
@@ -1021,7 +1199,8 @@ const SpatialStepNode = memo(function SpatialStepNode({ data }: NodeProps<Spatia
       angleDeg: Math.round((angleRad * 180) / Math.PI),
       ring,
       side,
-      thumbSrc: option.mainImageFile ? imageHref(option.mainImageFile) : null,
+      thumbSrc:
+        renderOverviewImages && option.mainImageFile ? imageHref(option.mainImageFile) : null,
     }
   })
 
@@ -1037,8 +1216,8 @@ const SpatialStepNode = memo(function SpatialStepNode({ data }: NodeProps<Spatia
       data-active={isActive ? 'true' : undefined}
       data-highlighted={isHighlighted ? 'true' : undefined}
       role="button"
-      tabIndex={0}
-      aria-current={isActive ? 'location' : undefined}
+      tabIndex={effectiveCameraMode === 'overview' ? 0 : -1}
+      aria-current={effectiveIsActive ? 'location' : undefined}
       aria-label={title}
       onKeyDown={handleKeyDown}
     >
@@ -1131,8 +1310,9 @@ const SpatialStepNode = memo(function SpatialStepNode({ data }: NodeProps<Spatia
 
       <BubbleShape
         shape={bubbleShape}
+        overview
         className={cn(
-          `bubble bubble--${localNode.kind} spatial-overview-bubble`,
+          `spatial-overview-bubble spatial-overview-bubble--${localNode.kind}`,
           isActive && 'spatial-overview-bubble--active',
           isHighlighted && 'spatial-overview-bubble--highlighted',
           isDraftEmpty && 'spatial-overview-bubble--draft-empty',
@@ -1140,7 +1320,12 @@ const SpatialStepNode = memo(function SpatialStepNode({ data }: NodeProps<Spatia
         contentClassName="spatial-overview-bubble-inner"
         lang={lang}
       >
-        <div className="flex h-full w-full flex-col items-center justify-center gap-4 px-8 py-6 text-center">
+        <div
+          className={cn(
+            'flex h-full w-full flex-col items-center justify-center gap-3 text-center',
+            bubbleShape ? 'px-2 py-2' : 'px-8 py-6',
+          )}
+        >
           {mainImageSrc && (
             <div className="spatial-overview-image-wrap">
               <img
@@ -1202,6 +1387,7 @@ const SpatialPortalNode = memo(function SpatialPortalNode({ data }: NodeProps<Sp
     relationHint,
     themeColours,
     isHighlighted,
+    cameraMode,
     onSelectPortal,
   } = data
 
@@ -1232,7 +1418,7 @@ const SpatialPortalNode = memo(function SpatialPortalNode({ data }: NodeProps<Sp
       data-external-theme={themed ? '' : undefined}
       data-highlighted={isHighlighted ? 'true' : undefined}
       role="button"
-      tabIndex={available ? 0 : -1}
+      tabIndex={available && cameraMode === 'overview' ? 0 : -1}
       aria-disabled={available ? undefined : 'true'}
       aria-label={available ? relationHint : `${unavailableLabel}: ${portalTarget.ref}`}
       onKeyDown={handleKeyDown}
@@ -1388,9 +1574,15 @@ const SpatialRelationEdge = memo(function SpatialRelationEdge({
     if (parallelCount > 1) {
       t = Math.max(0.28, Math.min(0.72, 0.5 + (parallelIndex - (parallelCount - 1) / 2) * 0.16))
     } else if (isActiveSource && cameraMode === 'focused') {
-      const downward = Math.sin(angle) > 0.62
-      const preferredDist = downward ? 190 : 128
-      t = Math.max(0.18, Math.min(0.5, preferredDist / segDist))
+      const downward = Math.sin(angle) > 0.3
+      if (downward) {
+        const minClearY = sourceCenter.y + sourceH / 2 + 158
+        const neededDy = Math.max(0, minClearY - p1.y)
+        const minTForTray = segDy > 1 ? neededDy / segDy : 0.42
+        t = Math.max(0.22, Math.min(0.55, Math.max(240 / segDist, minTForTray)))
+      } else {
+        t = Math.max(0.18, Math.min(0.5, 136 / segDist))
+      }
     }
     const inv = 1 - t
     labelX = inv * inv * p1.x + 2 * inv * t * midX + t * t * p2.x
@@ -1400,7 +1592,7 @@ const SpatialRelationEdge = memo(function SpatialRelationEdge({
   const externalAvailable = isExternal && externalTarget?.status === 'available'
   const externalUnavailable = isExternal && externalTarget?.status === 'unavailable'
 
-  const handleLabelClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
+  const handleLabelClick = (event: ReactMouseEvent<HTMLElement>) => {
     event.stopPropagation()
     if (!isExternal && targetNodeId && data?.onSelectLocal) {
       data.onSelectLocal(targetNodeId)
@@ -1408,6 +1600,39 @@ const SpatialRelationEdge = memo(function SpatialRelationEdge({
       data.onSelectExternal(externalTarget)
     }
   }
+
+  const pillClassName = cn(
+    'spatial-edge-pill inline-flex max-w-[240px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-elsa-body text-sm leading-tight font-medium shadow-elsa-soft transition-transform duration-150 ease-elsa-tactile',
+    externalUnavailable
+      ? 'cursor-not-allowed border-dashed border-elsa-rule bg-elsa-surface/80 text-elsa-text-muted opacity-80'
+      : 'cursor-pointer hover:scale-[1.03] active:scale-[0.98]',
+    externalAvailable && targetThemeColours
+      ? 'elsa-graph-edge-pill--themed'
+      : isExternal
+        ? 'border-elsa-accent-secondary/50 bg-elsa-wash-secondary text-elsa-accent-secondary-read'
+        : isActiveSource
+          ? 'border-elsa-accent-secondary/55 bg-elsa-surface text-elsa-text'
+          : 'border-elsa-rule bg-elsa-surface text-elsa-text',
+  )
+  const pillStyle =
+    externalAvailable && targetThemeColours ? externalThemeVars(targetThemeColours) : undefined
+  const pillTitle =
+    externalAvailable && targetTreeTitle
+      ? `${label} — ${targetTreeTitle}`
+      : externalUnavailable
+        ? `${label} — ${unavailableLabel}`
+        : label
+  const pillContent = (
+    <>
+      <span className="truncate">{label}</span>
+      {externalAvailable && (
+        <ArrowSquareOut size={14} weight="light" aria-hidden="true" className="shrink-0" />
+      )}
+      {externalUnavailable && (
+        <LinkBreak size={14} weight="light" aria-hidden="true" className="shrink-0" />
+      )}
+    </>
+  )
 
   return (
     <>
@@ -1436,51 +1661,41 @@ const SpatialRelationEdge = memo(function SpatialRelationEdge({
             }}
             className="nodrag nopan"
           >
-            <button
-              type="button"
-              disabled={externalUnavailable}
-              aria-disabled={externalUnavailable ? 'true' : undefined}
-              data-edge-label={id}
-              data-edge-source={source}
-              data-edge-target={target}
-              data-edge-angle-deg={angleDeg}
-              data-edge-external={isExternal ? 'true' : undefined}
-              style={
-                externalAvailable && targetThemeColours
-                  ? externalThemeVars(targetThemeColours)
-                  : undefined
-              }
-              title={
-                externalAvailable && targetTreeTitle
-                  ? `${label} — ${targetTreeTitle}`
-                  : externalUnavailable
-                    ? `${label} — ${unavailableLabel}`
-                    : label
-              }
-              lang={labelLang}
-              onClick={handleLabelClick}
-              className={cn(
-                'spatial-edge-pill inline-flex max-w-[240px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-elsa-body text-sm leading-tight font-medium shadow-elsa-soft transition-transform duration-150 ease-elsa-tactile',
-                externalUnavailable
-                  ? 'cursor-not-allowed border-dashed border-elsa-rule bg-elsa-surface/80 text-elsa-text-muted opacity-80'
-                  : 'cursor-pointer hover:scale-[1.03] active:scale-[0.98]',
-                externalAvailable && targetThemeColours
-                  ? 'elsa-graph-edge-pill--themed'
-                  : isExternal
-                    ? 'border-elsa-accent-secondary/50 bg-elsa-wash-secondary text-elsa-accent-secondary-read'
-                    : isActiveSource
-                      ? 'border-elsa-accent-secondary/55 bg-elsa-surface text-elsa-text'
-                      : 'border-elsa-rule bg-elsa-surface text-elsa-text',
-              )}
-            >
-              <span className="truncate">{label}</span>
-              {externalAvailable && (
-                <ArrowSquareOut size={14} weight="light" aria-hidden="true" className="shrink-0" />
-              )}
-              {externalUnavailable && (
-                <LinkBreak size={14} weight="light" aria-hidden="true" className="shrink-0" />
-              )}
-            </button>
+            {cameraMode === 'overview' ? (
+              <button
+                type="button"
+                disabled={externalUnavailable}
+                aria-disabled={externalUnavailable ? 'true' : undefined}
+                data-edge-label={id}
+                data-edge-source={source}
+                data-edge-target={target}
+                data-edge-angle-deg={angleDeg}
+                data-edge-external={isExternal ? 'true' : undefined}
+                style={pillStyle}
+                title={pillTitle}
+                lang={labelLang}
+                onClick={handleLabelClick}
+                className={pillClassName}
+              >
+                {pillContent}
+              </button>
+            ) : (
+              <span
+                role="presentation"
+                data-edge-label={id}
+                data-edge-source={source}
+                data-edge-target={target}
+                data-edge-angle-deg={angleDeg}
+                data-edge-external={isExternal ? 'true' : undefined}
+                style={pillStyle}
+                title={pillTitle}
+                lang={labelLang}
+                onClick={externalUnavailable ? undefined : handleLabelClick}
+                className={pillClassName}
+              >
+                {pillContent}
+              </span>
+            )}
           </div>
         </EdgeLabelRenderer>
       ) : null}
@@ -1504,9 +1719,11 @@ function SpatialTreeCanvasInner({
   activeNodeId,
   initialCameraMode = 'focused',
   editable = false,
+  deferLinkNavigation = false,
   address,
   links = PUBLIC_LINKS,
   initialOpenAside = null,
+  initialOpenAsideUnbuttoned = false,
   backTarget = null,
   startAgainTarget = null,
   unavailableRefs,
@@ -1520,10 +1737,11 @@ function SpatialTreeCanvasInner({
   onUpArrowSelect,
   onCameraModeChange,
   className,
-}: SpatialTreeCanvasProps) {
+  originOffset,
+}: SpatialTreeCanvasProps & { originOffset: Point2D }) {
   const ui = chrome(lang)
   const uiLang = chromeLang(lang)
-  const { fitView, setCenter, zoomIn, zoomOut, getNode } = useReactFlow<
+  const { fitView, setCenter, setViewport, zoomIn, zoomOut, getNode } = useReactFlow<
     SpatialFlowNode,
     SpatialRelationFlowEdge
   >()
@@ -1537,12 +1755,13 @@ function SpatialTreeCanvasInner({
   const cameraModeRef = useRef<CameraMode>(initialCameraMode)
   const programmaticCameraUntilRef = useRef(0)
 
-  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
-    typeof window !== 'undefined'
-      ? { width: window.innerWidth, height: Math.max(480, window.innerHeight - 76) }
-      : { width: 1280, height: 644 },
-  )
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() => ({
+    width: DEFAULT_INITIAL_VIEWPORT.width,
+    height: DEFAULT_INITIAL_VIEWPORT.height,
+  }))
   const [cameraMode, setCameraModeState] = useState<CameraMode>(initialCameraMode)
+  const [canvasReady, setCanvasReady] = useState(true)
+  const [hasEnteredOverview, setHasEnteredOverview] = useState(initialCameraMode === 'overview')
   const [showMiniMap, setShowMiniMap] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -1552,6 +1771,7 @@ function SpatialTreeCanvasInner({
 
   const setCameraMode = useCallback(
     (next: CameraMode) => {
+      if (next === 'overview') setHasEnteredOverview(true)
       if (cameraModeRef.current === next) return
       cameraModeRef.current = next
       setCameraModeState(next)
@@ -1560,29 +1780,60 @@ function SpatialTreeCanvasInner({
     [onCameraModeChange],
   )
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const el = containerRef.current
     if (!el) return
-    const update = () => {
+    const readSize = () => {
       const rect = el.getBoundingClientRect()
       if (rect.width > 0 && rect.height > 0) {
-        setViewportSize({ width: Math.round(rect.width), height: Math.round(rect.height) })
+        return { width: Math.round(rect.width), height: Math.round(rect.height) }
       }
+      return null
+    }
+    const update = () => {
+      const next = readSize()
+      if (next) setViewportSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next))
+    }
+    const onWindowResize = () => {
+      const next = readSize()
+      if (!next) return
+      flushSync(() => {
+        setViewportSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next))
+      })
     }
     update()
-    if (typeof ResizeObserver === 'undefined') return
+    window.addEventListener('resize', onWindowResize)
+    if (typeof ResizeObserver === 'undefined') {
+      return () => window.removeEventListener('resize', onWindowResize)
+    }
     const observer = new ResizeObserver(update)
     observer.observe(el)
-    return () => observer.disconnect()
+    return () => {
+      window.removeEventListener('resize', onWindowResize)
+      observer.disconnect()
+    }
   }, [])
 
+  const activeHasSideBubbles = useMemo(() => {
+    const activeNode =
+      initialNodePayload.node.id === activeNodeId ? initialNodePayload.node : null
+    if (activeNode) {
+      if (editMode?.slots.sideAdd?.(activeNode) != null) return true
+      return activeNode.options.some((option, index) => {
+        if (editMode !== undefined) return true
+        return shown(option.title, lang, `${activeNodeId}.options[${index}].title`, false).value !== ''
+      })
+    }
+    const topoNode = topology.nodes.find((n) => n.id === activeNodeId)
+    return (topoNode?.optionCount ?? 0) > 0
+  }, [initialNodePayload.node, activeNodeId, editMode, lang, topology.nodes])
+
   const focusedBox = useMemo(
-    () => computeFocusedBox(viewportSize.width, viewportSize.height),
-    [viewportSize.width, viewportSize.height],
+    () => computeFocusedBox(viewportSize.width, viewportSize.height, activeHasSideBubbles),
+    [viewportSize.width, viewportSize.height, activeHasSideBubbles],
   )
 
   const focusedZoom = 1
-  const focusOffsetY = focusedBox.compact ? 18 : 20
 
   const layoutResult = useMemo(() => layoutGraphTopology(topology), [topology])
 
@@ -1592,12 +1843,12 @@ function SpatialTreeCanvasInner({
       const dragOverride = dragPositions[item.id]
       const width = item.kind === 'local' ? focusedBox.width : SPATIAL_PORTAL_WIDTH
       const height = item.kind === 'local' ? focusedBox.height : SPATIAL_PORTAL_HEIGHT
-      const x = dragOverride ? dragOverride.x : roundCoord(item.x * SPATIAL_WORLD_SCALE)
-      const y = dragOverride ? dragOverride.y : roundCoord(item.y * SPATIAL_WORLD_SCALE)
+      const x = dragOverride ? dragOverride.x : Math.round(item.x * SPATIAL_WORLD_SCALE) + originOffset.x
+      const y = dragOverride ? dragOverride.y : Math.round(item.y * SPATIAL_WORLD_SCALE) + originOffset.y
       map.set(item.id, { x, y, width, height })
     }
     return map
-  }, [layoutResult.nodes, dragPositions, focusedBox.width, focusedBox.height])
+  }, [layoutResult.nodes, dragPositions, focusedBox.width, focusedBox.height, originOffset.x, originOffset.y])
 
   const connectedCentersByNode = useMemo(() => {
     const map = new Map<string, Point2D[]>()
@@ -1625,17 +1876,6 @@ function SpatialTreeCanvasInner({
     },
     [topology.nodes, lang, editable],
   )
-
-  const handleFocusedWheel = useCallback((event: ReactWheelEvent<HTMLDivElement>) => {
-    if (
-      shouldScrollCaptureWheel(event.target, event.deltaY, {
-        ctrlKey: event.ctrlKey,
-        state: boundaryTrackerRef.current,
-      })
-    ) {
-      event.stopPropagation()
-    }
-  }, [])
 
   const handleFollowLocal = useCallback(
     (targetNodeId: NodeId) => {
@@ -1681,6 +1921,8 @@ function SpatialTreeCanvasInner({
       connectedCenters: connectedCentersByNode.get(activeNodeId) ?? [],
       count,
       sideBubbleRadius: FOCUSED_SIDE_RADIUS,
+      edgeClearanceRad: FOCUSED_EDGE_CLEARANCE_RAD,
+      blockedSectors: FOCUSED_BLOCKED_SECTORS,
     })
   }, [worldPositions, activeNodeId, activeNodeDetail, editMode, lang, connectedCentersByNode])
 
@@ -1689,12 +1931,15 @@ function SpatialTreeCanvasInner({
     const node = activeNodeDetail.node
     return (
       <div
+        key={node.id}
         className="tree-frame spatial-focused-frame"
         style={
-          {
-            '--bubble-width': `${focusedBox.width}px`,
-            '--bubble-height': `${focusedBox.height}px`,
-          } as CSSProperties
+          canvasReady
+            ? ({
+                '--bubble-width': `${focusedBox.width}px`,
+                '--bubble-height': `${focusedBox.height}px`,
+              } as CSSProperties)
+            : undefined
         }
       >
         <Bubble
@@ -1711,7 +1956,7 @@ function SpatialTreeCanvasInner({
               links={links}
               titleOf={titleOf}
               backTarget={backTarget}
-              onSelectLocalParent={onUpArrowSelect}
+              onSelectLocalParent={deferLinkNavigation ? undefined : onUpArrowSelect}
             />
           }
           bubbleShape={topology.bubbleShape}
@@ -1721,6 +1966,7 @@ function SpatialTreeCanvasInner({
           node={node}
           asides={activeNodeDetail.asides}
           openAside={initialOpenAside}
+          openAsideUnbuttoned={initialOpenAsideUnbuttoned}
           address={address}
           links={links}
           ui={ui}
@@ -1732,14 +1978,6 @@ function SpatialTreeCanvasInner({
           edit={editMode}
         />
         <div className="spatial-below-rim">
-          <Carousel
-            node={node}
-            treeId={topology.treeId}
-            lang={lang}
-            ui={ui}
-            uiLang={uiLang}
-            edit={editMode}
-          />
           <FocusedAnswers
             node={node}
             address={address}
@@ -1751,14 +1989,24 @@ function SpatialTreeCanvasInner({
             externalTargets={activeNodeDetail.externalTargets}
             startAgainTarget={startAgainTarget}
             edit={editMode}
+            deferLinkNavigation={deferLinkNavigation}
             onLocalSelect={(targetId) => handleFollowLocal(targetId)}
             onStartAgain={handleStartAgain}
+          />
+          <Carousel
+            node={node}
+            treeId={topology.treeId}
+            lang={lang}
+            ui={ui}
+            uiLang={uiLang}
+            edit={editMode}
           />
         </div>
       </div>
     )
   }, [
     activeNodeDetail,
+    canvasReady,
     focusedBox.width,
     focusedBox.height,
     focusedBox.compact,
@@ -1773,8 +2021,10 @@ function SpatialTreeCanvasInner({
     titleOf,
     backTarget,
     onUpArrowSelect,
+    deferLinkNavigation,
     editMode,
     initialOpenAside,
+    initialOpenAsideUnbuttoned,
     activePlacedSideBubbles,
     startAgainTarget,
     handleFollowLocal,
@@ -1805,11 +2055,16 @@ function SpatialTreeCanvasInner({
               })
             : []
 
+        const isFocusedActive = isActive && cameraMode === 'focused'
         return {
           id: item.id,
           type: 'spatialStep',
           position: { x: box.x, y: box.y },
-          draggable: editable && !(isActive && cameraMode === 'focused'),
+          initialWidth: box.width,
+          initialHeight: box.height,
+          draggable: editable && !isFocusedActive,
+          selectable: cameraMode === 'overview',
+          focusable: cameraMode === 'overview',
           zIndex: isActive ? 20 : 1,
           data: {
             localNode,
@@ -1832,12 +2087,14 @@ function SpatialTreeCanvasInner({
             placedOptions,
             overviewOptions: visibleOverviewOptions,
             overflowOptionCount,
+            renderOverviewImages: hasEnteredOverview,
+            canvasReady,
             imageHref: imageHrefFor,
             peers: presenceByNode?.[localNode.id],
             editable,
             focusedContent: isActive ? focusedNodeElement : null,
             onSelect: handleSelectOverviewNode,
-            onFocusedWheel: handleFocusedWheel,
+            boundaryTracker: boundaryTrackerRef.current,
           },
         } satisfies SpatialStepFlowNode
       }
@@ -1861,7 +2118,11 @@ function SpatialTreeCanvasInner({
         id: item.id,
         type: 'spatialPortal',
         position: { x: box.x, y: box.y },
+        initialWidth: SPATIAL_PORTAL_WIDTH,
+        initialHeight: SPATIAL_PORTAL_HEIGHT,
         draggable: false,
+        selectable: cameraMode === 'overview',
+        focusable: cameraMode === 'overview',
         zIndex: 5,
         data: {
           portalTarget,
@@ -1873,6 +2134,7 @@ function SpatialTreeCanvasInner({
           relationHint: ui.crossTreeRelationHint(treeTitle),
           themeColours,
           isHighlighted: highlightedId === item.id,
+          cameraMode,
           onSelectPortal: (target) => void onExternalTargetSelect(target),
         },
       } satisfies SpatialPortalFlowNode
@@ -1892,11 +2154,12 @@ function SpatialTreeCanvasInner({
     uiLang,
     highlightedId,
     focusedBox.compact,
+    hasEnteredOverview,
+    canvasReady,
     imageHrefFor,
     presenceByNode,
     focusedNodeElement,
     handleSelectOverviewNode,
-    handleFocusedWheel,
     unavailableRefs,
     onExternalTargetSelect,
   ])
@@ -2005,16 +2268,14 @@ function SpatialTreeCanvasInner({
       const pos = liveNode?.position ?? (fallback ? { x: fallback.x, y: fallback.y } : null)
       if (!pos) return
       const width = fallback?.width ?? focusedBox.width
-      const height = fallback?.height ?? focusedBox.height
       const duration = animated && !prefersReducedMotion() ? CAMERA_ANIM_MS : 0
       programmaticCameraUntilRef.current = performance.now() + duration + 120
       setCameraMode('focused')
-      void setCenter(pos.x + width / 2, pos.y + height / 2 + focusOffsetY, {
-        zoom: focusedZoom,
-        duration,
-      })
+      const x = Math.round(viewportSize.width / 2 - (pos.x + width / 2) * focusedZoom)
+      const y = Math.round(focusedBox.topBand - pos.y * focusedZoom)
+      void setViewport({ x, y, zoom: focusedZoom }, { duration })
     },
-    [getNode, worldPositions, focusedBox.width, focusedBox.height, focusOffsetY, focusedZoom, setCenter, setCameraMode],
+    [getNode, worldPositions, focusedBox.width, focusedBox.topBand, viewportSize.width, focusedZoom, setViewport, setCameraMode],
   )
 
   const fitOverviewCamera = useCallback(
@@ -2029,6 +2290,7 @@ function SpatialTreeCanvasInner({
 
   const handleInit = useCallback(() => {
     initializedRef.current = true
+    setCanvasReady(true)
     if (initialCameraMode === 'overview') {
       fitOverviewCamera(false)
     } else {
@@ -2043,15 +2305,40 @@ function SpatialTreeCanvasInner({
     focusNodeCamera(activeNodeId, true)
   }, [activeNodeId, focusNodeCamera])
 
+  const prevResizeBoxRef = useRef({
+    width: focusedBox.width,
+    height: focusedBox.height,
+    topBand: focusedBox.topBand,
+    viewportW: viewportSize.width,
+  })
+
   useEffect(() => {
     if (!initializedRef.current) return
+    const prev = prevResizeBoxRef.current
+    if (
+      prev.width === focusedBox.width &&
+      prev.height === focusedBox.height &&
+      prev.topBand === focusedBox.topBand &&
+      prev.viewportW === viewportSize.width
+    ) {
+      return
+    }
+    prevResizeBoxRef.current = {
+      width: focusedBox.width,
+      height: focusedBox.height,
+      topBand: focusedBox.topBand,
+      viewportW: viewportSize.width,
+    }
     if (cameraModeRef.current === 'focused') {
       focusNodeCamera(activeNodeId, false)
     }
-  }, [focusedBox.width, focusedBox.height, activeNodeId, focusNodeCamera])
+  }, [focusedBox.width, focusedBox.height, focusedBox.topBand, viewportSize.width, activeNodeId, focusNodeCamera])
 
   const handleMove: OnMove = useCallback(
     (_event, viewport) => {
+      if (viewport.zoom < focusedZoom * 0.9) {
+        setHasEnteredOverview(true)
+      }
       if (performance.now() < programmaticCameraUntilRef.current) return
       const next = nextCameraMode(cameraModeRef.current, viewport.zoom, focusedZoom)
       if (next !== cameraModeRef.current) {
@@ -2195,19 +2482,45 @@ function SpatialTreeCanvasInner({
       onNodeDragEnd?.()
       if (!editable || !onNodePositionCommit || isPortalNodeId(node.id)) return
       onNodePositionCommit(node.id as NodeId, {
-        x: roundCoord(node.position.x / SPATIAL_WORLD_SCALE),
-        y: roundCoord(node.position.y / SPATIAL_WORLD_SCALE),
+        x: roundCoord((node.position.x - originOffset.x) / SPATIAL_WORLD_SCALE),
+        y: roundCoord((node.position.y - originOffset.y) / SPATIAL_WORLD_SCALE),
       })
     },
-    [editable, onNodeDragEnd, onNodePositionCommit],
+    [editable, onNodeDragEnd, onNodePositionCommit, originOffset.x, originOffset.y],
   )
 
+  const focusedContextValue = useMemo<FocusedCanvasContextValue>(
+    () => ({
+      activeNodeId,
+      cameraMode,
+      focusedContent: focusedNodeElement,
+      focusedWidth: focusedBox.width,
+      focusedHeight: focusedBox.height,
+    }),
+    [activeNodeId, cameraMode, focusedNodeElement, focusedBox.width, focusedBox.height],
+  )
+
+  const initialViewportRef = useRef<{ x: number; y: number; zoom: number } | null>(null)
+  if (initialViewportRef.current === null) {
+    const initialBox = worldPositions.get(activeNodeId)
+    initialViewportRef.current =
+      initialCameraMode === 'overview' || !initialBox
+        ? { x: 0, y: 0, zoom: initialCameraMode === 'overview' ? 0.45 : focusedZoom }
+        : {
+            x: Math.round(viewportSize.width / 2 - (initialBox.x + initialBox.width / 2) * focusedZoom),
+            y: Math.round(focusedBox.topBand - initialBox.y * focusedZoom),
+            zoom: focusedZoom,
+          }
+  }
+
   return (
+    <FocusedCanvasContext.Provider value={focusedContextValue}>
     <div
       ref={containerRef}
       className={cn('elsa-graph-canvas spatial-canvas relative h-full w-full overflow-hidden', className)}
       data-spatial-canvas=""
       data-graph-canvas=""
+      data-canvas-ready={canvasReady ? 'true' : 'false'}
       data-camera-mode={cameraMode}
       data-tree-id={topology.treeId}
       data-active-node={activeNodeId}
@@ -2217,6 +2530,7 @@ function SpatialTreeCanvasInner({
         edges={edges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
+        defaultViewport={initialViewportRef.current}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeClick={handleNodeClick}
@@ -2227,7 +2541,10 @@ function SpatialTreeCanvasInner({
         onInit={handleInit}
         nodesDraggable={editable}
         nodesConnectable={false}
-        elementsSelectable
+        elementsSelectable={cameraMode === 'overview'}
+        nodesFocusable={cameraMode === 'overview'}
+        edgesFocusable={cameraMode === 'overview'}
+        panActivationKeyCode={cameraMode === 'overview' ? 'Space' : null}
         noWheelClassName="spatial-hard-nowheel"
         minZoom={0.08}
         maxZoom={1.6}
@@ -2236,6 +2553,7 @@ function SpatialTreeCanvasInner({
         zoomOnPinch
         zoomOnScroll
         zoomOnDoubleClick={false}
+        proOptions={{ hideAttribution: true }}
         defaultEdgeOptions={{ type: 'spatialEdge' }}
       >
         <Background variant={BackgroundVariant.Dots} gap={28} size={1.25} className="elsa-graph-bg" />
@@ -2358,7 +2676,14 @@ function SpatialTreeCanvasInner({
       )}
 
       <div
-        className="spatial-hud pointer-events-auto absolute bottom-3 left-3 z-30"
+        className={cn(
+          'spatial-hud pointer-events-auto absolute left-3 z-30',
+          cameraMode === 'focused' && viewportSize.width >= 792 && viewportSize.width < 1560
+            ? 'bottom-[70px]'
+            : cameraMode === 'focused' && viewportSize.width < 792
+              ? 'bottom-2'
+              : 'bottom-3',
+        )}
         data-graph-controls=""
         data-editor-ui={editable ? '' : undefined}
         lang={uiLang}
@@ -2368,50 +2693,56 @@ function SpatialTreeCanvasInner({
             <HudIconButton
               label={ui.zoomIn}
               control="zoom-in"
+              compact={cameraMode === 'focused' && viewportSize.width < 1560}
               onClick={() => void zoomIn({ duration: prefersReducedMotion() ? 0 : 220 })}
             >
-              <Plus size={16} weight="light" aria-hidden="true" />
+              <Plus size={15} weight="light" aria-hidden="true" />
             </HudIconButton>
             <HudIconButton
               label={ui.zoomOut}
               control="zoom-out"
+              compact={cameraMode === 'focused' && viewportSize.width < 1560}
               onClick={() => void zoomOut({ duration: prefersReducedMotion() ? 0 : 220 })}
             >
-              <Minus size={16} weight="light" aria-hidden="true" />
+              <Minus size={15} weight="light" aria-hidden="true" />
             </HudIconButton>
             <span className="mx-0.5 h-4 w-px bg-elsa-rule-soft" aria-hidden="true" />
             <HudIconButton
               label={ui.fitGraph}
               control="fit-view"
               pressed={cameraMode === 'overview'}
+              compact={cameraMode === 'focused' && viewportSize.width < 1560}
               onClick={() => fitOverviewCamera(true)}
             >
-              <CornersOut size={16} weight="light" aria-hidden="true" />
+              <CornersOut size={15} weight="light" aria-hidden="true" />
             </HudIconButton>
             <HudIconButton
               label={ui.centerCurrentNode}
               control="center-active"
               pressed={cameraMode === 'focused'}
+              compact={cameraMode === 'focused' && viewportSize.width < 1560}
               onClick={() => {
                 setHighlightedId(null)
                 focusNodeCamera(activeNodeId, true)
               }}
             >
-              <Crosshair size={16} weight="light" aria-hidden="true" />
+              <Crosshair size={15} weight="light" aria-hidden="true" />
             </HudIconButton>
             <span className="mx-0.5 h-4 w-px bg-elsa-rule-soft" aria-hidden="true" />
             <HudIconButton
               label={ui.toggleMinimap}
               control="toggle-minimap"
               pressed={showMiniMap}
+              compact={cameraMode === 'focused' && viewportSize.width < 1560}
               onClick={() => setShowMiniMap((prev) => !prev)}
             >
-              <MapTrifold size={16} weight="light" aria-hidden="true" />
+              <MapTrifold size={15} weight="light" aria-hidden="true" />
             </HudIconButton>
           </div>
         </div>
       </div>
     </div>
+    </FocusedCanvasContext.Provider>
   )
 }
 
@@ -2419,12 +2750,14 @@ function HudIconButton({
   label,
   control,
   pressed,
+  compact = false,
   onClick,
   children,
 }: {
   label: string
   control: string
   pressed?: boolean
+  compact?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -2437,7 +2770,8 @@ function HudIconButton({
       title={label}
       onClick={onClick}
       className={cn(
-        'elsa-motion inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-elsa-tactile active:scale-95',
+        'elsa-motion inline-flex cursor-pointer items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-elsa-tactile active:scale-95',
+        compact ? 'size-7' : 'size-8',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elsa-accent-secondary-read',
         pressed
           ? 'bg-elsa-wash-secondary text-elsa-accent-secondary-read'
@@ -2450,9 +2784,99 @@ function HudIconButton({
 }
 
 export function SpatialTreeCanvas(props: SpatialTreeCanvasProps) {
+  const { seedNodes, originOffset } = useMemo<{
+    seedNodes: SpatialFlowNode[]
+    originOffset: Point2D
+  }>(() => {
+    if (props.initialCameraMode === 'overview') {
+      return { seedNodes: [], originOffset: { x: 0, y: 0 } }
+    }
+    const layout = layoutGraphTopology(props.topology)
+    const activeItem = layout.nodes.find(
+      (item) => item.kind === 'local' && item.localNode?.id === props.activeNodeId,
+    )
+    if (!activeItem?.localNode) {
+      return { seedNodes: [], originOffset: { x: 0, y: 0 } }
+    }
+    const localNode = activeItem.localNode
+    const ui = chrome(props.lang)
+    const uiLang = chromeLang(props.lang)
+    const titleShown = shown(localNode.title, props.lang, `${localNode.id}.title`, Boolean(props.editable))
+    const box = computeFocusedBox(
+      DEFAULT_INITIAL_VIEWPORT.width,
+      DEFAULT_INITIAL_VIEWPORT.height,
+      localNode.optionCount > 0 || Boolean(props.editable),
+    )
+    const rawX = Math.round(activeItem.x * SPATIAL_WORLD_SCALE)
+    const rawY = Math.round(activeItem.y * SPATIAL_WORLD_SCALE)
+    const offset: Point2D = {
+      x: Math.round(DEFAULT_INITIAL_VIEWPORT.width / 2 - (rawX + box.width / 2)),
+      y: Math.round(box.topBand - rawY),
+    }
+    return {
+      originOffset: offset,
+      seedNodes: [
+        {
+          id: localNode.id,
+          type: 'spatialStep',
+          position: {
+            x: rawX + offset.x,
+            y: rawY + offset.y,
+          },
+          initialWidth: box.width,
+          initialHeight: box.height,
+          draggable: false,
+          selectable: false,
+          focusable: false,
+          zIndex: 20,
+          data: {
+            localNode,
+            treeId: props.topology.treeId,
+            lang: props.lang,
+            ui,
+            uiLang,
+            title: titleShown.value || localNode.id,
+            titleLang: titleShown.lang,
+            isRoot: localNode.id === props.topology.root,
+            isActive: true,
+            isHighlighted: false,
+            cameraMode: 'focused',
+            nodeWidth: box.width,
+            nodeHeight: box.height,
+            compactViewport: box.compact,
+            bubbleShape: props.topology.bubbleShape,
+            placedOptions: [],
+            overviewOptions: [],
+            overflowOptionCount: 0,
+            renderOverviewImages: false,
+            canvasReady: true,
+            imageHref: (file) => (props.links ?? PUBLIC_LINKS).image(props.topology.treeId, file),
+            editable: Boolean(props.editable),
+            focusedContent: null,
+            onSelect: () => {},
+            boundaryTracker: new WheelBoundaryTracker(),
+          },
+        } satisfies SpatialStepFlowNode,
+      ],
+    }
+  }, [
+    props.initialCameraMode,
+    props.topology,
+    props.activeNodeId,
+    props.lang,
+    props.editable,
+    props.links,
+  ])
+
+  const stableOriginOffsetRef = useRef<Point2D>(originOffset)
+
   return (
-    <ReactFlowProvider>
-      <SpatialTreeCanvasInner {...props} />
+    <ReactFlowProvider
+      initialNodes={seedNodes}
+      initialWidth={DEFAULT_INITIAL_VIEWPORT.width}
+      initialHeight={DEFAULT_INITIAL_VIEWPORT.height}
+    >
+      <SpatialTreeCanvasInner {...props} originOffset={stableOriginOffsetRef.current} />
     </ReactFlowProvider>
   )
 }

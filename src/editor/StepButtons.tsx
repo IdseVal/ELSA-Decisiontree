@@ -63,11 +63,38 @@ export function DeleteStep({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const cross = useRef<HTMLButtonElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
   const question = useId()
-  // The cross the creator pressed stays under the veil: the focus goes to the choice that keeps the step.
   useEffect(() => {
-    if (confirming) cancelButton.current?.focus()
+    if (!confirming) return
+    const backdropEl = backdropRef.current
+    const dialogEl = dialogRef.current
+    const inCanvas = Boolean(cross.current?.closest('.react-flow__viewport'))
+    if (inCanvas && dialogEl && typeof dialogEl.showPopover === 'function') {
+      try {
+        if (backdropEl) {
+          backdropEl.setAttribute('popover', 'manual')
+          if (!backdropEl.matches(':popover-open')) backdropEl.showPopover()
+        }
+        dialogEl.setAttribute('popover', 'manual')
+        if (!dialogEl.matches(':popover-open')) dialogEl.showPopover()
+      } catch {
+        void 0
+      }
+    }
+    cancelButton.current?.focus()
+    return () => {
+      if (dialogEl && typeof dialogEl.hidePopover === 'function') {
+        try {
+          if (dialogEl.matches(':popover-open')) dialogEl.hidePopover()
+          if (backdropEl?.matches(':popover-open')) backdropEl.hidePopover()
+        } catch {
+          void 0
+        }
+      }
+    }
   }, [confirming])
 
   const cancel = (): void => {
@@ -117,8 +144,8 @@ export function DeleteStep({
       </button>
       {confirming && (
         <>
-          <div className="sheet-backdrop" onClick={cancel} />
-          <div className="step-confirm" data-editor-ui="" role="alertdialog" aria-labelledby={question} lang={uiLang} onKeyDown={onKeyDown}>
+          <div ref={backdropRef} className="sheet-backdrop spatial-hard-nowheel nodrag" onClick={cancel} />
+          <div ref={dialogRef} className="step-confirm spatial-hard-nowheel nodrag" data-editor-ui="" role="alertdialog" aria-labelledby={question} lang={uiLang} onKeyDown={onKeyDown}>
             <p id={question} className="structure-confirm">
               {named === '' ? words.confirmUntitled : `${words.confirmBefore}${named}${words.confirmAfter}`}
             </p>

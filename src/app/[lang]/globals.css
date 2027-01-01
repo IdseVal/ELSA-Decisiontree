@@ -3062,7 +3062,8 @@ fieldset:disabled .admin-submit {
 }
 
 @media (max-width: 320px), (max-height: 480px) {
-  .tree-layer {
+  .tree-layer,
+  .spatial-stage {
     display: none;
   }
 
@@ -3084,7 +3085,8 @@ fieldset:disabled .admin-submit {
 }
 
 @media (max-width: 599px) and (max-height: 559px) {
-  .tree-layer:has(~ .minimum-size--steps) {
+  .tree-layer:has(~ .minimum-size--steps),
+  .spatial-stage:has(~ .minimum-size--steps) {
     display: none;
   }
 
@@ -3098,7 +3100,8 @@ fieldset:disabled .admin-submit {
 }
 
 @media (max-width: 639px) and (max-height: 589px), (max-width: 359px) and (max-height: 649px) {
-  .tree-layer:has(~ .minimum-size--five) {
+  .tree-layer:has(~ .minimum-size--five),
+  .spatial-stage:has(~ .minimum-size--five) {
     display: none;
   }
 
@@ -3751,7 +3754,7 @@ fieldset:disabled .admin-submit {
 
 .editor-picker-plus {
   font-size: 15px;
-  line-height: 1;
+  line-height: 1.2;
   font-weight: 700;
 }
 
@@ -4004,7 +4007,8 @@ fieldset:disabled .admin-submit {
 }
 
 @media (max-width: 599px) and (max-height: 589px) {
-  .tree-layer:has(~ .minimum-size--editor-steps) {
+  .tree-layer:has(~ .minimum-size--editor-steps),
+  .spatial-stage:has(~ .minimum-size--editor-steps) {
     display: none;
   }
 
@@ -4018,7 +4022,8 @@ fieldset:disabled .admin-submit {
 }
 
 @media (max-width: 769px) and (max-height: 689px), (max-width: 389px) and (max-height: 1079px) {
-  .tree-layer:has(~ .minimum-size--editor-five) {
+  .tree-layer:has(~ .minimum-size--editor-five),
+  .spatial-stage:has(~ .minimum-size--editor-five) {
     display: none;
   }
 
@@ -5405,29 +5410,29 @@ body:has([data-start-page]) .editor-float:has(> .sheet[open]) {
   flex: none;
 }
 
-html:has(.answers--unbounded),
-body:has(.answers--unbounded) {
+html:has(.answers--unbounded):not(:has([data-spatial-stage])),
+body:has(.answers--unbounded):not(:has([data-spatial-stage])) {
   height: auto;
   min-height: 100dvh;
   overflow-x: hidden;
   overflow-y: auto;
 }
 
-body:has(.answers--unbounded) {
+body:has(.answers--unbounded):not(:has([data-spatial-stage])) {
   display: flex;
   flex-direction: column;
 }
 
-body:has(.answers--unbounded) main {
+body:has(.answers--unbounded):not(:has([data-spatial-stage])) main {
   flex: 1 0 auto;
   overflow: visible;
 }
 
-body:has(.answers--unbounded) .tree-layer {
+body:has(.answers--unbounded):not(:has([data-spatial-stage])) .tree-layer {
   height: auto;
 }
 
-body:has(.answers--unbounded) .tree-frame {
+body:has(.answers--unbounded):not(:has([data-spatial-stage])) .tree-frame {
   height: auto;
   min-height: calc(100dvh - var(--chrome-row) - var(--disclaimer-row));
   grid-template-rows:
@@ -5557,7 +5562,8 @@ body:has(.answers--unbounded) .tree-frame {
   }
 }
 
-.tree-layer:has(~ .minimum-size--unbounded) {
+.tree-layer:has(~ .minimum-size--unbounded),
+.spatial-stage:has(~ .minimum-size--unbounded) {
   display: block;
 }
 
@@ -5720,6 +5726,11 @@ body:has([data-editor-graph-stage]) main {
 
 /* --- V2.1 Unified Spatial Canvas Nodes, Orbiting Side Bubbles & Visible Relationship Lines --- */
 
+main:has(> [data-spatial-stage]) {
+  padding: 0;
+  overflow: hidden;
+}
+
 .spatial-canvas .react-flow__edges {
   z-index: 2;
 }
@@ -5728,11 +5739,62 @@ body:has([data-editor-graph-stage]) main {
   z-index: 10;
 }
 
-.spatial-canvas .react-flow__nodes {
-  z-index: 5;
+.spatial-canvas[data-camera-mode='focused'] .react-flow__edgelabel-renderer {
+  z-index: 4;
 }
 
-.spatial-focused-frame {
+.spatial-canvas .react-flow__nodes {
+  z-index: 6;
+}
+
+.spatial-canvas[data-canvas-ready='false'] .react-flow__edges,
+.spatial-canvas[data-canvas-ready='false'] .react-flow__edgelabel-renderer,
+.spatial-canvas[data-canvas-ready='false'] .react-flow__background,
+.spatial-canvas[data-canvas-ready='false'] .react-flow__attribution,
+.spatial-canvas[data-canvas-ready='false'] .spatial-hud,
+.spatial-canvas[data-canvas-ready='false'] .spatial-option-stems,
+.spatial-canvas[data-canvas-ready='false'] .react-flow__node:not(:has([data-focused-node='true'])) {
+  display: none;
+}
+
+.spatial-canvas[data-canvas-ready='false'] .react-flow,
+.spatial-canvas[data-canvas-ready='false'] .react-flow__renderer,
+.spatial-canvas[data-canvas-ready='false'] .react-flow__pane,
+.spatial-canvas[data-canvas-ready='false'] .react-flow__viewport,
+.spatial-canvas[data-canvas-ready='false'] .react-flow__nodes,
+.spatial-canvas[data-canvas-ready='false'] .react-flow__node:has([data-focused-node='true']),
+.spatial-canvas[data-canvas-ready='false'] .spatial-node-focused-wrap {
+  position: static !important;
+  transform: none !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.spatial-canvas[data-canvas-ready='false'] .spatial-focused-frame {
+  display: grid;
+  height: 100%;
+  padding: 0 var(--page-inset);
+}
+
+.spatial-canvas[data-canvas-ready='false'] .spatial-below-rim {
+  display: contents;
+}
+
+.spatial-canvas[data-canvas-ready='false'] .spatial-options {
+  position: static;
+  width: auto;
+  height: auto;
+}
+
+.spatial-canvas[data-canvas-ready='false'] .spatial-options > li.spatial-option-item {
+  position: static;
+  inset: auto;
+  transform: none !important;
+  left: auto !important;
+  top: auto !important;
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-focused-frame {
   display: block;
   position: relative;
   width: 100%;
@@ -5740,48 +5802,70 @@ body:has([data-editor-graph-stage]) main {
   overflow: visible;
 }
 
-.spatial-focused-frame > .bubble {
+.spatial-canvas[data-canvas-ready='true'] .spatial-focused-frame > .bubble {
   width: 100%;
   height: 100%;
   max-height: none;
 }
 
-.spatial-below-rim {
+.spatial-canvas[data-canvas-ready='true'] .spatial-below-rim {
   position: absolute;
-  top: calc(100% - 24px);
+  top: 100%;
   left: 50%;
   transform: translateX(-50%);
-  width: min(calc(100vw - 16px), 980px);
+  width: calc(100vw - 2 * var(--page-inset));
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   align-items: center;
-  gap: 6px;
+  gap: 0;
   z-index: 4;
   pointer-events: none;
 }
 
-.spatial-below-rim > * {
+.spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > * {
   pointer-events: auto;
 }
 
-.spatial-below-rim > .carousel {
-  margin-top: 0;
+.spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > .carousel {
+  margin-top: -24px;
   width: min(100%, var(--bubble-width));
-  height: 48px;
-}
-
-.spatial-below-rim > .carousel:has(.carousel-strip) {
   height: 67px;
 }
 
-.spatial-below-rim > .carousel:empty {
-  height: 30px;
+@media (max-height: 639px), (max-width: 479px) {
+  .spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > .carousel {
+    height: 20px;
+    margin-top: -10px;
+  }
 }
 
-.spatial-below-rim > .spatial-answers {
+.spatial-canvas[data-canvas-ready='true'] .spatial-focused-frame > .options-collapsed {
+  position: absolute;
+  top: calc(100% + var(--strip-row) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+}
+
+@media (max-height: 639px) and (min-width: 1200px) {
+  .spatial-canvas[data-canvas-ready='true'] .spatial-focused-frame > .options-collapsed {
+    top: 50%;
+    left: -20px;
+    transform: translate(-100%, -50%);
+  }
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > .spatial-answers {
   width: 100%;
   max-width: 100%;
+  height: var(--answers-row);
+  align-items: center;
   padding-inline: 8px;
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > .spatial-answers.answers--unbounded {
+  height: auto;
+  min-height: var(--answers-row);
 }
 
 .spatial-option-stems {
@@ -5802,7 +5886,7 @@ body:has([data-editor-graph-stage]) main {
   stroke-width: 3;
 }
 
-.spatial-options {
+.spatial-canvas[data-canvas-ready='true'] .spatial-options {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -5816,49 +5900,87 @@ body:has([data-editor-graph-stage]) main {
   z-index: 3;
 }
 
-.spatial-options > li.spatial-option-item {
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item {
   position: absolute;
   inset: auto;
   display: block;
-  width: 228px;
-  min-height: 68px;
-  --option-h: 64px;
+  width: 236px;
+  height: 100px;
+  --option-h: 100px;
   padding: 0;
   pointer-events: auto;
 }
 
-.spatial-options > li.spatial-option-item::before {
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item > .overlay,
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item > .overlay > .sheet-open,
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item > .side-add {
+  width: 100%;
+  height: 100%;
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item::before {
   display: none;
 }
 
-.spatial-options > li.spatial-option-item[data-side="left"] .sheet-open,
-.spatial-options > li.spatial-option-item[data-side="left"] > .side-add {
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item[data-side="left"] .sheet-open,
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item[data-side="left"] > .side-add {
   flex-direction: row-reverse;
   text-align: right;
   padding: 0 0 0 10px;
 }
 
-.spatial-options > li.spatial-option-item[data-side="right"] .sheet-open,
-.spatial-options > li.spatial-option-item[data-side="right"] > .side-add {
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item[data-side="right"] .sheet-open,
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item[data-side="right"] > .side-add {
   flex-direction: row;
   text-align: left;
   padding: 0 10px 0 0;
 }
 
-.spatial-options-collapsed-visible {
-  display: block;
+@media (max-width: 1279px) {
+  .spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item {
+    width: 200px;
+    height: 96px;
+    --option-h: 96px;
+  }
+
+  .spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item[data-side] .sheet-open,
+  .spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item[data-side] > .side-add {
+    padding: 0 12px;
+    font-size: 16px;
+    line-height: 20px;
+  }
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-focused-frame > .options-collapsed {
   position: absolute;
-  top: -42px;
-  right: 0;
-  z-index: 5;
+  top: -40px;
+  right: 4px;
+  z-index: 8;
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-options-collapsed-visible {
+  display: block;
 }
 
 .spatial-overview-bubble {
+  position: relative;
   width: 100%;
   height: 100%;
   max-height: none;
+  border: 2px solid var(--elsa-accent);
+  border-radius: var(--bubble-radius);
+  background: var(--elsa-surface);
+  box-shadow: inset 0 1px 0 var(--bezel-highlight), var(--elevation-soft);
   cursor: inherit;
   transition: transform 200ms var(--ease-elsa-tactile), box-shadow 200ms var(--ease-elsa-tactile);
+}
+
+.spatial-overview-bubble--shaped {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .spatial-node-overview:hover .spatial-overview-bubble {
@@ -5872,8 +5994,13 @@ body:has([data-editor-graph-stage]) main {
     var(--elevation-float);
 }
 
-.spatial-overview-bubble--active.bubble--shaped .bubble-shape-svg,
-.spatial-overview-bubble--highlighted.bubble--shaped .bubble-shape-svg {
+.spatial-overview-bubble--active.spatial-overview-bubble--shaped,
+.spatial-overview-bubble--highlighted.spatial-overview-bubble--shaped {
+  box-shadow: none;
+}
+
+.spatial-overview-bubble--active.spatial-overview-bubble--shaped .bubble-shape-svg,
+.spatial-overview-bubble--highlighted.spatial-overview-bubble--shaped .bubble-shape-svg {
   filter: drop-shadow(0 0 12px color-mix(in srgb, var(--elsa-accent-secondary) 45%, transparent));
 }
 
@@ -5891,7 +6018,7 @@ body:has([data-editor-graph-stage]) main {
   padding: 28px 42px;
 }
 
-.spatial-overview-bubble.bubble--shaped .spatial-overview-bubble-inner {
+.spatial-overview-bubble--shaped .spatial-overview-bubble-inner {
   padding: 0;
 }
 
@@ -6182,10 +6309,18 @@ body:has([data-editor-graph-stage]) main {
 }
 
 .sheet-panel[popover] {
-  margin: 0;
-  inset: auto;
-  top: 50%;
-  left: 50%;
+  color: var(--elsa-text);
+  background: var(--elsa-surface);
+  overflow: visible;
+}
+
+.step-confirm[popover] {
+  position: fixed;
+  inset: 0;
+  width: fit-content;
+  height: fit-content;
+  max-width: min(400px, calc(100% - 32px));
+  margin: auto;
   color: var(--elsa-text);
   background: var(--elsa-surface);
   overflow: visible;

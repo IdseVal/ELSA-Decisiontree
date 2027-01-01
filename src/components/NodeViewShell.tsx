@@ -3,13 +3,14 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { chrome, shown } from '../chrome.ts'
-import type { EditMode } from '../editor/mode.ts'
+import type { EditMode, EditorWords } from '../editor/mode.ts'
 import type {
   DraftNode,
   ExplanationNode,
@@ -31,6 +32,7 @@ import {
   type PageAddress,
 } from '../url.ts'
 import { verifyExternalTarget } from './cross-tree.ts'
+import { MinimumSizeNotice } from './minimum-size.tsx'
 import { SpatialNavigationProvider, useSpatialNavigation } from './SpatialContext.tsx'
 import {
   SpatialTreeCanvas,
@@ -65,10 +67,10 @@ export interface SpatialNodeStageProps {
   initialAddress: PageAddress
   initialCameraMode: CameraMode
   initialOpenAside?: ExplanationNode | null
+  initialOpenAsideUnbuttoned?: boolean
   initialBackTarget?: SpatialBackTarget | null
   startAgainTarget?: { href: string; title: string } | null
   preview?: boolean
-  previewEditMode?: EditMode
   nodeHrefBase?: string
   includeTrail?: boolean
   children: ReactNode
@@ -166,16 +168,66 @@ function parseLocationAddress(
   }
 }
 
+function previewWords(lang: string): EditorWords {
+  const ui = chrome(lang)
+  return {
+    characters: ui.characters,
+    lines: ui.lines,
+    saving: ui.saving,
+    saved: ui.saved,
+    notSaved: ui.notSaved,
+    retrying: ui.retrying,
+    retry: ui.retry,
+    notEditable: ui.notEditable,
+    changedElsewhere: ui.changedElsewhere,
+    sessionExpired: ui.sessionExpired,
+    toOverview: ui.toOverview,
+    close: ui.close,
+    mark: ui.mark,
+    unmark: ui.unmark,
+    cannotMarkHere: ui.cannotMarkHere,
+    explainerLimit: ui.explainerLimit,
+    term: ui.term,
+    explanation: ui.explanation,
+    placeholderTerm: ui.placeholderTerm,
+    placeholderExplanation: ui.placeholderExplanation,
+    markedIn: ui.markedIn,
+    notMarkedIn: ui.notMarkedIn,
+    coeditingLive: ui.coeditingLive,
+    coeditingReconnecting: ui.coeditingReconnecting,
+    coeditingOffline: ui.coeditingOffline,
+    collaboratorTyping: ui.collaboratorTyping,
+    collaboratorEditing: ui.collaboratorEditing,
+    collaboratorsActive: ui.collaboratorsActive,
+    collaboratorNodeDeleted: ui.collaboratorNodeDeleted,
+  }
+}
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
+function resetSequentialFocus(): void {
+  if (typeof document === 'undefined' || !document.body) return
+  const prevTabIndex = document.body.getAttribute('tabindex')
+  document.body.setAttribute('tabindex', '-1')
+  document.body.focus({ preventScroll: true })
+  document.body.blur()
+  if (prevTabIndex === null) {
+    document.body.removeAttribute('tabindex')
+  } else {
+    document.body.setAttribute('tabindex', prevTabIndex)
+  }
+}
+
 export function SpatialNodeStage({
   topology,
   initialNodePayload,
   initialAddress,
   initialCameraMode,
   initialOpenAside = null,
+  initialOpenAsideUnbuttoned = false,
   initialBackTarget = null,
   startAgainTarget = null,
   preview = false,
-  previewEditMode,
   nodeHrefBase = '',
   includeTrail = true,
   children,
@@ -185,7 +237,12 @@ export function SpatialNodeStage({
   const [address, setAddressState] = useState<PageAddress>(initialAddress)
   const [activePayload, setActivePayload] = useState<NodeDetailPayload>(initialNodePayload)
   const [openAside, setOpenAside] = useState<ExplanationNode | null>(initialOpenAside)
+  const [openAsideUnbuttoned, setOpenAsideUnbuttoned] = useState<boolean>(initialOpenAsideUnbuttoned)
   const [unavailableRefs, setUnavailableRefs] = useState<Set<string>>(() => new Set())
+
+  useIsomorphicLayoutEffect(() => {
+    setHydrated(true)
+  }, [])
 
   const cacheRef = useRef<Map<string, NodeDetailPayload>>(
     new Map([[initialNodePayload.node.id, initialNodePayload]]),
@@ -203,6 +260,17 @@ export function SpatialNodeStage({
     }
   }, [preview, nodeHrefBase])
 
+  const previewEditMode = useMemo<EditMode | undefined>(() => {
+    if (!preview) return undefined
+    return {
+      treeId: topology.treeId,
+      links,
+      languages: topology.languages,
+      words: previewWords(address.lang),
+      slots: {},
+    }
+  }, [preview, topology.treeId, topology.languages, links, address.lang])
+
   const validNodeIds = useMemo(
     () => new Set<string>(topology.nodes.map((node) => node.id)),
     [topology.nodes],
@@ -216,18 +284,15 @@ export function SpatialNodeStage({
   navRef.current = nav
 
   useEffect(() => {
-    setHydrated(true)
-  }, [])
-
-  useEffect(() => {
     if (prevSsrKeyRef.current === ssrKey) return
     prevSsrKeyRef.current = ssrKey
     setAddressState(initialAddress)
     setActivePayload(initialNodePayload)
     setOpenAside(initialOpenAside)
+    setOpenAsideUnbuttoned(initialOpenAsideUnbuttoned)
     cacheRef.current.set(initialNodePayload.node.id, initialNodePayload)
     navRef.current?.setAddress(initialAddress)
-  }, [ssrKey, initialAddress, initialNodePayload, initialOpenAside])
+  }, [ssrKey, initialAddress, initialNodePayload, initialOpenAside, initialOpenAsideUnbuttoned])
 
   const loadNodePayload = useCallback(
     async (nodeId: NodeId): Promise<NodeDetailPayload | null> => {
@@ -255,14 +320,22 @@ export function SpatialNodeStage({
 
   const applyAddressAndLoad = useCallback(
     async (nextAddress: PageAddress, pushHistory: boolean) => {
+      if (typeof document !== 'undefined') {
+        for (const sheet of document.querySelectorAll<HTMLDetailsElement>('details.sheet[open]')) {
+          sheet.open = false
+        }
+      }
       setOpenAside(null)
+      setOpenAsideUnbuttoned(false)
       setAddressState(nextAddress)
       nav?.setAddress(nextAddress)
 
       if (pushHistory && typeof window !== 'undefined') {
         const nextHref = links.node(nextAddress)
-        window.history.pushState(window.history.state, '', nextHref)
+        window.history.pushState(null, '', nextHref)
       }
+
+      resetSequentialFocus()
 
       const targetId = nextAddress.nodeId as NodeId
       const payload = await loadNodePayload(targetId)
@@ -376,31 +449,35 @@ export function SpatialNodeStage({
     return initialBackTarget
   }, [address.nodeId, address.trail.length, initialAddress.nodeId, initialBackTarget, startAgainTarget, topology.root])
 
-  if (!hydrated || !nodeInTopology) {
+  if (!nodeInTopology || !hydrated) {
     return <>{children}</>
   }
 
   return (
-    <div className="graph-stage spatial-stage" data-graph-stage="" data-spatial-stage="">
-      <SpatialTreeCanvas
-        topology={topology}
-        initialNodePayload={activePayload}
-        lang={address.lang}
-        activeNodeId={address.nodeId as NodeId}
-        initialCameraMode={initialCameraMode}
-        editable={false}
-        address={address}
-        links={links}
-        initialOpenAside={openAside}
-        backTarget={effectiveBackTarget}
-        startAgainTarget={startAgainTarget}
-        unavailableRefs={unavailableRefs}
-        editMode={previewEditMode}
-        onActiveNodeChange={handleActiveNodeChange}
-        onExternalTargetSelect={handleExternalTargetSelect}
-        onUpArrowSelect={handleUpArrowSelect}
-        onCameraModeChange={(mode) => nav?.setCameraMode(mode)}
-      />
-    </div>
+    <>
+      <div className="graph-stage spatial-stage" data-graph-stage="" data-spatial-stage="">
+        <SpatialTreeCanvas
+          topology={topology}
+          initialNodePayload={activePayload}
+          lang={address.lang}
+          activeNodeId={address.nodeId as NodeId}
+          initialCameraMode={initialCameraMode}
+          editable={false}
+          address={address}
+          links={links}
+          initialOpenAside={openAside}
+          initialOpenAsideUnbuttoned={openAsideUnbuttoned}
+          backTarget={effectiveBackTarget}
+          startAgainTarget={startAgainTarget}
+          unavailableRefs={unavailableRefs}
+          editMode={previewEditMode}
+          onActiveNodeChange={handleActiveNodeChange}
+          onExternalTargetSelect={handleExternalTargetSelect}
+          onUpArrowSelect={handleUpArrowSelect}
+          onCameraModeChange={(mode) => nav?.setCameraMode(mode)}
+        />
+      </div>
+      <MinimumSizeNotice node={activePayload.node} lang={address.lang} edit={previewEditMode} />
+    </>
   )
 }

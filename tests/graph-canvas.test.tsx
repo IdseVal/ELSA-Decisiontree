@@ -233,7 +233,8 @@ describe('SpatialTreeCanvas', () => {
       expect(startNode).not.toBeNull()
       expect(startNode.getAttribute('data-active')).toBe('true')
       expect(startNode.getAttribute('aria-current')).toBe('location')
-      expect(startNode.querySelector('[data-bubble-shape="organic"]')).not.toBeNull()
+      expect(startNode.querySelector('[data-overview-bubble-shape="organic"]')).not.toBeNull()
+      expect(startNode.querySelector('path.bubble-shape-path')).not.toBeNull()
       expect(startNode.textContent).toContain('Stakeholder transparency')
 
       const mainImg = startNode.querySelector<HTMLImageElement>('img.spatial-overview-image')!

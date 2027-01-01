@@ -122,9 +122,22 @@ export function Sheet({
   const panelRef = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState(0)
   const openedViaHandle = useRef(false)
+  const ignoreInitialOpenToggle = useRef(open)
   const opener = useRef<HTMLElement | null>(null)
   const [enhanced, setEnhanced] = useState(false)
   useEffect(() => setEnhanced(true), [])
+
+  const resetFocusToDocumentStart = (): void => {
+    const prevTabIndex = document.body.getAttribute('tabindex')
+    document.body.setAttribute('tabindex', '-1')
+    document.body.focus({ preventScroll: true })
+    document.body.blur()
+    if (prevTabIndex === null) {
+      document.body.removeAttribute('tabindex')
+    } else {
+      document.body.setAttribute('tabindex', prevTabIndex)
+    }
+  }
 
   const syncTopLayer = (shouldOpen: boolean): void => {
     const detailsEl = details.current
@@ -151,7 +164,13 @@ export function Sheet({
 
   useEffect(() => {
     if (!enhanced) return
-    if (details.current?.open) syncTopLayer(true)
+    if (details.current?.open) {
+      const wasAtDocumentStart = document.activeElement === document.body
+      syncTopLayer(true)
+      if (wasAtDocumentStart && document.activeElement === document.body) {
+        resetFocusToDocumentStart()
+      }
+    }
     return () => syncTopLayer(false)
   }, [enhanced])
 
@@ -245,6 +264,11 @@ export function Sheet({
     if (event.target !== details.current) return
     if (details.current?.open) {
       syncTopLayer(true)
+      if (ignoreInitialOpenToggle.current) {
+        ignoreInitialOpenToggle.current = false
+        resetFocusToDocumentStart()
+        return
+      }
       if (openedViaHandle.current) {
         openedViaHandle.current = false
       } else {
@@ -253,6 +277,7 @@ export function Sheet({
       // Into the panel, so Escape reaches the Sheet and a screen reader is where the aside is (10.9).
       if (cross) details.current.querySelector<HTMLElement>('.sheet-close')?.focus()
     } else {
+      ignoreInitialOpenToggle.current = false
       syncTopLayer(false)
       openedViaHandle.current = false
       opener.current = null

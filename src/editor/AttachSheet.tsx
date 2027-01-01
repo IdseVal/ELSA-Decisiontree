@@ -63,12 +63,40 @@ export function AttachSheet({
   onClose: () => void
 }) {
   const api = useEditor()
+  const backdropRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const credit = useRef<HTMLTextAreaElement>(null)
   const [creditText, setCreditText] = useState('')
   const [description, setDescription] = useState('')
   const attachable = creditText.trim() !== '' && !api.readOnly
 
-  useEffect(() => credit.current?.focus(), [])
+  useEffect(() => {
+    const backdropEl = backdropRef.current
+    const panelEl = panelRef.current
+    if (panelEl && typeof panelEl.showPopover === 'function') {
+      try {
+        if (backdropEl) {
+          backdropEl.setAttribute('popover', 'manual')
+          if (!backdropEl.matches(':popover-open')) backdropEl.showPopover()
+        }
+        panelEl.setAttribute('popover', 'manual')
+        if (!panelEl.matches(':popover-open')) panelEl.showPopover()
+      } catch {
+        void 0
+      }
+    }
+    credit.current?.focus()
+    return () => {
+      if (panelEl && typeof panelEl.hidePopover === 'function') {
+        try {
+          if (panelEl.matches(':popover-open')) panelEl.hidePopover()
+          if (backdropEl?.matches(':popover-open')) backdropEl.hidePopover()
+        } catch {
+          void 0
+        }
+      }
+    }
+  }, [])
 
   const cancel = (): void => {
     void deleteImage(api.treeId, uploaded.file)
@@ -100,8 +128,8 @@ export function AttachSheet({
 
   return createPortal(
     <div className="editor-attach" onKeyDown={onKeyDown}>
-      <div className="sheet-backdrop" onClick={cancel} />
-      <div className="sheet-panel editor-attach-panel" data-editor-ui="" role="dialog" aria-modal="true" aria-labelledby="attach-file">
+      <div ref={backdropRef} className="sheet-backdrop" onClick={cancel} />
+      <div ref={panelRef} className="sheet-panel editor-attach-panel" data-editor-ui="" role="dialog" aria-modal="true" aria-labelledby="attach-file">
         <figure className="editor-attach-figure">
           <img src={src} alt="" width={uploaded.width} height={uploaded.height} />
           <figcaption id="attach-file">{uploaded.file}</figcaption>

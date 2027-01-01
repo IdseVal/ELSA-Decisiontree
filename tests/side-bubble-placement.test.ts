@@ -263,4 +263,41 @@ describe('placeSideBubbles', () => {
     }
     assertConflictFree(annexI, placeSideBubbles(annexI), 'annex-i-20-options')
   })
+
+  test('blockedSectors reserve north/south focused poles across both isolated and edge-bearing nodes', () => {
+    const poles: ReadonlyArray<readonly [number, number]> = [
+      [-Math.PI * 0.75, -Math.PI * 0.25],
+      [Math.PI * 0.25, Math.PI * 0.75],
+    ]
+    for (const [label, connectedCenters] of [
+      ['isolated', []],
+      ['south-only', [{ x: 400, y: 1200 }]],
+      [
+        'horizontal-and-diagonal',
+        [
+          { x: 1200, y: 400 },
+          { x: 900, y: 900 },
+          { x: 100, y: 900 },
+        ],
+      ],
+    ] as const) {
+      for (let count = 1; count <= 8; count += 1) {
+        const input: SideBubblePlacementInput = {
+          nodeCenter: { x: 400, y: 400 },
+          nodeRadius: 240,
+          connectedCenters,
+          count,
+          blockedSectors: poles,
+        }
+        const placed = placeSideBubbles(input)
+        assertConflictFree(input, placed, `blocked-poles-${label}-${count}`)
+        for (const bubble of placed) {
+          const a = bubble.angleRad
+          const inSouth = a > Math.PI * 0.25 + 1e-4 && a < Math.PI * 0.75 - 1e-4
+          const inNorth = a > Math.PI * 1.25 + 1e-4 && a < Math.PI * 1.75 - 1e-4
+          expect(inSouth || inNorth, `${label}-${count}: angle ${((a * 180) / Math.PI).toFixed(1)}deg fell inside blocked pole`).toBe(false)
+        }
+      }
+    }
+  })
 })

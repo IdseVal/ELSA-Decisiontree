@@ -1,23 +1,10 @@
-'use client'
-
 import { chrome, CHROME_LANGUAGES, chromeLang, type ChromeLanguage } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
-import { PUBLIC_LINKS, type PageAddress } from '../url.ts'
-import { useSpatialNavigation } from './SpatialContext.tsx'
+import type { PageAddress } from '../url.ts'
+import { endonym } from './language-display.ts'
+import { SpatialLanguageSwitch } from './SpatialLanguageSwitch.tsx'
 
-/**
- * The name of a language in that language itself -- `nl` reads "Nederlands", not "Dutch" --
- * so a reader recognises their own without first knowing the one on screen. The names are
- * the platform's own CLDR data; a tag the platform does not know is shown as the tag, which
- * is still something a reader of a third-party Tree can act on (core document section 9).
- */
-export function endonym(tag: string): string {
-  try {
-    return new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? tag
-  } catch {
-    return tag
-  }
-}
+export { endonym }
 
 export function LanguageSwitch({
   address,
@@ -28,16 +15,13 @@ export function LanguageSwitch({
   languages: readonly string[]
   edit?: EditMode
 }) {
-  const spatial = useSpatialNavigation()
-  const activeAddress = spatial?.address ?? address
-  const links = edit?.links ?? PUBLIC_LINKS
-  return (
-    <Switch
-      current={activeAddress.lang}
-      languages={languages}
-      href={(language) => links.withLang(activeAddress, language)}
-    />
-  )
+  const sample = edit ? edit.links.node(address) : ''
+  const hrefPrefix = sample.startsWith('/admin/preview')
+    ? '/admin/preview'
+    : sample.startsWith('/admin/trees')
+      ? '/admin/trees'
+      : ''
+  return <SpatialLanguageSwitch address={address} languages={languages} hrefPrefix={hrefPrefix} />
 }
 
 /**

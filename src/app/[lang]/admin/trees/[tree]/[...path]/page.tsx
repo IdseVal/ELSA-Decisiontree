@@ -213,6 +213,7 @@ export default async function EditorPage({ params, searchParams }: Props) {
             initialAddress={centre.address}
             initialCameraMode={initialCameraMode}
             initialOpenAside={initialOpenAside}
+            initialOpenAsideUnbuttoned={centre.chain.length > 1}
             initialSharedTargets={shared}
           >
             <TreeView page={page} tree={draft} edit={edit} externalTargets={externalTargets} />

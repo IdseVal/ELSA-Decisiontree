@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { verifyExternalTarget } from '../components/cross-tree.ts'
+import { MinimumSizeNotice } from '../components/minimum-size.tsx'
 import { SpatialNavigationProvider, useSpatialNavigation } from '../components/SpatialContext.tsx'
 import {
   SpatialTreeCanvas,
@@ -57,6 +58,7 @@ export interface EditorSpatialStageProps {
   initialAddress: PageAddress
   initialCameraMode: CameraMode
   initialOpenAside?: ExplanationNode | null
+  initialOpenAsideUnbuttoned?: boolean
   initialSharedTargets: readonly string[]
   children: ReactNode
 }
@@ -88,16 +90,17 @@ export function EditorSpatialStage({
   initialAddress,
   initialCameraMode,
   initialOpenAside = null,
+  initialOpenAsideUnbuttoned = false,
   initialSharedTargets,
   children,
 }: EditorSpatialStageProps) {
   const api = useEditor()
   const nav = useSpatialNavigation()
-  const [hydrated, setHydrated] = useState(false)
   const [topology, setTopology] = useState<GraphTopology>(initialTopology)
   const [address, setAddressState] = useState<PageAddress>(initialAddress)
   const [activePayload, setActivePayload] = useState<NodeDetailPayload>(initialNodePayload)
   const [openAside, setOpenAside] = useState<ExplanationNode | null>(initialOpenAside)
+  const [openAsideUnbuttoned, setOpenAsideUnbuttoned] = useState<boolean>(initialOpenAsideUnbuttoned)
   const [unavailableRefs, setUnavailableRefs] = useState<Set<string>>(() => new Set())
 
   const switchingRef = useRef(false)
@@ -120,10 +123,6 @@ export function EditorSpatialStage({
   apiRef.current = api
 
   useEffect(() => {
-    setHydrated(true)
-  }, [])
-
-  useEffect(() => {
     setTopology(initialTopology)
   }, [initialTopology])
 
@@ -133,9 +132,10 @@ export function EditorSpatialStage({
     setAddressState(initialAddress)
     setActivePayload(initialNodePayload)
     setOpenAside(initialOpenAside)
+    setOpenAsideUnbuttoned(initialOpenAsideUnbuttoned)
     navRef.current?.setAddress(initialAddress)
     apiRef.current.setActivePreviewHref(previewLinks().node(initialAddress))
-  }, [ssrKey, initialAddress, initialNodePayload, initialOpenAside])
+  }, [ssrKey, initialAddress, initialNodePayload, initialOpenAside, initialOpenAsideUnbuttoned])
 
   const refreshDraftTopology = useCallback(async () => {
     const answer = await graphCalls.draftTopology(topology.treeId)
@@ -252,6 +252,12 @@ export function EditorSpatialStage({
     }
   }, [activePayload, api.nodes])
 
+  const liveOpenAside = useMemo<ExplanationNode | null>(() => {
+    if (!openAside) return null
+    const live = api.nodes[openAside.id]
+    return live && live.kind === 'explanation' ? live : openAside
+  }, [openAside, api.nodes])
+
   const liveEditMode = useMemo(() => {
     const node = liveActivePayload.node
     const addresses: Record<string, PageAddress> = { [node.id]: address }
@@ -316,7 +322,13 @@ export function EditorSpatialStage({
       if (switchingRef.current) return
       switchingRef.current = true
       try {
-        await api.settle()
+        if (typeof document !== 'undefined') {
+          for (const sheet of document.querySelectorAll<HTMLDetailsElement>('details.sheet[open]')) {
+            sheet.open = false
+          }
+        }
+        const settled = await api.settleOrFail()
+        if (!settled) return
         const answer = await graphCalls.draftNode(topology.treeId, nextAddress.nodeId)
         if (answer.status === 200 && answer.body && 'node' in answer.body) {
           const detail = answer.body
@@ -326,6 +338,7 @@ export function EditorSpatialStage({
             violations: detail.violations,
           })
           setOpenAside(null)
+          setOpenAsideUnbuttoned(false)
           setActivePayload({
             format: 'elsa-graph-node/1',
             treeId: topology.treeId,
@@ -337,7 +350,7 @@ export function EditorSpatialStage({
           nav?.setAddress(nextAddress)
           api.setActivePreviewHref(previewLinks().node(nextAddress))
           if (pushHistory && typeof window !== 'undefined') {
-            window.history.pushState(window.history.state, '', links.node(nextAddress))
+            window.history.pushState(null, '', links.node(nextAddress))
           }
         }
       } finally {
@@ -430,38 +443,43 @@ export function EditorSpatialStage({
     [address.lang, api],
   )
 
-  if (!hydrated || !nodeInTopology) {
+  if (!nodeInTopology) {
     return <>{children}</>
   }
 
   return (
-    <div
-      className="graph-stage spatial-stage editor-graph-stage"
-      data-graph-stage=""
-      data-spatial-stage=""
-      data-editor-graph-stage=""
-    >
-      <SpatialTreeCanvas
-        topology={liveTopology}
-        initialNodePayload={liveActivePayload}
-        lang={address.lang}
-        activeNodeId={address.nodeId as NodeId}
-        initialCameraMode={initialCameraMode}
-        editable={!api.readOnly}
-        address={address}
-        links={links}
-        initialOpenAside={openAside}
-        unavailableRefs={unavailableRefs}
-        presenceByNode={presenceByNode}
-        editMode={liveEditMode}
-        onActiveNodeChange={handleActiveNodeChange}
-        onExternalTargetSelect={handleExternalPortalSelect}
-        onNodePositionCommit={handlePositionCommit}
-        onNodeDragStart={(id) => api.setDraggingNode(id)}
-        onNodeDragEnd={() => api.setDraggingNode(null)}
-        onUpArrowSelect={handleUpArrowSelect}
-        onCameraModeChange={(mode) => nav?.setCameraMode(mode)}
-      />
-    </div>
+    <>
+      <div
+        className="graph-stage spatial-stage editor-graph-stage"
+        data-graph-stage=""
+        data-spatial-stage=""
+        data-editor-graph-stage=""
+      >
+        <SpatialTreeCanvas
+          topology={liveTopology}
+          initialNodePayload={liveActivePayload}
+          lang={address.lang}
+          activeNodeId={address.nodeId as NodeId}
+          initialCameraMode={initialCameraMode}
+          editable={!api.readOnly}
+          deferLinkNavigation={api.isRetrying}
+          address={address}
+          links={links}
+          initialOpenAside={liveOpenAside}
+          initialOpenAsideUnbuttoned={openAsideUnbuttoned}
+          unavailableRefs={unavailableRefs}
+          presenceByNode={presenceByNode}
+          editMode={liveEditMode}
+          onActiveNodeChange={handleActiveNodeChange}
+          onExternalTargetSelect={handleExternalPortalSelect}
+          onNodePositionCommit={handlePositionCommit}
+          onNodeDragStart={(id) => api.setDraggingNode(id)}
+          onNodeDragEnd={() => api.setDraggingNode(null)}
+          onUpArrowSelect={handleUpArrowSelect}
+          onCameraModeChange={(mode) => nav?.setCameraMode(mode)}
+        />
+      </div>
+      <MinimumSizeNotice node={liveActivePayload.node} lang={address.lang} edit={liveEditMode} />
+    </>
   )
 }

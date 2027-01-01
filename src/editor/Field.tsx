@@ -53,6 +53,7 @@ import type { Explainer, Source, Violation } from '../tree/types.ts'
 import { useEditor } from './Editor.tsx'
 import { FieldPresenceBadge } from './FieldPresenceBadge.tsx'
 import { capped, cutTo, keyOf, plainLine, RAW_HTML, valueAt } from './fields.ts'
+import { useHydrated } from './hydrated.ts'
 import { marked, Marker, markRefusal, trimmedSelection, type MarkerWords } from './Marker.tsx'
 import type { FieldLimit } from './mode.ts'
 import { explainerId } from './slug.ts'
@@ -148,6 +149,7 @@ export function Field({
   words: FieldWords
 }) {
   const api = useEditor()
+  const hydrated = useHydrated()
   const keyPath = lang === null ? path : `${path}.${lang}`
   const key = keyOf(nodeId, keyPath)
   const [text, setText] = useState(value)
@@ -372,7 +374,7 @@ export function Field({
               value={text}
               rows={1}
               placeholder={placeholder}
-              disabled={api.readOnly}
+              disabled={api.readOnly || !hydrated}
               autoFocus={rich}
               spellCheck
               lang={lang ?? undefined}

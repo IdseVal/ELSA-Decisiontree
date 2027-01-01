@@ -11,6 +11,7 @@ export interface SideBubblePlacementInput {
   readonly orbitRadius?: number
   readonly sideBubbleRadius?: number
   readonly edgeClearanceRad?: number
+  readonly blockedSectors?: ReadonlyArray<readonly [number, number]>
 }
 
 export interface PlacedSideBubble {
@@ -98,12 +99,51 @@ function collectUniqueEdgeAngles(center: Point2D, connected: readonly Point2D[])
   return unique
 }
 
+function normalizeBlockedIntervals(
+  blockedSectors: ReadonlyArray<readonly [number, number]> | undefined,
+): { full: boolean; intervals: Array<[number, number]> } {
+  if (!blockedSectors || blockedSectors.length === 0) return { full: false, intervals: [] }
+  const intervals: Array<[number, number]> = []
+  for (const [rawStart, rawEnd] of blockedSectors) {
+    const span = rawEnd - rawStart
+    if (span <= 1e-9) continue
+    if (span >= TWO_PI - 1e-9) return { full: true, intervals: [] }
+    const lo = normalizeAngle(rawStart)
+    const hi = lo + span
+    if (hi > TWO_PI) {
+      intervals.push([lo, TWO_PI], [0, hi - TWO_PI])
+    } else {
+      intervals.push([lo, hi])
+    }
+  }
+  return { full: false, intervals }
+}
+
+function mergeIntervals(intervals: Array<[number, number]>): Array<[number, number]> {
+  if (intervals.length === 0) return []
+  intervals.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const merged: Array<[number, number]> = []
+  for (const [lo, hi] of intervals) {
+    const prev = merged[merged.length - 1]
+    if (!prev || lo > prev[1] + 1e-9) {
+      merged.push([lo, hi])
+    } else if (hi > prev[1]) {
+      prev[1] = hi
+    }
+  }
+  return merged
+}
+
 function computeFreeSectors(
   edgeAngles: readonly number[],
   edgeClearanceRad: number,
   slotRad: number,
+  blockedSectors?: ReadonlyArray<readonly [number, number]>,
 ): Sector[] {
-  const intervals: Array<[number, number]> = []
+  const baseBlocked = normalizeBlockedIntervals(blockedSectors)
+  if (baseBlocked.full) return []
+  const intervals: Array<[number, number]> = [...baseBlocked.intervals]
+
   for (const angle of edgeAngles) {
     const lo = angle - edgeClearanceRad
     const hi = angle + edgeClearanceRad
@@ -119,16 +159,7 @@ function computeFreeSectors(
     }
   }
 
-  intervals.sort((a, b) => a[0] - b[0] || a[1] - b[1])
-  const merged: Array<[number, number]> = []
-  for (const [lo, hi] of intervals) {
-    const prev = merged[merged.length - 1]
-    if (!prev || lo > prev[1] + 1e-9) {
-      merged.push([lo, hi])
-    } else if (hi > prev[1]) {
-      prev[1] = hi
-    }
-  }
+  const merged = mergeIntervals(intervals)
 
   if (merged.length === 0) {
     return [{ start: 0, span: TWO_PI, capacity: Math.floor(TWO_PI / slotRad) }]
@@ -152,15 +183,49 @@ function computeFreeSectors(
   return sortSectors(sectors)
 }
 
-function computeRawGaps(edgeAngles: readonly number[], slotRad: number): Sector[] {
+function computeRawGaps(
+  edgeAngles: readonly number[],
+  slotRad: number,
+  blockedSectors?: ReadonlyArray<readonly [number, number]>,
+): Sector[] {
+  const baseBlocked = normalizeBlockedIntervals(blockedSectors)
+  if (baseBlocked.full) return []
+  if (baseBlocked.intervals.length === 0) {
+    const sectors: Sector[] = []
+    for (let i = 0; i < edgeAngles.length; i += 1) {
+      const start = edgeAngles[i]!
+      const end = i + 1 < edgeAngles.length ? edgeAngles[i + 1]! : edgeAngles[0]! + TWO_PI
+      const span = end - start
+      const capacity = Math.floor(span / slotRad)
+      if (capacity >= 1) {
+        sectors.push({ start, span, capacity })
+      }
+    }
+    return sortSectors(sectors)
+  }
+
+  const mergedBlocked = mergeIntervals([...baseBlocked.intervals])
   const sectors: Sector[] = []
-  for (let i = 0; i < edgeAngles.length; i += 1) {
-    const start = edgeAngles[i]!
-    const end = i + 1 < edgeAngles.length ? edgeAngles[i + 1]! : edgeAngles[0]! + TWO_PI
-    const span = end - start
-    const capacity = Math.floor(span / slotRad)
-    if (capacity >= 1) {
-      sectors.push({ start, span, capacity })
+  for (let i = 0; i < mergedBlocked.length; i += 1) {
+    const arcStart = mergedBlocked[i]![1]
+    const arcEnd = i + 1 < mergedBlocked.length ? mergedBlocked[i + 1]![0] : mergedBlocked[0]![0] + TWO_PI
+    if (arcEnd - arcStart <= 1e-6) continue
+    const innerEdges: number[] = []
+    for (const angle of edgeAngles) {
+      const shifted = angle < arcStart ? angle + TWO_PI : angle
+      if (shifted > arcStart + ANGLE_EPS && shifted < arcEnd - ANGLE_EPS) {
+        innerEdges.push(shifted)
+      }
+    }
+    innerEdges.sort((a, b) => a - b)
+    const fences = [arcStart, ...innerEdges, arcEnd]
+    for (let f = 0; f + 1 < fences.length; f += 1) {
+      const start = fences[f]!
+      const span = fences[f + 1]! - start
+      const capacity = Math.floor(span / slotRad)
+      if (capacity >= 1) {
+        sectors.push({ start: normalizeAngle(start), span, capacity })
+      }
     }
   }
   return sortSectors(sectors)
@@ -169,8 +234,12 @@ function computeRawGaps(edgeAngles: readonly number[], slotRad: number): Sector[
 function sortSectors(sectors: Sector[]): Sector[] {
   return [...sectors].sort((a, b) => {
     if (Math.abs(b.span - a.span) > 1e-6) return b.span - a.span
-    const affinityDiff = lateralAffinity(a.start + a.span / 2) - lateralAffinity(b.start + b.span / 2)
+    const midA = normalizeAngle(a.start + a.span / 2)
+    const midB = normalizeAngle(b.start + b.span / 2)
+    const affinityDiff = lateralAffinity(midA) - lateralAffinity(midB)
     if (Math.abs(affinityDiff) > 1e-6) return affinityDiff
+    const rightBias = Math.cos(midB) - Math.cos(midA)
+    if (Math.abs(rightBias) > 1e-6) return rightBias
     return a.start - b.start
   })
 }
@@ -288,8 +357,9 @@ export function placeSideBubbles(input: SideBubblePlacementInput): readonly Plac
   const baseOrbit = input.orbitRadius ?? defaultOrbitRadius(input.nodeRadius, sideBubbleRadius)
   const edgeClearanceRad = input.edgeClearanceRad ?? DEFAULT_EDGE_CLEARANCE_RAD
   const edgeAngles = collectUniqueEdgeAngles(input.nodeCenter, input.connectedCenters)
+  const hasBlockedSectors = (input.blockedSectors?.length ?? 0) > 0
 
-  if (edgeAngles.length === 0) {
+  if (edgeAngles.length === 0 && !hasBlockedSectors) {
     return placeIsolated(count, baseOrbit, sideBubbleRadius, input.nodeCenter)
   }
 
@@ -297,33 +367,44 @@ export function placeSideBubbles(input: SideBubblePlacementInput): readonly Plac
   let remaining = count
 
   const primarySlotRad = minSlotAngle(baseOrbit, sideBubbleRadius)
-  const primarySectors = computeFreeSectors(edgeAngles, edgeClearanceRad, primarySlotRad)
+  const primarySectors = computeFreeSectors(
+    edgeAngles,
+    edgeClearanceRad,
+    primarySlotRad,
+    input.blockedSectors,
+  )
   if (primarySectors.length > 0) {
     const allocations = allocateAcrossSectors(primarySectors, remaining)
-    primarySectors.forEach((sector, sectorIdx) => {
-      const k = allocations[sectorIdx]!
-      for (let m = 0; m < k; m += 1) {
+    const maxAlloc = Math.max(0, ...allocations)
+    for (let m = 0; m < maxAlloc; m += 1) {
+      for (let sectorIdx = 0; sectorIdx < primarySectors.length; sectorIdx += 1) {
+        const k = allocations[sectorIdx]!
+        if (m >= k) continue
+        const sector = primarySectors[sectorIdx]!
         const angle = sector.start + ((m + 0.5) / k) * sector.span
         placed.push(buildPlacedBubble(placed.length, angle, baseOrbit, 0, input.nodeCenter))
       }
-    })
+    }
     remaining = count - placed.length
   }
 
   for (let ring = 1; remaining > 0 && ring <= MAX_OVERFLOW_RINGS; ring += 1) {
     const orbit = ringOrbitRadius(baseOrbit, sideBubbleRadius, ring)
     const slotRad = minSlotAngle(orbit, sideBubbleRadius)
-    const gaps = computeRawGaps(edgeAngles, slotRad)
+    const gaps = computeRawGaps(edgeAngles, slotRad, input.blockedSectors)
     if (gaps.length === 0) continue
 
     const allocations = allocateAcrossSectors(gaps, remaining)
-    gaps.forEach((gap, gapIdx) => {
-      const k = allocations[gapIdx]!
-      for (let m = 0; m < k; m += 1) {
+    const maxAlloc = Math.max(0, ...allocations)
+    for (let m = 0; m < maxAlloc; m += 1) {
+      for (let gapIdx = 0; gapIdx < gaps.length; gapIdx += 1) {
+        const k = allocations[gapIdx]!
+        if (m >= k) continue
+        const gap = gaps[gapIdx]!
         const angle = gap.start + ((m + 0.5) / k) * gap.span
         placed.push(buildPlacedBubble(placed.length, angle, orbit, ring, input.nodeCenter))
       }
-    })
+    }
     remaining = count - placed.length
   }
 

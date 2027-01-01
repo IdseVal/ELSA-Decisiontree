@@ -89,6 +89,8 @@ export interface EditorApi {
    * next holds nothing not yet accepted: what the preview button waits on before it leaves (40.6).
    */
   settle(): Promise<void>
+  settleOrFail(): Promise<boolean>
+  isRetrying: boolean
   /** The field being edited, whose message the indicator shows (28.4); null clears the focus, not the last edited. */
   setCurrent(field: { nodeId: string; keyPath: string } | null): void
   /** A blocking rule caught before sending -- V-HTML -- shown as a refusal at the field (28.5). */
@@ -581,6 +583,8 @@ export function Editor({
       },
       hasWrite: (nodeId, keyPath) => queue.current!.hasWrite(nodeId, keyPath),
       settle: () => queue.current!.flushAll(),
+      settleOrFail: () => queue.current!.settleOrFail(),
+      isRetrying: queueState.failure !== null,
       setCurrent: (field) => {
         focusedRef.current = field
         setFocused(field)
@@ -654,6 +658,7 @@ export function Editor({
       draggingNodeId,
       structuralVersion,
       activePreviewHref,
+      queueState.failure,
     ],
   )
 

@@ -160,6 +160,7 @@ export default async function NodePage(props: Props) {
             initialAddress={page.centre.address}
             initialCameraMode={initialCameraMode}
             initialOpenAside={initialOpenAside}
+            initialOpenAsideUnbuttoned={page.centre.chain.length > 1}
             initialBackTarget={backTarget}
             startAgainTarget={startAgainTarget}
           >
