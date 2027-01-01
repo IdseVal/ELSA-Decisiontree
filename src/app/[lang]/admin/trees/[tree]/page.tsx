@@ -82,6 +82,7 @@ export default async function EditorRoot({ params }: { params: Promise<{ lang: s
       tree={{ advisory: entry.advisory.length, published: entry.published, servable: entry.servable }}
       initialBubbleShape={draft.manifest.theme?.bubbleShape}
       initialManifest={draft.manifest}
+      currentAccountId={session.account.id}
     >
       <ThemeStyle tree={draft} href={adminThemeHref} revision={entry.meta.revision} editor />
       <header className="page-chrome admin-chrome editor-chrome sticky top-0 z-20 bg-elsa-bg" data-editor-ui="">

@@ -151,6 +151,7 @@ export function Editor({
   initialBubbleShape,
   initialManifest,
   currentNodeId,
+  currentAccountId,
   fallbackHref,
   children,
 }: {
@@ -177,6 +178,7 @@ export function Editor({
   initialBubbleShape?: BubbleShapeConfig
   initialManifest?: Manifest
   currentNodeId?: string
+  currentAccountId?: string
   fallbackHref?: string
   children: ReactNode
 }) {
@@ -329,11 +331,23 @@ export function Editor({
           if (event.catchUp === 'up-to-date') {
             seen.current = Math.max(seen.current, event.serverRevision)
           }
-          setPresence(event.presence.filter((entry) => entry.clientId !== localClientId.current))
+          setPresence(
+            event.presence.filter(
+              (entry) =>
+                entry.clientId !== localClientId.current &&
+                (currentAccountId === undefined || entry.accountId !== currentAccountId),
+            ),
+          )
           return
         }
         case 'presence': {
-          setPresence(event.presence.filter((entry) => entry.clientId !== localClientId.current))
+          setPresence(
+            event.presence.filter(
+              (entry) =>
+                entry.clientId !== localClientId.current &&
+                (currentAccountId === undefined || entry.accountId !== currentAccountId),
+            ),
+          )
           return
         }
         case 'revoked': {
@@ -439,7 +453,7 @@ export function Editor({
         }
       }
     },
-    [currentNodeId, fallbackHref, scheduleStructuralRefresh],
+    [currentAccountId, currentNodeId, fallbackHref, scheduleStructuralRefresh],
   )
 
   const handleRealtimeEventRef = useRef(handleRealtimeEvent)

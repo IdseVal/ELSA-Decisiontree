@@ -253,7 +253,7 @@ test('removing the collaborator: gone from the list, and their next write is ref
   const doraTitle = dora.page.locator('[data-field="full title.en"]').filter({ visible: true }).locator('textarea')
   await expect(dora.page.getByRole('status')).toContainText('Not saved')
   await expect(dora.page.getByRole('status')).toContainText('This tree can no longer be edited here')
-  await expect(doraTitle).toHaveAttribute('readonly', '')
+  await expect(doraTitle).toBeDisabled()
   expect((await api(dora.page, dora.cookie, 'PATCH', '/trees/hidden-draft/nodes/full', { path: 'title.en', value: 'Too late' })).status()).toBe(403)
   expect((await dora.page.goto(`${origin}/admin/trees/hidden-draft/full`))?.status()).toBe(403)
 })

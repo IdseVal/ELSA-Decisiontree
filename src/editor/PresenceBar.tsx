@@ -58,6 +58,7 @@ export function PresenceBar() {
       data-editor-ui=""
       data-presence-bar=""
       data-coediting-status={connectionStatus}
+      data-clamp=""
       aria-label={collaborators.length > 0 ? activeLabel : statusText}
     >
       {collaborators.map((peer) => {

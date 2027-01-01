@@ -5645,8 +5645,10 @@ body:has([data-editor-graph-stage]) main {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 16rem;
+  overflow: hidden;
 }
 
 .editor-presence-pill {
@@ -5788,7 +5790,7 @@ body:has([data-editor-graph-stage]) main {
   white-space: nowrap;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .editor-presence-name {
     display: none;
   }

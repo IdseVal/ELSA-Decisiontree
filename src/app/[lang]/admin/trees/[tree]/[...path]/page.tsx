@@ -127,6 +127,7 @@ export default async function EditorPage({ params, searchParams }: Props) {
       initialBubbleShape={draft.manifest.theme?.bubbleShape}
       initialManifest={draft.manifest}
       currentNodeId={centreId}
+      currentAccountId={session.account.id}
       fallbackHref={fallbackHref}
     >
       <ThemeStyle tree={draft} href={adminThemeHref} revision={entry.meta.revision} editor />

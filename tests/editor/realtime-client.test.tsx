@@ -327,6 +327,7 @@ describe('Editor live merge, Rule R4 blur reconciliation, StartPageEditor sync, 
           revision={1}
           violations={[{ file: 'start', keyPath: 'title.en', rule: 'V-LENGTH', message: 'too long', advisory: true }]}
           tree={{ advisory: 1, published: false, servable: false }}
+          currentAccountId="acc-bram"
         >
           <PresenceBar />
           <SaveIndicator words={words} />
@@ -348,6 +349,15 @@ describe('Editor live merge, Rule R4 blur reconciliation, StartPageEditor sync, 
         serverRevision: 1,
         catchUp: 'up-to-date',
         presence: [
+          {
+            clientId: 'bram-other-tab' as ClientId,
+            accountId: 'acc-bram',
+            name: 'Bram',
+            nodeId: 'start',
+            keyPath: 'title.en',
+            typing: true,
+            updatedAt: Date.now(),
+          },
           {
             clientId: 'anna-peer-001' as ClientId,
             accountId: 'acc-anna',
@@ -433,6 +443,7 @@ describe('Editor live merge, Rule R4 blur reconciliation, StartPageEditor sync, 
           violations={[]}
           tree={HIDDEN}
           initialManifest={manifest}
+          currentAccountId="acc-bram"
         >
           <StartPageEditor
             treeId="demo"
@@ -479,6 +490,15 @@ describe('Editor live merge, Rule R4 blur reconciliation, StartPageEditor sync, 
         serverRevision: 1,
         catchUp: 'up-to-date',
         presence: [
+          {
+            clientId: 'bram-other-tab' as ClientId,
+            accountId: 'acc-bram',
+            name: 'Bram',
+            nodeId: 'start',
+            keyPath: 'title.en',
+            typing: true,
+            updatedAt: Date.now(),
+          },
           {
             clientId: 'anna-peer-001' as ClientId,
             accountId: 'acc-anna',
