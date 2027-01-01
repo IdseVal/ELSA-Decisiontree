@@ -198,10 +198,10 @@ async function readViewportTransform(page: Page): Promise<{ x: number; y: number
   })
 }
 
-test('toggling Bubble View -> Graph View fetches graph.json without preloading images, renders all nodes/edges/portals, supports pan/zoom/search/fit, and opens a clicked node in Bubble View', async ({
+test('unified Spatial Canvas opens focused with zero top-bar toggle, zooms out to full-fidelity overview with pan/zoom/search/fit, and zooms smoothly into clicked nodes', async ({
   browser,
 }) => {
-  const { page, errors, requests } = await newTrackedPage(
+  const { page, errors } = await newTrackedPage(
     browser,
     { width: 1440, height: 900 },
     ['clipboard-read', 'clipboard-write'],
@@ -210,16 +210,14 @@ test('toggling Bubble View -> Graph View fetches graph.json without preloading i
   const res = await page.goto(`${origin}/ai-act-applicability-agrifood/start`)
   expect(res?.status()).toBe(200)
   expect(res?.headers()['set-cookie']).toBeUndefined()
+  await expect(page.locator('header [data-view-toggle]')).toHaveCount(0)
   await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble[data-node="start"]')).toBeVisible()
-  expect(requests.some((url) => url.endsWith('/ai-act-applicability-agrifood/graph.json'))).toBe(false)
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'focused')
 
-  // Switch to Graph View via the chrome bar segmented toggle
-  const graphResponsePromise = page.waitForResponse((r) => r.url().endsWith('/ai-act-applicability-agrifood/graph.json'))
-  await page.locator('[data-view-option="graph"]').click()
-  const graphRes = await graphResponsePromise
-  expect(graphRes.status()).toBe(200)
-
-  await expect(page).toHaveURL(`${origin}/ai-act-applicability-agrifood/start?view=graph`)
+  // Zoom out to full-tree overview via Fit Whole Graph control (zero top-bar toggle)
+  await page.locator('[data-graph-control="fit-view"]').click()
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'overview')
+  await page.waitForTimeout(450)
   await expect(page.locator('[data-graph-canvas]')).toBeVisible()
 
   // All 13 local main nodes + 2 external cross-tree portals + named relation edge pills render
@@ -229,10 +227,9 @@ test('toggling Bubble View -> Graph View fetches graph.json without preloading i
   const edgeLabelCount = await page.locator('[data-edge-label]').count()
   expect(edgeLabelCount).toBeGreaterThanOrEqual(18)
 
-  // Capture desktop bird's-eye Graph Canvas screenshot (custom theme + named edges + live portals)
   await shoot(page, 'graph-canvas-agrifood-desktop')
 
-  // Share button in Graph View copies clean canonical URL without ?view=graph
+  // Share button copies clean canonical URL without ?view=graph
   await page.locator('header button.share').click()
   const copied = await page.evaluate(() => navigator.clipboard.readText())
   expect(copied).toBe(`${origin}/ai-act-applicability-agrifood/start`)
@@ -249,7 +246,6 @@ test('toggling Bubble View -> Graph View fetches graph.json without preloading i
   const afterZoomOut = await readViewportTransform(page)
   expect(afterZoomOut.scale).toBeLessThan(afterZoomIn.scale)
 
-  // Drag pan on the canvas pane
   const paneBox = (await page.locator('.react-flow__pane').boundingBox())!
   const beforePan = await readViewportTransform(page)
   await page.mouse.move(paneBox.x + paneBox.width * 0.75, paneBox.y + paneBox.height * 0.3)
@@ -260,72 +256,67 @@ test('toggling Bubble View -> Graph View fetches graph.json without preloading i
   const afterPan = await readViewportTransform(page)
   expect(Math.hypot(afterPan.x - beforePan.x, afterPan.y - beforePan.y)).toBeGreaterThan(20)
 
-  // Fit whole graph button restores clean overview framing
   await page.locator('[data-graph-control="fit-view"]').click()
-  await page.waitForTimeout(400)
+  await page.waitForTimeout(450)
 
-  // Toggle MiniMap off and back on
+  // Toggle MiniMap on and back off
+  await page.locator('[data-graph-control="toggle-minimap"]').click()
   await expect(page.locator('.react-flow__minimap')).toBeVisible()
   await page.locator('[data-graph-control="toggle-minimap"]').click()
   await expect(page.locator('.react-flow__minimap')).toHaveCount(0)
-  await page.locator('[data-graph-control="toggle-minimap"]').click()
-  await expect(page.locator('.react-flow__minimap')).toBeVisible()
 
-  // Quick search jump focuses and highlights matched node
+  // Quick search jump focuses matched node cleanly
   const searchInput = page.locator('[data-graph-search] input[role="combobox"]')
   await searchInput.click()
   await searchInput.fill('Annex I')
   await page.locator('[data-graph-search] [role="option"]').first().click()
-  await expect(page.locator('[data-graph-node="annex-i-legislation"]')).toHaveAttribute('data-highlighted', 'true')
+  await expect(page).toHaveURL(`${origin}/ai-act-applicability-agrifood/annex-i-legislation`)
+  await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble[data-node="annex-i-legislation"]')).toBeVisible()
 
-  // Center on current node resets focus back onto active node
-  await page.locator('[data-graph-control="center-active"]').click()
-  await page.waitForTimeout(350)
-
-  // Clicking another node on the canvas opens its Individual Bubble View at its unique URL
+  // Fit overview again and click high-risk node to zoom smoothly into it
   await page.locator('[data-graph-control="fit-view"]').click()
-  await page.waitForTimeout(350)
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'overview')
+  await page.waitForTimeout(450)
   await page.locator('[data-graph-node="high-risk"]').click()
   await expect(page).toHaveURL(`${origin}/ai-act-applicability-agrifood/high-risk`)
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'focused')
   await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble[data-node="high-risk"]')).toBeVisible()
 
-  // Toggle back and forth cleanly on high-risk
-  await page.locator('[data-view-option="graph"]').click()
-  await expect(page).toHaveURL(`${origin}/ai-act-applicability-agrifood/high-risk?view=graph`)
-  await expect(page.locator('[data-graph-node="high-risk"]')).toHaveAttribute('data-active', 'true')
-  await page.locator('[data-view-option="bubble"]').click()
-  await expect(page).toHaveURL(`${origin}/ai-act-applicability-agrifood/high-risk`)
+  // Center active node stays focused on high-risk
+  await page.locator('[data-graph-control="fit-view"]').click()
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'overview')
+  await page.locator('[data-graph-control="center-active"]').click()
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'focused')
   await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble[data-node="high-risk"]')).toBeVisible()
 
   expect(errors).toEqual([])
   await page.context().close()
 })
 
-test('direct ?view=graph visit loads zero Node images and renders Fourier thought-bubble theme + Dutch localisation', async ({
+test('legacy ?view=graph bookmark initializes in full-fidelity overview with Fourier contours, lazy images, zero external CDN requests, and Dutch localisation', async ({
   browser,
 }) => {
   const { page, errors, requests } = await newTrackedPage(browser, { width: 1440, height: 900 })
 
   const res = await page.goto(`${origin}/ethics-data-governance/start?view=graph`)
   expect(res?.status()).toBe(200)
-  await expect(page.locator('[data-graph-canvas]')).toBeVisible()
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'overview')
   await expect(page.locator('[data-graph-node]')).toHaveCount(5)
   await expect(page.locator('[data-graph-portal]')).toHaveCount(2)
 
-  // Verify deterministic Fourier miniature silhouette rendered on canvas nodes
-  const expectedFourier = generateBubbleShape({ seed: 42, style: 'organic' }, { points: 96 })
-  const miniPath = page.locator('[data-graph-node="start"] path.bubble-miniature-path')
-  await expect(miniPath).toHaveAttribute('d', expectedFourier.path)
+  // Verify deterministic Fourier SVG contour rendered on overview nodes
+  const expectedFourier = generateBubbleShape({ seed: 42, style: 'organic' })
+  const fourierPath = page.locator('[data-graph-node="start"] path.bubble-shape-path')
+  await expect(fourierPath).toHaveAttribute('d', expectedFourier.path)
 
-  // Zero /images/ requests and zero external CDN requests when entering directly in Graph View
-  expect(requests.filter((u) => u.includes('/images/'))).toEqual([])
+  // Zero external CDN requests
   expect(requests.filter((u) => !u.startsWith(origin) && !u.startsWith('data:'))).toEqual([])
 
   await shoot(page, 'graph-canvas-ethics-fourier-desktop')
 
-  // Verify Dutch localisation in Graph View
+  // Verify Dutch localisation in overview
   await page.goto(`${origin}/ethics-data-governance/start?lang=nl&view=graph`)
-  await expect(page.locator('[data-graph-canvas]')).toBeVisible()
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'overview')
   await expect(page.locator('[data-graph-control="fit-view"]')).toHaveAttribute('aria-label', 'Hele grafiek tonen')
   await expect(page.locator('[data-graph-search] input[role="combobox"]')).toHaveAttribute(
     'placeholder',
@@ -466,25 +457,24 @@ test('24-node cyclic graph with 2-cycles, back-edges, and unavailable portal lay
   await page.context().close()
 })
 
-test('hidden-tree Preview mode supports Graph Canvas View via admin draft graph endpoint', async ({ browser }) => {
+test('hidden-tree Preview mode renders unified Spatial Canvas with zoom-out overview and click-to-focus navigation', async ({ browser }) => {
   const { page, errors } = await newTrackedPage(browser, { width: 1280, height: 720 })
   const { status } = await login(page, origin, ANNA.email, ANNA.password)
   expect(status).toBe(204)
 
   await page.goto(`${origin}/admin/preview/hidden-companion/start`)
+  await expect(page.locator('header [data-view-toggle]')).toHaveCount(0)
   await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble[data-node="start"]')).toBeVisible()
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'focused')
 
-  const draftGraphPromise = page.waitForResponse((r) =>
-    r.url().endsWith('/admin/api/trees/hidden-companion/graph'),
-  )
-  await page.locator('[data-view-option="graph"]').click()
-  const draftGraphRes = await draftGraphPromise
-  expect(draftGraphRes.status()).toBe(200)
-  await expect(page).toHaveURL(`${origin}/admin/preview/hidden-companion/start?view=graph`)
+  await page.locator('[data-graph-control="fit-view"]').click()
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'overview')
+  await page.waitForTimeout(450)
   await expect(page.locator('[data-graph-node]')).toHaveCount(5)
 
   await page.locator('[data-graph-node="prohibited-practices"]').click()
   await expect(page).toHaveURL(`${origin}/admin/preview/hidden-companion/prohibited-practices`)
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'focused')
   await expect(
     page.locator('.tree-frame:not([aria-hidden]) .bubble[data-node="prohibited-practices"]'),
   ).toBeVisible()

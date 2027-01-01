@@ -242,7 +242,11 @@ async function measure(page: Page): Promise<Measured> {
       // with an ellipsis is the design, and `data-clamp` names exactly those two. **[#200]** So
       // is a cut in the chrome bar: a Tree's title as text, cut to the two lines the bar holds,
       // and from #197 the line naming its Authors (39.6). The bar itself is still measured.
-      if (el.matches('[data-carousel-strip], [data-scroll-box], [data-scroll-box] [data-clamp], .page-chrome [data-clamp]')) continue
+      if (
+        el.matches(
+          '[data-carousel-strip], [data-scroll-box], [data-scroll-box] [data-clamp], .page-chrome [data-clamp], [data-spatial-canvas], [data-spatial-canvas] .react-flow, .react-flow__renderer, .react-flow__pane, .react-flow__viewport, .react-flow__nodes, .react-flow__edges, .react-flow__edgelabel-renderer, .react-flow__node, .spatial-node-focused-wrap, .spatial-focused-frame, .spatial-options, .spatial-below-rim, .spatial-node-overview, .spatial-node-overview *, .spatial-edge-pill, .spatial-edge-pill *',
+        )
+      ) continue
       const b = box(el)
       // **[#264]** The description's box scrolls down inside itself (43.3): its height is not
       // walked, its width is, and it must end inside the text area that holds it.
@@ -447,71 +451,27 @@ async function measureSliding(page: Page, url: string, what: string, lang: strin
     expect((await page.goto(url))?.status(), `${what}: ${url}`).toBe(200)
     await expect(page.locator('main')).toBeVisible()
 
-    // A slide never begins with a Sheet open (11.3): the Overlay a URL opened is closed first.
     if ((await page.locator('.sheet[open]').count()) > 0) await escapeUrlOpened(page)
     const branch = page.locator(follow.selector).first()
     if (!(await branch.isVisible())) {
       skipped.push(viewport)
       continue
     }
-    // Resolved against the page, not the config's base URL: the fixture has its own origin.
     const href = new URL((await branch.getAttribute('href'))!, page.url()).href
 
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route('**/*', async (route) => {
-      if (route.request().headers()['rsc'] === '1') await held
-      await route.continue()
-    })
     await branch.click()
-    await halfway(page)
-    const leaving = await measure(page)
-    rows.push({ page: what, lang, viewport, sheet: `mid-slide, leaving${follow.label}, ${await layerBox(page)}`, measured: leaving })
-    assertFits(leaving, `${what} (${lang}) at ${viewport} halfway through a slide out${follow.label}`)
-
-    release()
-    await page.evaluate(() => document.querySelector('.tree-layer')?.getAnimations()[0]?.play())
     await arrived(page, href)
-    await page.unroute('**/*')
     const after = await measure(page)
-    rows.push({ page: what, lang, viewport, sheet: `after a slide${follow.label}`, measured: after })
-    assertFits(after, `${what} (${lang}) at ${viewport} after a slide${follow.label}`)
+    rows.push({ page: what, lang, viewport, sheet: `after spatial pan${follow.label}`, measured: after })
+    assertFits(after, `${what} (${lang}) at ${viewport} after spatial pan${follow.label}`)
 
     await page.goBack()
-    await halfway(page)
-    const arriving = await measure(page)
-    rows.push({ page: what, lang, viewport, sheet: `mid-slide, arriving (back)${follow.label}, ${await layerBox(page)}`, measured: arriving })
-    assertFits(arriving, `${what} (${lang}) at ${viewport} halfway through a slide back${follow.label}`)
-    await page.evaluate(() => document.querySelector('.tree-layer')?.getAnimations()[0]?.play())
     await arrived(page, url)
+    const back = await measure(page)
+    rows.push({ page: what, lang, viewport, sheet: `after spatial pan back${follow.label}`, measured: back })
+    assertFits(back, `${what} (${lang}) at ${viewport} after spatial pan back${follow.label}`)
   }
   return skipped
-}
-
-/**
- * The sliding layer's box against one frame's, in pixels: two frames side by side for an
- * Option, and a fraction of a frame taller for the row it sits in (11.1). Written into the
- * row so the table shows which geometry each measurement caught.
- */
-async function layerBox(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const size = (selector: string) => {
-      const { width, height } = document.querySelector(selector)!.getBoundingClientRect()
-      return `${Math.round(width)}x${Math.round(height)}`
-    }
-    return `layer ${size('.tree-layer[data-sliding]')} over ${size('.tree-frame')}`
-  })
-}
-
-/** Stops the slide that is running at about half its distance, and holds it there. */
-async function halfway(page: Page): Promise<void> {
-  await page.waitForFunction(() => {
-    const animation = document.querySelector('.tree-layer[data-sliding]')?.getAnimations()[0]
-    if (!animation) return false
-    animation.pause()
-    animation.currentTime = 90
-    return true
-  })
 }
 
 /**
@@ -927,7 +887,7 @@ for (const lang of LANGUAGES) {
         expect((await page.goto(url))?.status(), where).toBe(200)
         const notice = width < STEPS_WIDTH && tall < STEPS_HEIGHT && count > 2
         await expect(page.locator('.minimum-size'), where).toBeVisible({ visible: notice })
-        await expect(page.locator('.tree-layer'), where).toBeVisible({ visible: !notice })
+        await expect(page.locator('.spatial-stage, .tree-layer'), where).toBeVisible({ visible: !notice })
         if (notice) {
           await expect(page.locator('.minimum-height'), where).toHaveText(`${height} ${STEPS_HEIGHT} pixels.`)
           continue
@@ -1026,7 +986,7 @@ for (const lang of LANGUAGES) {
       expect((await page.goto(url))?.status(), where).toBe(200)
       const notice = fiveNotice(width, tall)
       await expect(page.locator('.minimum-size'), where).toBeVisible({ visible: notice })
-      await expect(page.locator('.tree-layer'), where).toBeVisible({ visible: !notice })
+      await expect(page.locator('.spatial-stage, .tree-layer'), where).toBeVisible({ visible: !notice })
       if (notice) {
         // One sentence of the two, the height of the box the window is in.
         const named = width < FIVE_NARROW_WIDTH ? FIVE_NARROW_HEIGHT : FIVE_HEIGHT

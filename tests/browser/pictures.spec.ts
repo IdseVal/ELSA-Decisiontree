@@ -202,7 +202,7 @@ test.describe('the strip’s + says what it adds (31.1)', () => {
             return { x, y, width, height, right, bottom }
           }
           const carousel = el.closest('.carousel')!
-          return { label: box(el), plus: box(el.parentElement!.previousElementSibling!), room: box(el.parentElement!), carousel: box(carousel), strip: box(carousel.querySelector('.carousel-strip')!), text: box(carousel.parentElement!.querySelector(':scope > .bubble .bubble-text')!), sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }
+          return { label: box(el), plus: box(el.parentElement!.previousElementSibling!), room: box(el.parentElement!), carousel: box(carousel), strip: box(carousel.querySelector('.carousel-strip')!), text: box(carousel.closest('.tree-frame')!.querySelector(':scope > .bubble .bubble-text')!), sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }
         })
         const where = `${width} x 640: the label ${m.label.width} x ${m.label.height} at ${m.label.x}, the + at ${m.plus.x}, its column ${m.room.width}`
         const right = m.label.x >= m.plus.right - 0.5

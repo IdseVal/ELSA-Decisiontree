@@ -315,8 +315,8 @@ test('a Node with 10 named outgoing relations renders cleanly on desktop (1280x7
   await expect(unavailable).toHaveAttribute('aria-disabled', 'true')
   await expect(unavailable).toContainText('External tree unavailable')
 
-  // Reserved Graph View toggle slot is present in chrome
-  await expect(page.locator('header.node-chrome [data-view-toggle-slot]')).toBeAttached()
+  // V2.1: zero Bubble/Graph mode toggle in top header bar
+  await expect(page.locator('header.node-chrome [data-view-toggle-slot], header.node-chrome [data-view-toggle]')).toHaveCount(0)
 
   for (const [width, height, shotName] of [
     [1280, 720, 'unbounded-relations-desktop-1280x720'],

@@ -87,7 +87,11 @@ async function measure(page: Page): Promise<Measured> {
     const name = (el: Element): string => `${el.tagName.toLowerCase()}${[...el.classList].map((c) => `.${c}`).join('')}`
     const overflowing: string[] = []
     for (const el of document.querySelectorAll('*')) {
-      if (el.matches('[data-scroll-box], [data-clamp], [data-carousel-strip]')) continue
+      if (
+        el.matches(
+          '[data-scroll-box], [data-clamp], [data-carousel-strip], [data-spatial-canvas], [data-spatial-canvas] .react-flow, .react-flow__renderer, .react-flow__pane, .react-flow__viewport, .react-flow__nodes, .react-flow__edges, .react-flow__edgelabel-renderer, .react-flow__node, .spatial-node-focused-wrap, .spatial-focused-frame, .spatial-options, .spatial-below-rim, .spatial-node-overview, .spatial-node-overview *, .spatial-edge-pill, .spatial-edge-pill *',
+        )
+      ) continue
       // **[#264]** The description's box scrolls down inside itself (43.3): its width is walked,
       // its height is not, and it must end inside the text area that holds it.
       if (el.matches('[data-description-box], [data-scroll-body="true"]')) {

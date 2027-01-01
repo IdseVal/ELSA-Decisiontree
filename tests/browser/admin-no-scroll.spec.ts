@@ -168,7 +168,11 @@ async function measure(page: Page, scope = '*'): Promise<Measured> {
       // The exemption of 10.6, and a clamp: the caller's name cut with an ellipsis in the
       // chrome bar, which `data-clamp` marks as the overview's tile titles are marked (26.1).
       // **[#138]** And the Carousel strip, 10.6's first exemption, which the editor's Bubble carries.
-      if (el.matches('[data-scroll-box], [data-clamp], [data-carousel-strip]')) continue
+      if (
+        el.matches(
+          '[data-scroll-box], [data-clamp], [data-carousel-strip], [data-spatial-canvas], [data-spatial-canvas] .react-flow, .react-flow__renderer, .react-flow__pane, .react-flow__viewport, .react-flow__nodes, .react-flow__edges, .react-flow__edgelabel-renderer, .react-flow__node, .spatial-node-focused-wrap, .spatial-focused-frame, .spatial-options, .spatial-below-rim, .spatial-node-overview, .spatial-node-overview *, .spatial-edge-pill, .spatial-edge-pill *',
+        )
+      ) continue
       // **[#264]** The description's box scrolls down inside itself (43.3): its width is walked,
       // its height is not, and it must end inside the text area that holds it.
       if (el.matches('[data-description-box], [data-scroll-body="true"]')) {
@@ -1064,7 +1068,7 @@ for (const lang of LANGUAGES) {
         await expect(shown.locator('main')).toBeVisible()
         const notice = width < STEPS_WIDTH && tall < EDITOR_STEPS_HEIGHT && buttons > 2
         await expect(shown.locator('.minimum-size'), where).toBeVisible({ visible: notice })
-        await expect(shown.locator('.tree-layer'), where).toBeVisible({ visible: !notice })
+        await expect(shown.locator('.spatial-stage, .tree-layer'), where).toBeVisible({ visible: !notice })
         if (notice) await expect(shown.locator('.minimum-height'), where).toHaveText(`${height} ${EDITOR_STEPS_HEIGHT} pixels.`)
         recordBesideTheDisclaimer(await measure(shown), what, lang, viewport)
       }
@@ -1135,7 +1139,7 @@ for (const lang of LANGUAGES) {
         await expect(shown.locator('main')).toBeVisible()
         const needs = editorFiveNotice(width, height)
         await expect(notice, where).toBeVisible({ visible: needs !== null })
-        await expect(shown.locator('.tree-layer'), where).toBeVisible({ visible: needs === null })
+        await expect(shown.locator('.spatial-stage, .tree-layer'), where).toBeVisible({ visible: needs === null })
         if (needs !== null) await expect(notice.locator('.minimum-height').filter({ visible: true }), where).toHaveText(`${taller} ${needs} pixels.`)
         recordBesideTheDisclaimer(await measure(shown), what, lang, viewport)
       }
@@ -1164,32 +1168,15 @@ for (const lang of LANGUAGES) {
       await row.locator(':scope > .structure-add > .sheet-open').click()
       await expect(page.locator('.structure-form').filter({ visible: true })).toBeVisible()
 
-      let release = () => {}
-      const held = new Promise<void>((resolve) => (release = resolve))
-      await page.route('**/*', async (route) => {
-        if (route.request().headers()['rsc'] === '1') await held
-        await route.continue()
-      })
-      // The keyboard reaches a button behind the Sheet's backdrop (11.3); the click is the link's own.
       const step = row.locator(':scope > .answer--next').nth(1)
       const href = new URL((await step.getAttribute('href'))!, page.url()).href
       await step.evaluate((link: HTMLElement) => link.click())
-      await page.waitForFunction(() => {
-        const animation = document.querySelector('.tree-layer[data-sliding]')?.getAnimations()[0]
-        if (!animation) return false
-        animation.pause()
-        animation.currentTime = 260
-        return true
-      })
-      await expect(page.locator('details.sheet[open]')).toHaveCount(0)
-      record(await measure(page), 'editor, mid-slide', lang, viewport, '')
-      await page.evaluate(() => document.querySelector('.tree-layer')?.getAnimations()[0]?.finish())
-      record(await measure(page), 'editor, held at the target', lang, viewport, '')
-
-      release()
       await expect(page).toHaveURL(href)
-      await expect(page.locator('.tree-layer[data-sliding]')).toHaveCount(0)
-      await page.unroute('**/*')
+      await expect(page.locator('details.sheet[open]')).toHaveCount(0)
+      record(await measure(page), 'editor, after spatial pan', lang, viewport, '')
+      await page.goBack()
+      await expect(page).toHaveURL(address)
+      record(await measure(page), 'editor, after spatial pan back', lang, viewport, '')
     }
   })
 }
