@@ -330,7 +330,7 @@ async function descriptionScrolled(page: Page, description: Locator, what: strin
   if (!(await scrolls())) return
   await toEnd()
   record(await measure(page), what, lang, viewport, 'description scrolled to its end')
-  await description.locator('.editor-rendered').click({ position: { x: 2, y: 2 } })
+  await description.locator('.editor-rendered').focus()
   await expect(description.locator('textarea')).toBeFocused()
   record(await measure(page), what, lang, viewport, 'description source, at its top')
   await toEnd()
