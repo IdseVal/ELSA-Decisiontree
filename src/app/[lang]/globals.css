@@ -1384,6 +1384,14 @@ header.page-chrome .admin-link[aria-current='page'] {
   transform: scale(0.98);
 }
 
+.carousel:has(.sheet[open]),
+.bubble:has(.sheet[open]),
+.options:has(.sheet[open]),
+.options > li:has(.sheet[open]),
+.options-collapsed:has(.sheet[open]) {
+  z-index: 50;
+}
+
 .sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -2395,6 +2403,10 @@ fieldset:disabled .admin-submit {
   header.admin-chrome:has(.admin-nav) .page-controls,
   header.preview-chrome .page-controls {
     display: contents;
+  }
+
+  header.admin-chrome:has(.admin-nav) .page-brand {
+    flex: 1 1 55%;
   }
 
   header.admin-chrome:has(.admin-nav) .language-switch,
