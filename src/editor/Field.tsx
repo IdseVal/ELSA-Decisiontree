@@ -194,6 +194,9 @@ export function Field({
     if (api.focusKey === key) area.current?.focus()
   }, [api.focusKey, key])
 
+  const missingOthers =
+    lang === null ? [] : others.filter((other) => (valueAt(api.nodes[nodeId], path, other.lang) ?? '').trim() === '')
+
   // The rim follows the field: on focus, on every keystroke (a wrapped title grows) and on resize.
   useLayoutEffect(() => {
     if (!focused || limit === null) {
@@ -205,12 +208,16 @@ export function Field({
       const host = root.current ? hostOf(root.current) : null
       if (!box || !host) return
       const edge = host.getBoundingClientRect().right
-      setRim({ top: Math.round(box.top), left: Math.round(edge - RIM_WIDTH + 4) })
+      const left = Math.round(edge - RIM_WIDTH + 4)
+      const overlapsRight = left < box.right + 36
+      const lift = 24 + missingOthers.length * 22
+      const top = overlapsRight ? Math.max(4, Math.round(box.top - lift)) : Math.round(box.top)
+      setRim({ top, left })
     }
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [focused, text, limit])
+  }, [focused, text, limit, missingOthers.length])
 
   const length = countedLength(text)
   const lines: number | null = null
@@ -393,14 +400,11 @@ export function Field({
                 </span>
               )}
             </span>
-            {lang !== null &&
-              others
-                .filter((other) => (valueAt(api.nodes[nodeId], path, other.lang) ?? '').trim() === '')
-                .map((other) => (
-                  <a key={other.lang} className="editor-tag" href={other.href} lang={other.lang}>
-                    {other.lang}
-                  </a>
-                ))}
+            {missingOthers.map((other) => (
+              <a key={other.lang} className="editor-tag" href={other.href} lang={other.lang}>
+                {other.lang}
+              </a>
+            ))}
             {markerWords !== undefined && from < to && <Marker refusal={refusal} onMark={onMark} words={markerWords} />}
           </span>,
           document.body,
