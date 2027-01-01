@@ -147,29 +147,22 @@ export function Interior({
   edit,
 }: {
   node: NodeContent
-  /** The Tree the Node is of: its pictures are under its id (application.md 18.1). */
   treeId: string
   lang: string
   ui: Chrome
-  /** Set when the chrome speaks another language than the content. */
   uiLang: string | undefined
-  /** Prepended to every `id` the Interior writes, for a copy of it in a neighbour frame or in an Overlay. */
   idPrefix?: string
-  /** False in a neighbour frame, which names no image file at all (11.4). */
   pictures?: boolean
-  /** In an Overlay: the explanation Node's own address, which its heading links to. Absent in the Bubble. */
   href?: string
-  /** Edit mode (34.1); absent on every public page. */
   edit?: EditMode
 }) {
   const field = edit?.slots.field
-  // **[#279]** On a public page a text the Tree lacks in `lang` is read in the first language that
-  // has it, and one no language has is not drawn: no heading, no box (19.4).
   const draft = edit !== undefined
   const heading = field ? null : shown(node.title, lang, `${node.id}.title`, draft)
   const body = field ? null : shown(node.description, lang, `${node.id}.description`, draft)
   const title = field?.(node, 'title', node.title[lang] ?? '', LIMIT.title) ?? heading!.value
   const titled = draft || heading!.value !== ''
+  const hasMainImage = node.images.length > 0 || edit?.slots.imageSlot !== undefined
   const explainer = (
     <Explainer
       html={richTextToHtml(body ? body.value : (node.description[lang] ?? ''), {
@@ -180,36 +173,44 @@ export function Interior({
       })}
       lang={body?.lang}
       termEvent={edit?.slots.onTermClick}
-      // **[#264]** On every page a reader sees the description is its own scroll box, named by the
-      // title (43.3, 43.5). **[#265]** In the editor the field's own elements are the box (43.9).
       labelledBy={field || !titled ? undefined : `${idPrefix}node-title`}
     />
   )
+  const descriptionContent =
+    field?.(node, 'description', node.description[lang] ?? '', LIMIT.description, explainer) ??
+    ((draft || body!.value !== '') && explainer)
+
   return (
     <>
-      <MainImage
-        node={node}
-        treeId={treeId}
-        lang={lang}
-        ui={ui}
-        uiLang={uiLang}
-        idPrefix={idPrefix}
-        pictures={pictures}
-        enlarges={href === undefined}
-        edit={edit}
-      />
+      {(hasMainImage || titled) && (
+        <div className="bubble-zone bubble-zone--top" data-bubble-zone="top">
+          <MainImage
+            node={node}
+            treeId={treeId}
+            lang={lang}
+            ui={ui}
+            uiLang={uiLang}
+            idPrefix={idPrefix}
+            pictures={pictures}
+            enlarges={href === undefined}
+            edit={edit}
+          />
 
-      {!titled ? null : href === undefined ? (
-        <h1 id={`${idPrefix}node-title`} lang={heading?.lang}>
-          {title}
-        </h1>
-      ) : (
-        <h2 id={`${idPrefix}node-title`} lang={heading?.lang}>
-          <a href={href}>{title}</a>
-        </h2>
+          {!titled ? null : href === undefined ? (
+            <h1 id={`${idPrefix}node-title`} lang={heading?.lang}>
+              {title}
+            </h1>
+          ) : (
+            <h2 id={`${idPrefix}node-title`} lang={heading?.lang}>
+              <a href={href}>{title}</a>
+            </h2>
+          )}
+        </div>
       )}
 
-      {field?.(node, 'description', node.description[lang] ?? '', LIMIT.description, explainer) ?? ((draft || body!.value !== '') && explainer)}
+      <div className="bubble-zone bubble-zone--middle nowheel nodrag" data-bubble-zone="middle">
+        {descriptionContent}
+      </div>
 
       {(node.sources.length > 0 || edit?.slots.operation !== undefined) && (
         <Sources
@@ -257,7 +258,7 @@ function MainImage({
   edit: EditMode | undefined
 }) {
   const image = node.images[0]
-  if (!image) return edit?.slots.imageSlot?.(node) ?? <span className="main-image main-image--empty" aria-hidden="true" />
+  if (!image) return edit?.slots.imageSlot?.(node) ?? null
   if (!pictures) return <span className="main-image main-image--withheld" aria-hidden="true" />
 
   const href = (edit?.links ?? PUBLIC_LINKS).image(treeId, image.file)
@@ -378,12 +379,12 @@ function Sources({
     })
     const add = sources.length < MAX_SOURCES ? operation?.(node, 'add-source') : null
     return (
-      <>
+      <div className="bubble-zone bubble-zone--bottom" data-bubble-zone="bottom">
         <section className="sources sources--editing" aria-labelledby={`${idPrefix}sources-label`}>
           <h2 id={`${idPrefix}sources-label`} lang={uiLang}>
             {ui.sources}
           </h2>
-          <ul>
+          <ul className="sources-list nowheel nodrag" data-scroll-body="true">
             {lines}
             {add && <li className="sources-add">{add}</li>}
           </ul>
@@ -404,21 +405,20 @@ function Sources({
             idPrefix={idPrefix}
           />
         </div>
-      </>
+      </div>
     )
   }
 
   return (
-    <>
+    <div className="bubble-zone bubble-zone--bottom" data-bubble-zone="bottom">
       <section className="sources" aria-labelledby={`${idPrefix}sources-label`}>
         <h2 id={`${idPrefix}sources-label`} lang={uiLang}>
           {ui.sources}
         </h2>
-        {/* Hidden, not clipped: read as a description all the same, and never wider than itself (10.6). */}
         <span hidden id={`${idPrefix}sources-new-tab`} lang={uiLang}>
           {ui.opensInNewTab}
         </span>
-        <ul>
+        <ul className="sources-list nowheel nodrag" data-scroll-body="true">
           {entries.map((entry) => (
             <li key={`${entry.href} ${entry.label}`}>
               {entry.kind !== undefined && (
@@ -453,6 +453,6 @@ function Sources({
           />
         </div>
       )}
-    </>
+    </div>
   )
 }

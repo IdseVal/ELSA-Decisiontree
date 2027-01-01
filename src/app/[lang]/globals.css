@@ -88,7 +88,7 @@
   --strip-row: 43px;
   --answers-row: 68px;
   --disclaimer-row: 28px;
-  --bubble-height: 520px;
+  --bubble-height: clamp(520px, 64dvh, 540px);
 
   --column: 240px;
   --gap: 20px;
@@ -96,9 +96,8 @@
   --rim-x: 58px;
   --rim-y: 24px;
   --bubble-radius: 999px;
-  --main-image: calc((100% + 2 * var(--rim-y) + 4px) * 1 / 5);
+  --main-image: 52px;
   --main-image-min: 30px;
-  --foot: calc(24px + (100% - 349px) / 4);
   --page-inset: 0px;
   --up-size: 48px;
   --up-clearance: 6px;
@@ -571,6 +570,7 @@ a.language:active,
 }
 
 .bubble--shaped {
+  --main-image: 46px;
   padding: 0;
   border: none;
   border-radius: 0;
@@ -615,10 +615,6 @@ a.language:active,
 
 .bubble--shaped .bubble-text {
   overflow: visible;
-}
-
-.bubble--shaped .bubble-text::after {
-  display: none;
 }
 
 .bubble-miniature {
@@ -677,18 +673,65 @@ a.language:active,
   min-height: 0;
 }
 
-.bubble-text::after {
-  content: "";
-  flex: 0 10000 var(--foot);
+.bubble-zone--top {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.bubble-zone--middle {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bubble-zone--bottom {
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule-soft);
+}
+
+.bubble:not(.bubble--shaped) .bubble-zone--top {
+  padding-inline: 52px;
+}
+
+.bubble:not(.bubble--shaped) .bubble-zone--middle {
+  padding-inline: 24px;
+}
+
+.bubble:not(.bubble--shaped) .bubble-zone--bottom {
+  padding-inline: 102px;
+}
+
+@media (max-height: 680px) {
+  :root {
+    --main-image: 44px;
+  }
+
+  .bubble:not(.bubble--shaped) .bubble-zone--top {
+    padding-inline: 16px;
+  }
+
+  .bubble:not(.bubble--shaped) .bubble-zone--middle {
+    padding-inline: 0;
+  }
+
+  .bubble:not(.bubble--shaped) .bubble-zone--bottom {
+    padding-inline: 52px;
+  }
 }
 
 .main-image {
   display: block;
-  flex: 0 1 var(--main-image);
+  flex: 0 0 auto;
   align-self: center;
+  height: var(--main-image);
   min-height: var(--main-image-min);
   aspect-ratio: 3 / 2;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   border-radius: 8px;
   line-height: 0;
 }
@@ -731,31 +774,9 @@ a.language:active,
   line-height: var(--body-line);
 }
 
-/*
- * **[#264]** The description's box (application.md 43.2, 43.3, 43.5; ADR-263-description-box,
- * ADR-263-description-scroll): as tall as its text and at most what the text area leaves it,
- * scrolling natively inside itself while the page never does.
- *
- * - It yields first when the text area is short: its shrink weight is ten thousand times the
- *   foot's, as the foot's is the picture's, down to two lines of its type or its whole text
- *   if that is shorter (`calc-size`; a browser without it lets the box go to nothing, which
- *   no viewport of 10.6 reaches: the box was never under 104.9).
- * - Its text wraps anywhere, so it is never wider than itself (10.6 walks its width).
- * - It is not positioned: an explainer's panel keeps the text area as its containing block,
- *   so the box never clips it (10.8).
- * - The sign of more is CSS alone: a surface-coloured cover attached to the text (`local`)
- *   hides a shadow attached to the box (`scroll`) at whichever end the text reaches, so a
- *   shadow shows only on a side where text lies beyond the edge.
- * - A scroll that reaches an end goes nowhere: not to the page, not to a pull-to-refresh.
- *
- * **[#265]** The editor's description field scrolls as this box does, in both its states (43.9):
- * its rendered text's element and its `textarea` take the rules below but the sizing, which is
- * the field's own (the editor's section).
- */
 .prose[data-description-box] {
-  flex: 0 100000000 auto;
+  flex: 1 1 0;
   min-height: 0;
-  min-height: calc-size(max-content, min(size, 2 * var(--body-line)));
 }
 
 .prose[data-description-box],
@@ -987,7 +1008,6 @@ a.language:active,
 /* --- Sources: a heading and two lines inside the text area, or one control (10.5, step 6) */
 
 .sources {
-  margin-top: 8px;
   font-size: var(--small);
   line-height: var(--small-line);
   text-align: center;
@@ -1018,6 +1038,24 @@ a.language:active,
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.sources-list {
+  max-height: 76px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.bubble--shaped .sources-list {
+  max-height: 58px;
+}
+
+@media (max-height: 680px) {
+  .sources-list {
+    max-height: 52px;
+  }
 }
 
 .sources li {
@@ -1054,7 +1092,6 @@ a.language:active,
 
 .sources-collapsed {
   display: none;
-  margin-top: 8px;
   text-align: center;
 }
 
@@ -1068,7 +1105,7 @@ a.language:active,
   justify-self: center;
   width: 100%;
   height: 100%;
-  max-height: 520px;
+  max-height: var(--bubble-height);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1258,7 +1295,6 @@ a.language:active,
 }
 
 .overlay-interior {
-  --main-image: calc((100% + 2 * 24px + 2px) * 1 / 5);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1267,7 +1303,7 @@ a.language:active,
   min-height: 0;
 }
 
-.overlay-interior > h2 {
+.overlay-interior .bubble-zone--top > h2 {
   margin: 0 0 8px;
   font-family: var(--elsa-font-heading);
   font-size: var(--title);
@@ -1277,11 +1313,11 @@ a.language:active,
   text-wrap: balance;
 }
 
-.overlay-interior > h2 a {
+.overlay-interior .bubble-zone--top > h2 a {
   text-decoration: none;
 }
 
-.overlay-interior > h2 a:hover {
+.overlay-interior .bubble-zone--top > h2 a:hover {
   text-decoration: underline;
   text-decoration-color: var(--accent-secondary-read);
   text-underline-offset: 0.18em;
@@ -2690,13 +2726,13 @@ fieldset:disabled .admin-submit {
   }
 }
 
-@media (max-height: 631px), (max-width: 791px) {
+@media (max-height: 631px) {
   .main-image {
     display: none;
   }
 }
 
-@media (max-height: 563px), (max-width: 791px) {
+@media (max-height: 563px) {
   .sources {
     display: none;
   }
@@ -2751,8 +2787,14 @@ fieldset:disabled .admin-submit {
     right: 4px;
   }
 
-  .overlay-interior > h2 {
+  .overlay-interior .bubble-zone--top > h2 {
     margin-inline: 24px;
+  }
+
+  .bubble:not(.bubble--shaped) .bubble-zone--top,
+  .bubble:not(.bubble--shaped) .bubble-zone--middle,
+  .bubble:not(.bubble--shaped) .bubble-zone--bottom {
+    padding-inline: 0;
   }
 }
 
@@ -2761,9 +2803,18 @@ fieldset:disabled .admin-submit {
     --rim-x: 22px;
     --rim-y: 10px;
     --bubble-radius: 48px;
+    --main-image: 44px;
     --chrome-row: 36px;
     --disclaimer-row: auto;
     --sheet-open: 24px;
+  }
+
+  .bubble-zone--bottom {
+    padding-top: 6px;
+  }
+
+  .sources-list {
+    max-height: 64px;
   }
 
   .sheet-open {
@@ -3046,9 +3097,9 @@ fieldset:disabled .admin-submit {
 }
 
 .bubble h1 .editor-field,
-.overlay-interior > h2 .editor-field,
+.overlay-interior .bubble-zone--top > h2 .editor-field,
 .sheet-figure figcaption .editor-field {
-  --field-lines: 2;
+  --field-lines: 1;
 }
 
 .option-title .editor-field {
@@ -3063,18 +3114,20 @@ fieldset:disabled .admin-submit {
 
 @media (max-width: 479px) {
   .bubble h1 .editor-field,
-  .overlay-interior > h2 .editor-field,
+  .overlay-interior .bubble-zone--top > h2 .editor-field,
   .sheet-figure figcaption .editor-field {
-    --field-lines: 3;
+    --field-lines: 2;
   }
 }
 
+.bubble-zone--middle > .editor-field--rich,
 .bubble-text > .editor-field--rich,
 .overlay-interior > .editor-field--rich {
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
-  min-height: calc(2 * var(--body-line));
+  min-height: 0;
+  height: 100%;
 }
 
 .editor-field--rich > .editor-text,
@@ -3082,6 +3135,7 @@ fieldset:disabled .admin-submit {
 .editor-field--rich .editor-input {
   flex: 1 1 0;
   min-height: 0;
+  height: 100%;
 }
 
 .editor-field--rich > .editor-text {
@@ -3584,6 +3638,34 @@ fieldset:disabled .admin-submit {
 
 .editor-picker-input::file-selector-button {
   display: none;
+}
+
+.editor-picker--slot {
+  width: auto;
+  height: auto;
+  min-height: 26px;
+  aspect-ratio: auto;
+  padding: 2px 12px;
+  margin-bottom: 6px;
+  border: 1px dashed var(--rule);
+  border-radius: 999px;
+  background: var(--elsa-background);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.editor-picker-pill-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+
+.editor-picker-plus {
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 700;
 }
 
 .editor-picker--strip {

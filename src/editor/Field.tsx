@@ -335,6 +335,7 @@ export function Field({
               ref={area}
               className="editor-input"
               data-description-box={rich ? '' : undefined}
+              data-scroll-body={rich ? 'true' : undefined}
               value={text}
               rows={1}
               placeholder={placeholder}
@@ -357,6 +358,7 @@ export function Field({
           <span
             className="editor-rendered"
             data-description-box=""
+            data-scroll-body="true"
             tabIndex={api.readOnly ? -1 : 0}
             // A term inside takes the focus for its panel (10.8); only the region itself opens the source.
             onFocus={(event) => {

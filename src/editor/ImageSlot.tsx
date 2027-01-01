@@ -102,7 +102,13 @@ export function ImageSlot({
         onDrop={onDrop}
       >
         <input ref={input} className="editor-picker-input" type="file" accept={ACCEPT} aria-label={name} disabled={api.readOnly} onChange={onChange} />
-        <span aria-hidden="true">+</span>
+        {place === 'slot' ? (
+          <span className="editor-picker-pill-text" aria-hidden="true">
+            <span className="editor-picker-plus">+</span> {name}
+          </span>
+        ) : (
+          <span aria-hidden="true">+</span>
+        )}
       </label>
       {/* Seen, not read: the input's own name says the same words. The room around them is the band's third column, which decides the side of the `+` they stand on (31.1). */}
       {place === 'strip' && (

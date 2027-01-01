@@ -1,0 +1,240 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, test } from 'vitest'
+import { chrome } from '../src/chrome.ts'
+import { Bubble, Interior } from '../src/components/Bubble.tsx'
+import { Editor } from '../src/editor/Editor.tsx'
+import { Field } from '../src/editor/Field.tsx'
+import { ImageSlot } from '../src/editor/ImageSlot.tsx'
+import { editMode } from '../src/admin/slots.tsx'
+import type { DraftNode, Node, NodeId } from '../src/tree/types.ts'
+import { editorWords } from '../src/admin/slots.tsx'
+
+const ui = chrome('en')
+
+function makeNode(overrides: Partial<Node> = {}): Node {
+  return {
+    id: 'step-1' as NodeId,
+    kind: 'step',
+    title: { en: 'Check high-risk classification' },
+    description: { en: 'Evaluate Annex III obligations carefully.' },
+    images: [
+      {
+        file: 'overview.png',
+        description: { en: 'System overview diagram' },
+        credit: 'Illustration: ELSA Lab, CC BY 4.0',
+      },
+    ],
+    sources: [
+      {
+        kind: 'legal',
+        label: { en: 'Regulation (EU) 2024/1689' },
+        url: 'https://eur-lex.europa.eu/eli/reg/2024/1689/oj',
+      },
+    ],
+    options: [],
+    explainers: [],
+    metadata: { version: '1.0' },
+    relations: [{ label: { en: 'Continue' }, target: { kind: 'local', nodeId: 'next' as NodeId } }],
+    ...overrides,
+  }
+}
+
+describe('V2.1 three-zone Bubble & Overlay Interior (ADR-281)', () => {
+  test('renders top, middle, and bottom zones in strict order for a public Node with image and Sources', () => {
+    const html = renderToStaticMarkup(
+      <Bubble node={makeNode()} treeId="demo" lang="en" ui={ui} uiLang={undefined} up={null} />,
+    )
+
+    const top = html.indexOf('data-bubble-zone="top"')
+    const middle = html.indexOf('data-bubble-zone="middle"')
+    const bottom = html.indexOf('data-bubble-zone="bottom"')
+
+    expect(top).toBeGreaterThan(-1)
+    expect(middle).toBeGreaterThan(top)
+    expect(bottom).toBeGreaterThan(middle)
+
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const topZone = doc.querySelector('[data-bubble-zone="top"]')!
+    const middleZone = doc.querySelector('[data-bubble-zone="middle"]')!
+    const bottomZone = doc.querySelector('[data-bubble-zone="bottom"]')!
+
+    expect(topZone.querySelector('a.main-image img')).not.toBeNull()
+    expect(topZone.querySelector('h1')?.textContent).toBe('Check high-risk classification')
+    expect(middleZone.querySelector('[data-description-box][data-scroll-body="true"]')).not.toBeNull()
+    expect(middleZone.classList.contains('nowheel')).toBe(true)
+    expect(middleZone.classList.contains('nodrag')).toBe(true)
+    expect(bottomZone.querySelector('section.sources ul[data-scroll-body="true"]')).not.toBeNull()
+    expect(bottomZone.querySelector('section.sources a')?.getAttribute('target')).toBe('_blank')
+  })
+
+  test('renders zero empty image placeholder and collapses bottom zone when a public Node has no images or Sources', () => {
+    const html = renderToStaticMarkup(
+      <Bubble node={makeNode({ images: [], sources: [] })} treeId="demo" lang="en" ui={ui} uiLang={undefined} up={null} />,
+    )
+
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const topZone = doc.querySelector('[data-bubble-zone="top"]')!
+
+    expect(topZone.querySelector('.main-image--empty')).toBeNull()
+    expect(topZone.querySelector('img')).toBeNull()
+    expect(topZone.firstElementChild?.tagName).toBe('H1')
+    expect(doc.querySelector('[data-bubble-zone="middle"] [data-description-box]')).not.toBeNull()
+    expect(doc.querySelector('[data-bubble-zone="bottom"]')).toBeNull()
+  })
+
+  test('keeps withheld image slot without naming any image URL in neighbour frames when the Node has images, and omits it when it does not', () => {
+    const withImage = renderToStaticMarkup(
+      <Bubble node={makeNode()} treeId="demo" lang="en" ui={ui} uiLang={undefined} idPrefix="n0-" pictures={false} up={null} />,
+    )
+    expect(withImage).toContain('main-image--withheld')
+    expect(withImage).not.toContain('/images/')
+
+    const withoutImage = renderToStaticMarkup(
+      <Bubble node={makeNode({ images: [] })} treeId="demo" lang="en" ui={ui} uiLang={undefined} idPrefix="n0-" pictures={false} up={null} />,
+    )
+    expect(withoutImage).not.toContain('main-image--empty')
+    expect(withoutImage).not.toContain('main-image--withheld')
+  })
+
+  test('shares the exact same three-zone layout in Side-Bubble Overlays with linked h2 title', () => {
+    const html = renderToStaticMarkup(
+      <div className="overlay-interior" data-node="aside-1">
+        <Interior
+          node={makeNode({ id: 'aside-1' as NodeId })}
+          treeId="demo"
+          lang="en"
+          ui={ui}
+          uiLang={undefined}
+          idPrefix="a0-"
+          href="/demo/step-1/aside-1"
+        />
+      </div>,
+    )
+
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    expect(doc.querySelector('[data-bubble-zone="top"] h2 a')?.getAttribute('href')).toBe('/demo/step-1/aside-1')
+    expect(doc.querySelector('[data-bubble-zone="middle"] [data-description-box][data-scroll-body="true"]')).not.toBeNull()
+    expect(doc.querySelector('[data-bubble-zone="bottom"] section.sources ul[data-scroll-body="true"]')).not.toBeNull()
+  })
+
+  test('renders compact single-row Add picture pill in Editor mode when Node has no images', () => {
+    const address = { lang: 'en', treeId: 'demo', nodeId: 'step-1', trail: [], aside: [] }
+    const edit = editMode(address, ['en'], {
+      addresses: { 'step-1': address },
+      root: 'step-1',
+      centre: 'step-1',
+      options: [],
+      shared: [],
+      titles: { 'step-1': 'Check high-risk classification' },
+    })
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+    const draft: DraftNode = makeNode({ images: [] })
+    const words = editorWords(ui)
+    const loginWords = { email: 'Email', password: 'Password', signIn: 'Sign in', wrongCredentials: 'Wrong', notValid: 'Invalid', requestFailed: 'Failed' }
+    const tree = { title: { en: 'Demo' }, description: {}, metadata: { version: '1.0' }, languages: ['en'], published: false, theme: {}, collaborators: [], tags: [], labs: [] }
+
+    try {
+      act(() => {
+        root.render(
+          <Editor treeId="demo" lang="en" languages={['en']} words={words} loginWords={loginWords} adminHref="/admin" nodes={{ 'step-1': draft }} violations={[]} tree={tree}>
+            <Bubble node={draft} treeId="demo" lang="en" ui={ui} uiLang={undefined} up={null} edit={edit} />
+          </Editor>,
+        )
+      })
+
+      const topZone = container.querySelector('[data-bubble-zone="top"]')!
+      const pill = topZone.querySelector('.editor-picker--slot')!
+      expect(pill).not.toBeNull()
+      expect(pill.querySelector('.editor-picker-pill-text')?.textContent).toContain(ui.addPicture)
+      expect(pill.querySelector('input[type="file"]')?.getAttribute('aria-label')).toBe(ui.addPicture)
+
+      const middleZone = container.querySelector('[data-bubble-zone="middle"]')!
+      const renderedBox = middleZone.querySelector('.editor-rendered[data-description-box][data-scroll-body="true"]')!
+      expect(renderedBox).not.toBeNull()
+
+      act(() => {
+        ;(renderedBox as HTMLElement).click()
+      })
+      const textarea = middleZone.querySelector('textarea.editor-input[data-description-box][data-scroll-body="true"]')!
+      expect(textarea).not.toBeNull()
+
+      const bottomZone = container.querySelector('[data-bubble-zone="bottom"]')!
+      expect(bottomZone.querySelector('section.sources--editing ul[data-scroll-body="true"]')).not.toBeNull()
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+
+  test('ImageSlot place="slot" renders compact pill label while preserving input aria-label and title', () => {
+    const words = editorWords(ui)
+    const loginWords = { email: 'Email', password: 'Password', signIn: 'Sign in', wrongCredentials: 'Wrong', notValid: 'Invalid', requestFailed: 'Failed' }
+    const tree = { title: { en: 'Demo' }, description: {}, metadata: { version: '1.0' }, languages: ['en'], published: false, theme: {}, collaborators: [], tags: [], labs: [] }
+    const html = renderToStaticMarkup(
+      <Editor treeId="demo" lang="en" languages={['en']} words={words} loginWords={loginWords} adminHref="/admin" nodes={{ 'step-1': makeNode() }} violations={[]} tree={tree}>
+        <ImageSlot
+          nodeId="step-1"
+          place="slot"
+          images="/admin/api/trees/demo/images/"
+          words={{
+            addPicture: 'Add a picture',
+            addExtraPicture: 'Add another picture',
+            fileTooLarge: 'Too large',
+            fileTypeRefused: 'Bad type',
+            credit: 'Credit',
+            imageDescription: 'Description',
+            attach: 'Attach',
+            cancel: 'Cancel',
+            placeholderCredit: 'Credit',
+            placeholderImageDescription: 'Desc',
+            hint: 'Hint',
+            creditHint: 'Credit hint',
+            imageDescriptionHint: 'Desc hint',
+          }}
+        />
+      </Editor>,
+    )
+    expect(html).toContain('editor-picker-pill-text')
+    expect(html).toContain('Add a picture')
+  })
+
+  test('rich Field carries data-scroll-body="true" in both blurred and focused states', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+    const draft: DraftNode = makeNode()
+    const words = editorWords(ui)
+    const loginWords = { email: 'Email', password: 'Password', signIn: 'Sign in', wrongCredentials: 'Wrong', notValid: 'Invalid', requestFailed: 'Failed' }
+    const tree = { title: { en: 'Demo' }, description: {}, metadata: { version: '1.0' }, languages: ['en'], published: false, theme: {}, collaborators: [], tags: [], labs: [] }
+
+    try {
+      act(() => {
+        root.render(
+          <Editor treeId="demo" lang="en" languages={['en']} words={words} loginWords={loginWords} adminHref="/admin" nodes={{ 'step-1': draft }} violations={[]} tree={tree}>
+            <Field nodeId="step-1" path="description" lang="en" value="Hello" limit={{ characters: 10000 }} rich words={{ characters: 'chars', lines: 'lines' }} />
+          </Editor>,
+        )
+      })
+      const rendered = container.querySelector('.editor-rendered')!
+      expect(rendered.getAttribute('data-description-box')).toBe('')
+      expect(rendered.getAttribute('data-scroll-body')).toBe('true')
+      act(() => {
+        ;(rendered as HTMLElement).click()
+      })
+      const textarea = container.querySelector('textarea.editor-input')!
+      expect(textarea.getAttribute('data-description-box')).toBe('')
+      expect(textarea.getAttribute('data-scroll-body')).toBe('true')
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+})
