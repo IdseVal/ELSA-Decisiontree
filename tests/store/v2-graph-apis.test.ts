@@ -111,6 +111,15 @@ describe('Store.resolveCrossTreeTarget (zero existence oracle, live unpublish)',
       nodeId: 'start',
       languages: ['en', 'nl'],
       defaultLanguage: 'en',
+      themeColours: {
+        background: '#f6faf6',
+        surface: '#ffffff',
+        text: '#1a2b1e',
+        accent: '#1b6b3a',
+        'accent-secondary': '#2d5a8c',
+        onAccent: '#f6faf6',
+        onAccentSecondary: '#f6faf6',
+      },
     })
 
     expect(
@@ -192,7 +201,27 @@ describe('Store.graphTopology & public /<tree-id>/graph.json route', () => {
     expect(serialised).not.toContain('sources')
     expect(serialised).not.toContain('annex-i-toys')
 
-    // Live unpublish flips external edge status to unavailable and drops target titles
+    const liveExt = topo.edges.filter((e) => e.target.kind === 'external')
+    expect(liveExt).toHaveLength(2)
+    for (const edge of liveExt) {
+      expect(edge.target).toMatchObject({
+        kind: 'external',
+        status: 'available',
+        languages: ['en', 'nl'],
+        defaultLanguage: 'en',
+        themeColours: {
+          background: '#f6faf6',
+          surface: '#ffffff',
+          text: '#1a2b1e',
+          accent: '#1b6b3a',
+          'accent-secondary': '#2d5a8c',
+          onAccent: '#f6faf6',
+          onAccentSecondary: '#f6faf6',
+        },
+      })
+    }
+
+    // Live unpublish flips external edge status to unavailable and drops target titles & themeColours
     await store.drafts.publish(admin, 'ethics-data-governance', false)
     const afterUnpublish = store.graphTopology('ai-act-applicability-agrifood')!
     const ext = afterUnpublish.edges.filter((e) => e.target.kind === 'external')
@@ -201,6 +230,9 @@ describe('Store.graphTopology & public /<tree-id>/graph.json route', () => {
       expect(edge.target).toMatchObject({ kind: 'external', status: 'unavailable' })
       expect(edge.target).not.toHaveProperty('treeTitle')
       expect(edge.target).not.toHaveProperty('nodeTitle')
+      expect(edge.target).not.toHaveProperty('themeColours')
+      expect(edge.target).not.toHaveProperty('languages')
+      expect(edge.target).not.toHaveProperty('defaultLanguage')
     }
   })
 

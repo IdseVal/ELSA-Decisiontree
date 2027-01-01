@@ -101,9 +101,6 @@ export default async function EditorPage({ params, searchParams }: Props) {
   const search = searchParams ? await searchParams : {}
   const rawView = (Array.isArray(search.view) ? search.view[0] : search.view) ?? headerView
   const initialView: EditorViewMode = rawView === 'graph' ? 'graph' : 'bubble'
-  const [crossTreeConfirmBefore = '', crossTreeConfirmAfter = ''] = ui
-    .crossTreeConfirmBody('\u0000')
-    .split('\u0000')
   const fallbackHref = edit.links.node({
     treeId: draft.id,
     trail: [],
@@ -142,11 +139,6 @@ export default async function EditorPage({ params, searchParams }: Props) {
           graphLoading: ui.graphLoading,
           graphLoadError: ui.graphLoadError,
           retry: ui.retry,
-          crossTreeConfirmTitle: ui.crossTreeConfirmTitle,
-          crossTreeConfirmBefore,
-          crossTreeConfirmAfter,
-          crossTreeContinue: ui.crossTreeContinue,
-          cancel: ui.cancel,
         }}
       >
         <header className="page-chrome admin-chrome editor-chrome" data-editor-ui="">

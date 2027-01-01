@@ -197,6 +197,16 @@ export function linksOf(node: Node | DraftNode): NodeLinks {
   }
 }
 
+export interface ExternalThemePreview {
+  readonly background: string
+  readonly surface: string
+  readonly text: string
+  readonly accent: string
+  readonly 'accent-secondary': string
+  readonly onAccent: string
+  readonly onAccentSecondary: string
+}
+
 export type CrossTreeResolution =
   | {
       readonly status: 'available'
@@ -206,6 +216,7 @@ export type CrossTreeResolution =
       readonly nodeTitle: LocalisedText
       readonly languages: readonly LanguageTag[]
       readonly defaultLanguage: LanguageTag
+      readonly themeColours: ExternalThemePreview
     }
   | {
       readonly status: 'unavailable'
@@ -224,15 +235,26 @@ export interface GraphTopologyNode {
   readonly hasMainImage: boolean
 }
 
-export type GraphTopologyExternalTarget = {
-  readonly kind: 'external'
-  readonly treeId: TreeId
-  readonly nodeId: NodeId
-  readonly ref: `${TreeId}:${NodeId}`
-  readonly status: 'available' | 'unavailable'
-  readonly treeTitle?: LocalisedText
-  readonly nodeTitle?: LocalisedText
-}
+export type GraphTopologyExternalTarget =
+  | {
+      readonly kind: 'external'
+      readonly treeId: TreeId
+      readonly nodeId: NodeId
+      readonly ref: `${TreeId}:${NodeId}`
+      readonly status: 'available'
+      readonly treeTitle: LocalisedText
+      readonly nodeTitle: LocalisedText
+      readonly languages: readonly LanguageTag[]
+      readonly defaultLanguage: LanguageTag
+      readonly themeColours: ExternalThemePreview
+    }
+  | {
+      readonly kind: 'external'
+      readonly treeId: TreeId
+      readonly nodeId: NodeId
+      readonly ref: `${TreeId}:${NodeId}`
+      readonly status: 'unavailable'
+    }
 
 export interface GraphTopologyEdge {
   readonly id: string

@@ -428,7 +428,7 @@ test('2. Creators build multi-lab graph with collage logo, dark Lab theme + Four
   await page.context().close()
 })
 
-test('3. Anonymous visitor completes full V2 journey: multi-facet Overview -> Start Page -> Fourier Bubble -> Graph Canvas -> Cross-Tree Popup -> Back', async ({
+test('3. Anonymous visitor completes full V2.1 journey: multi-facet Overview -> Start Page -> Fourier Bubble -> Graph Canvas -> Seamless Cross-Tree Jump -> Back', async ({
   browser,
 }) => {
   const context = await browser.newContext({
@@ -533,15 +533,11 @@ test('3. Anonymous visitor completes full V2 journey: multi-facet Overview -> St
   await expect(page.locator('[data-graph-node="start"]')).toBeVisible()
   const portal = page.locator(`[data-graph-portal="${COMPANION_TREE}:start"]`)
   await expect(portal).toBeVisible()
+  await expect(portal).toHaveAttribute('data-external-theme', '')
   await shoot(page, 'graph-canvas-desktop-1280x720')
 
   await portal.click()
-  const dialog = page.locator('[data-cross-tree-dialog]')
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('You will move to a different decision tree')
-  await shoot(page, 'cross-tree-popup-desktop-1280x720')
-
-  await dialog.locator('[data-cross-tree-continue]').click()
+  await expect(page.locator('[data-cross-tree-dialog]')).toHaveCount(0)
   await expect(page).toHaveURL(new RegExp(`/${COMPANION_TREE}/start\\?trail=${COLLAB_TREE}%3Astart`))
   await expect(page.locator('.bubble')).toBeVisible()
 

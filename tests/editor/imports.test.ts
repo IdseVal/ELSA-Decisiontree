@@ -47,7 +47,7 @@ describe('the editor’s client components (34.4)', () => {
       'components/bubble-shape-context.ts',
       'components/BubbleShape.tsx',
       'components/GraphCanvas.tsx',
-      'components/CrossTreeConfirmDialog.tsx',
+      'components/cross-tree.ts',
       'components/MotionViewTogglePill.tsx',
     ])
     for (const file of await files(path.join(src, 'editor'))) {

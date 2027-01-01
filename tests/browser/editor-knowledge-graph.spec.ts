@@ -351,14 +351,11 @@ test('unbounded relations (7+ on a single node), 3-tab target chooser (new, exis
   await anon.goto(`${origin}/${AGRI_TREE}/start`)
   const extBtn = anon.locator(`[data-external-target="${HEALTH_TREE}:start"]`)
   await expect(extBtn).toBeVisible()
+  await expect(extBtn).toHaveAttribute('data-external-theme', '')
+  await expect(extBtn).toContainText('Healthcare AI Companion')
   await extBtn.click()
 
-  const confirmDialog = anon.locator('[data-cross-tree-dialog]')
-  await expect(confirmDialog).toBeVisible()
-  await expect(confirmDialog).toContainText(
-    'You will move to a different decision tree (Healthcare AI Companion), but you can always go back.',
-  )
-  await confirmDialog.locator('[data-cross-tree-continue]').click()
+  await expect(anon.locator('[data-cross-tree-dialog]')).toHaveCount(0)
   await expect(anon).toHaveURL(new RegExp(`/${HEALTH_TREE}/start\\?trail=${AGRI_TREE}%3Astart`))
   await expect(anon.locator('h1')).toContainText('Clinical triage check')
 

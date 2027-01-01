@@ -378,47 +378,61 @@ test('Share button copies exact canonical /<tree-id>/<node-id> URL (preserving n
   await page.context().close()
 })
 
-test('cross-tree confirmation popup (en & nl), Cancel, Continue into target Theme, multi-step back-arrow return, and TOCTOU unavailable resilience', async ({
+test('seamless cross-tree navigation (en & nl) styled in target Tree palette with zero popup, multi-step back-arrow return, and TOCTOU unavailable resilience', async ({
   browser,
 }) => {
   const { page, errors } = await newPage(browser, { width: 1280, height: 720 })
 
-  // Start on ethics-data-governance (which has a Fourier bubble and cross-tree relation to ai-act-applicability-agrifood:start)
+  // Start on ethics-data-governance (Fourier bubble + cross-tree relation to ai-act-applicability-agrifood:start)
   await page.goto(`${origin}/ethics-data-governance/start`)
   await page.waitForLoadState('networkidle')
   await shoot(page, 'fourier-bubble-desktop-1280x720')
 
   const crossBtn = page.locator('[data-external-target="ai-act-applicability-agrifood:start"]')
   await expect(crossBtn).toBeVisible()
-  await crossBtn.click()
-
-  const dialog = page.getByRole('alertdialog')
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('Leave this decision tree?')
-  await expect(dialog).toContainText(
-    'You will move to a different decision tree (Does the EU AI Act apply to my agrifood AI system?), but you can always go back.',
+  await expect(crossBtn).toHaveAttribute('data-external-theme', '')
+  await expect(crossBtn.locator('[data-external-tree-title]')).toContainText(
+    'Does the EU AI Act apply to my agrifood AI system?',
   )
-  await shoot(page, 'cross-tree-popup-desktop-1280x720')
 
-  // Mobile popup screenshot & zero horizontal overflow
+  const themeMetrics = await crossBtn.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const badge = el.querySelector<HTMLElement>('[data-external-tree-title]')!
+    const badgeStyle = getComputedStyle(badge)
+    return {
+      extSurface: el.style.getPropertyValue('--ext-surface').trim(),
+      extAccent: el.style.getPropertyValue('--ext-accent').trim(),
+      extAccentSecondary: el.style.getPropertyValue('--ext-accent-secondary').trim(),
+      extText: el.style.getPropertyValue('--ext-text').trim(),
+      bg: style.backgroundColor,
+      border: style.borderTopColor,
+      color: style.color,
+      badgeBg: badgeStyle.backgroundColor,
+      badgeColor: badgeStyle.color,
+    }
+  })
+  expect(themeMetrics).toMatchObject({
+    extSurface: '#f0f3f7',
+    extAccent: '#ffc600',
+    extAccentSecondary: '#159a2f',
+    extText: '#2d2e33',
+    bg: 'rgb(240, 243, 247)',
+    border: 'rgb(21, 154, 47)',
+    color: 'rgb(45, 46, 51)',
+    badgeBg: 'rgb(255, 198, 0)',
+    badgeColor: 'rgb(45, 46, 51)',
+  })
+
+  // Mobile zero horizontal overflow with themed external button
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(dialog).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
-  await shoot(page, 'cross-tree-popup-mobile-390x844')
   await page.setViewportSize({ width: 1280, height: 720 })
 
-  // Cancel stays on source Node and returns focus to trigger
-  await page.locator('[data-cross-tree-cancel]').click()
-  await expect(dialog).toHaveCount(0)
-  await expect(page).toHaveURL(`${origin}/ethics-data-governance/start`)
-  await expect(crossBtn).toBeFocused()
-
-  // Confirming navigates into target tree/node with cross-tree ?trail= and target Tree's own Theme
+  // Clicking navigates immediately and seamlessly with ZERO confirmation popup
   await crossBtn.click()
-  await page.locator('[data-cross-tree-continue]').click()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(page).toHaveURL(`${origin}/ai-act-applicability-agrifood/start?trail=ethics-data-governance%3Astart`)
   await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble[data-node="start"]')).toBeVisible()
-  // Target tree has classic circle (no Fourier shape) while source had Fourier organic shape
   await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble')).not.toHaveClass(/bubble--shaped/)
 
   // Walk one local step inside target tree, then return step-by-step via UpArrow back to source Tree
@@ -434,14 +448,28 @@ test('cross-tree confirmation popup (en & nl), Cancel, Continue into target Them
   await expect(page).toHaveURL(`${origin}/ethics-data-governance/start`)
   await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble--shaped')).toBeVisible()
 
-  // Dutch confirmation popup copy + Dutch language preservation across trees
+  // Reverse direction: ai-act-applicability-agrifood/high-risk external button wears ethics-data-governance palette
+  await page.goto(`${origin}/ai-act-applicability-agrifood/high-risk`)
+  const reverseBtn = page.locator('[data-external-target="ethics-data-governance:start"]')
+  await expect(reverseBtn).toHaveAttribute('data-external-theme', '')
+  await expect(reverseBtn.locator('[data-external-tree-title]')).toContainText(
+    'Agrifood AI Ethics & Data Governance Guide',
+  )
+  const reverseVars = await reverseBtn.evaluate((el) => ({
+    accent: el.style.getPropertyValue('--ext-accent').trim(),
+    accentSecondary: el.style.getPropertyValue('--ext-accent-secondary').trim(),
+    surface: el.style.getPropertyValue('--ext-surface').trim(),
+  }))
+  expect(reverseVars).toEqual({
+    accent: '#1b6b3a',
+    accentSecondary: '#2d5a8c',
+    surface: '#ffffff',
+  })
+
+  // Dutch seamless cross-tree navigation preserving ?lang=nl with zero popup
   await page.goto(`${origin}/ethics-data-governance/start?lang=nl`)
   await page.locator('[data-external-target="ai-act-applicability-agrifood:start"]').click()
-  const nlDialog = page.getByRole('alertdialog')
-  await expect(nlDialog).toContainText('Deze beslisboom verlaten?')
-  await expect(nlDialog).toContainText('U gaat naar een andere beslisboom')
-  await expect(nlDialog).toContainText('maar u kunt altijd terug.')
-  await page.locator('[data-cross-tree-continue]').click()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(page).toHaveURL(
     `${origin}/ai-act-applicability-agrifood/start?lang=nl&trail=ethics-data-governance%3Astart`,
   )
@@ -461,18 +489,16 @@ test('cross-tree confirmation popup (en & nl), Cancel, Continue into target Them
     '/ethics-data-governance/start',
   )
 
-  // Zero console/page errors across the full live cross-tree flow before simulating a 404 unpublish
   expect(errors).toEqual([])
 
-  // TOCTOU unpublish guard: if graph.json returns 404 when Continue is clicked, dialog closes and button becomes disabled
+  // TOCTOU unpublish guard: if graph.json returns 404 on click, stays put with zero popup and flips disabled
   const pageErrors: string[] = []
   page.on('pageerror', (err) => pageErrors.push(err.message))
   await page.goto(`${origin}/ethics-data-governance/start`)
-  await page.locator('[data-external-target="ai-act-applicability-agrifood:start"]').click()
   await page.route('**/ai-act-applicability-agrifood/graph.json', (route) =>
     route.fulfill({ status: 404, body: '' }),
   )
-  await page.locator('[data-cross-tree-continue]').click()
+  await page.locator('[data-external-target="ai-act-applicability-agrifood:start"]').click()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(page).toHaveURL(`${origin}/ethics-data-governance/start`)
   await expect(page.locator('[data-external-unavailable]')).toBeDisabled()

@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
-import { CrossTreeConfirmDialog, verifyExternalTarget } from '../components/CrossTreeConfirmDialog.tsx'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { verifyExternalTarget } from '../components/cross-tree.ts'
 import { GraphCanvas, type CanvasNodePeer } from '../components/GraphCanvas.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import type {
@@ -17,11 +17,6 @@ export interface EditorGraphWords {
   graphLoading: string
   graphLoadError: string
   retry: string
-  crossTreeConfirmTitle: string
-  crossTreeConfirmBefore: string
-  crossTreeConfirmAfter: string
-  crossTreeContinue: string
-  cancel: string
 }
 
 export interface EditorGraphStageProps {
@@ -36,16 +31,6 @@ export interface EditorGraphStageProps {
   onRetryFetch: () => void
 }
 
-function pickTitle(text: Record<string, string> | undefined, lang: string, fallback: string): string {
-  if (!text) return fallback
-  const exact = text[lang]?.trim()
-  if (exact) return exact
-  for (const value of Object.values(text)) {
-    if (value.trim()) return value.trim()
-  }
-  return fallback
-}
-
 export function EditorGraphStage({
   topology,
   error,
@@ -58,8 +43,7 @@ export function EditorGraphStage({
   onRetryFetch,
 }: EditorGraphStageProps) {
   const api = useEditor()
-  const [pendingPortal, setPendingPortal] = useState<GraphTopologyExternalTarget | null>(null)
-  const [verifyingPortal, setVerifyingPortal] = useState(false)
+  const verifyingRef = useRef(false)
   const [unavailableRefs, setUnavailableRefs] = useState<Set<string>>(() => new Set())
 
   const liveTopology = useMemo<GraphTopology | null>(() => {
@@ -145,40 +129,33 @@ export function EditorGraphStage({
     api.setDraggingNode(null)
   }, [api])
 
-  const handleExternalPortalSelect = useCallback((target: GraphTopologyExternalTarget) => {
-    setPendingPortal(target)
-  }, [])
-
-  const handleConfirmPortal = useCallback(async () => {
-    if (!pendingPortal || verifyingPortal) return
-    setVerifyingPortal(true)
-    try {
-      await api.settle()
-      const check = await verifyExternalTarget(pendingPortal.treeId, pendingPortal.nodeId)
-      if (!check.available) {
-        setUnavailableRefs((prev) => {
-          const next = new Set(prev)
-          next.add(pendingPortal.ref)
-          return next
-        })
-        setPendingPortal(null)
-        return
+  const handleExternalPortalSelect = useCallback(
+    async (target: GraphTopologyExternalTarget) => {
+      if (target.status !== 'available' || verifyingRef.current) return
+      verifyingRef.current = true
+      try {
+        await api.settle()
+        const check = await verifyExternalTarget(target.treeId, target.nodeId)
+        if (!check.available) {
+          setUnavailableRefs((prev) => {
+            const next = new Set(prev)
+            next.add(target.ref)
+            return next
+          })
+          return
+        }
+        const query =
+          check.languages.includes(lang) && lang !== check.defaultLanguage
+            ? `?lang=${encodeURIComponent(lang)}`
+            : ''
+        const href = `/${encodeURIComponent(target.treeId)}/${encodeURIComponent(target.nodeId)}${query}`
+        window.open(href, '_blank', 'noopener,noreferrer')
+      } finally {
+        verifyingRef.current = false
       }
-      const query =
-        check.languages.includes(lang) && lang !== check.defaultLanguage
-          ? `?lang=${encodeURIComponent(lang)}`
-          : ''
-      const href = `/${encodeURIComponent(pendingPortal.treeId)}/${encodeURIComponent(pendingPortal.nodeId)}${query}`
-      setPendingPortal(null)
-      window.open(href, '_blank', 'noopener,noreferrer')
-    } finally {
-      setVerifyingPortal(false)
-    }
-  }, [api, lang, pendingPortal, verifyingPortal])
-
-  const targetTitle = pendingPortal
-    ? pickTitle(pendingPortal.treeTitle, lang, pendingPortal.treeId)
-    : ''
+    },
+    [api, lang],
+  )
 
   return (
     <div className="graph-stage editor-graph-stage" data-graph-stage="" data-editor-graph-stage="">
@@ -191,7 +168,7 @@ export function EditorGraphStage({
           unavailableRefs={unavailableRefs}
           presenceByNode={presenceByNode}
           onNodeSelect={onNodeSelect}
-          onExternalPortalSelect={handleExternalPortalSelect}
+          onExternalPortalSelect={(target) => void handleExternalPortalSelect(target)}
           onNodePositionCommit={onNodePositionCommit}
           onNodeDragStart={handleNodeDragStart}
           onNodeDragEnd={handleNodeDragEnd}
@@ -225,23 +202,6 @@ export function EditorGraphStage({
           </span>
         </div>
       )}
-
-      <CrossTreeConfirmDialog
-        open={pendingPortal !== null}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen && !verifyingPortal) setPendingPortal(null)
-        }}
-        editorUi
-        words={{
-          title: words.crossTreeConfirmTitle,
-          body: `${words.crossTreeConfirmBefore}${targetTitle}${words.crossTreeConfirmAfter}`,
-          continueLabel: words.crossTreeContinue,
-          cancelLabel: words.cancel,
-        }}
-        uiLang={uiLang}
-        verifying={verifyingPortal}
-        onConfirm={handleConfirmPortal}
-      />
     </div>
   )
 }

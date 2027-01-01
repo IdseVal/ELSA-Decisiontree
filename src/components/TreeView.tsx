@@ -44,6 +44,7 @@ import { PUBLIC_LINKS, startPageHref, trailEntriesOf, type Links, type PageAddre
 import { Branch } from './Branch.tsx'
 import { Bubble, Interior, marked, sheetWords } from './Bubble.tsx'
 import { Carousel } from './Carousel.tsx'
+import { externalThemeVars } from './cross-tree.ts'
 import { RelationTray, type RelationTrayItem } from './RelationTray.tsx'
 import { Sheet } from './Sheet.tsx'
 import { Slider } from './Slider.tsx'
@@ -541,8 +542,8 @@ function Answers({ node, view }: { node: AnyNode; view: View }) {
       const targetKey = `${relation.target.treeId}:${relation.target.nodeId}`
       const resolution = externalTargets?.[targetKey]
       if (resolution?.status === 'available') {
-        const targetTreeTitle =
-          shown(resolution.treeTitle, lang, `${relation.target.treeId}.title`, draft).value || relation.target.treeId
+        const targetTreeShown = shown(resolution.treeTitle, lang, `${relation.target.treeId}.title`, draft)
+        const targetTreeTitle = targetTreeShown.value || relation.target.treeId
         const targetNodeTitle = shown(resolution.nodeTitle, lang, `${targetKey}.title`, draft).value
         const hint = ui.crossTreeRelationHint(targetTreeTitle)
         const name = targetNodeTitle ? `${label.value}: ${targetNodeTitle} (${hint})` : `${label.value} (${hint})`
@@ -555,9 +556,10 @@ function Answers({ node, view }: { node: AnyNode; view: View }) {
           label: label.value,
           labelLang: label.lang,
           targetTreeTitle,
+          targetTreeTitleLang: targetTreeShown.lang,
           targetLanguages: resolution.languages,
           targetDefaultLang: resolution.defaultLanguage,
-          confirmBody: ui.crossTreeConfirmBody(targetTreeTitle),
+          themeColours: resolution.themeColours,
           hint,
           name,
         }
@@ -582,9 +584,6 @@ function Answers({ node, view }: { node: AnyNode; view: View }) {
         currentLang={lang}
         nextTrail={trailEntriesOf(address)}
         words={{
-          confirmTitle: ui.crossTreeConfirmTitle,
-          continueLabel: ui.crossTreeContinue,
-          cancelLabel: ui.cancel,
           unavailableLabel: ui.crossTreeUnavailable,
         }}
         uiLang={uiLang}
@@ -626,8 +625,10 @@ function Answers({ node, view }: { node: AnyNode; view: View }) {
             return (
               <div
                 key={index}
+                style={available ? externalThemeVars(resolution.themeColours) : undefined}
                 className="branch answer answer--next answer--external-editor"
                 data-external-target={targetKey}
+                data-external-theme={available ? '' : undefined}
                 data-external-unavailable={!available ? '' : undefined}
                 title={hint}
               >
