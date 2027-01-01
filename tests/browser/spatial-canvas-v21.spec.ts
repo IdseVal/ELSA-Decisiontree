@@ -148,8 +148,41 @@ test('no Bubble/Graph toggle exists in top header, direct URL opens zoomed in wi
   const focusedSideBubbles = page.locator('.spatial-options [data-side-bubble]')
   const sideCount = await focusedSideBubbles.count()
   expect(sideCount).toBeGreaterThan(0)
+  const focusedGeometry = await page.evaluate(() => {
+    const rect = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+    }
+    const overlaps = (
+      a: { left: number; top: number; right: number; bottom: number },
+      b: { left: number; top: number; right: number; bottom: number },
+    ) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+
+    const sideBoxes = [...document.querySelectorAll('.spatial-options [data-side-bubble]')].map(rect)
+    let sidePairOverlaps = 0
+    for (let i = 0; i < sideBoxes.length; i += 1) {
+      for (let j = i + 1; j < sideBoxes.length; j += 1) {
+        if (overlaps(sideBoxes[i]!, sideBoxes[j]!)) sidePairOverlaps += 1
+      }
+    }
+    const eastPill = document.querySelector('[data-edge-source="prohibited-practices"][data-edge-target="prohibited"]')
+    const eastPillBox = eastPill ? rect(eastPill) : null
+    const eastPillOverlaps = eastPillBox
+      ? sideBoxes.filter((box) => overlaps(box, eastPillBox)).length
+      : -1
+    const hud = document.querySelector('[data-graph-controls]')
+    const hudBox = hud ? rect(hud) : null
+    const answerBoxes = [...document.querySelectorAll('.spatial-answers .answer')].map(rect)
+    const hudAnswerOverlaps = hudBox
+      ? answerBoxes.filter((box) => overlaps(box, hudBox)).length
+      : -1
+    return { sidePairOverlaps, eastPillOverlaps, hudAnswerOverlaps }
+  })
+  expect(focusedGeometry.sidePairOverlaps, 'zero sibling overlap among focused side bubbles').toBe(0)
+  expect(focusedGeometry.eastPillOverlaps, 'zero overlap between side bubbles and East edge pill').toBe(0)
+  expect(focusedGeometry.hudAnswerOverlaps, 'zero overlap between zoom HUD and Answer buttons').toBe(0)
   await shoot(page, 'spatial-focused-agrifood-1440x900')
-  reportRows.push(`| focused prohibited-practices | edges=${edgePaths}, sideBubbles=${sideCount}, headerToggle=0 |`)
+  reportRows.push(`| focused prohibited-practices | edges=${edgePaths}, sideBubbles=${sideCount}, headerToggle=0, overlaps=0 |`)
 
   // Clicking a visible relation button smoothly pans & zooms along the relationship line and updates URL + Share link
   const nodeJsonPromise = page.waitForResponse((r) =>

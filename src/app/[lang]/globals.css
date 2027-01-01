@@ -6371,8 +6371,8 @@ main:has(> [data-spatial-stage]) {
   inset: auto;
   display: block;
   width: 236px;
-  height: 100px;
-  --option-h: 100px;
+  --option-h: var(--spatial-option-h, 100px);
+  height: var(--option-h);
   padding: 0;
   pointer-events: auto;
 }
@@ -6405,8 +6405,8 @@ main:has(> [data-spatial-stage]) {
 @media (max-width: 1279px) {
   .spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item {
     width: 200px;
-    height: 96px;
-    --option-h: 96px;
+    --option-h: min(96px, var(--spatial-option-h, 96px));
+    height: var(--option-h);
   }
 
   .spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item[data-side] .sheet-open,

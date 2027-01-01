@@ -301,7 +301,7 @@ function radialAnchorOnEllipse(
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
-const DEFAULT_INITIAL_VIEWPORT = { width: 1280, height: 568 } as const
+const DEFAULT_INITIAL_VIEWPORT = { width: 1280, height: 548, windowHeight: 640 } as const
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
@@ -311,27 +311,29 @@ function prefersReducedMotion(): boolean {
 function computeFocusedBox(
   viewportW: number,
   viewportH: number,
+  windowH: number,
   hasSideBubbles: boolean,
-): { width: number; height: number; topBand: number; compact: boolean } {
+): { width: number; height: number; topBand: number; compact: boolean; shortWindow: boolean } {
   const compact = viewportW < 792
+  const shortWindow = windowH < 640
   const width = compact
     ? Math.max(296, Math.min(SPATIAL_NODE_WIDTH, viewportW - 24))
     : hasSideBubbles && viewportW < 1200
       ? Math.max(540, Math.min(SPATIAL_NODE_WIDTH, viewportW - 432))
       : SPATIAL_NODE_WIDTH
   if (compact) {
-    const upAllowance = viewportH < 565 ? 42 : 58
+    const upAllowance = shortWindow ? 42 : 58
     const height = Math.max(220, Math.min(540, viewportH - upAllowance - 92))
-    return { width: Math.round(width), height: Math.round(height), topBand: upAllowance, compact }
+    return { width: Math.round(width), height: Math.round(height), topBand: upAllowance, compact, shortWindow }
   }
-  if (viewportH < 568) {
+  if (shortWindow) {
     const height = Math.max(280, Math.min(580, viewportH - 114))
     const topBand = Math.max(26, Math.round((viewportH - height - 88) / 2))
-    return { width: Math.round(width), height: Math.round(height), topBand, compact }
+    return { width: Math.round(width), height: Math.round(height), topBand, compact, shortWindow }
   }
-  const height = Math.max(396, Math.min(580, viewportH - 167))
+  const height = Math.max(381, Math.min(580, viewportH - 167))
   const topBand = Math.max(56, Math.round((viewportH - height - 111) / 2))
-  return { width: Math.round(width), height: Math.round(height), topBand, compact }
+  return { width: Math.round(width), height: Math.round(height), topBand, compact, shortWindow }
 }
 
 function optionPicture(
@@ -510,6 +512,7 @@ function FocusedSideBubbles({
   ui,
   uiLang,
   placedOptions,
+  connectedEdgeAngles,
   nodeWidth,
   nodeHeight,
   compactViewport,
@@ -524,6 +527,7 @@ function FocusedSideBubbles({
   ui: Chrome
   uiLang: string | undefined
   placedOptions: readonly PlacedSideBubble[]
+  connectedEdgeAngles: readonly number[]
   nodeWidth: number
   nodeHeight: number
   compactViewport: boolean
@@ -557,6 +561,7 @@ function FocusedSideBubbles({
     rimY: number
     anchorX: number
     anchorY: number
+    slotHeight: number
     side: 'right' | 'left'
     angleDeg: number
     ring: number
@@ -575,6 +580,7 @@ function FocusedSideBubbles({
       rimY,
       anchorX,
       anchorY,
+      slotHeight: 100,
       side,
       angleDeg: Math.round((angleRad * 180) / Math.PI),
       ring,
@@ -588,49 +594,115 @@ function FocusedSideBubbles({
     list.push(item)
     groups.set(key, list)
   }
-  const maxPerWing = Math.max(1, ...[...groups.values()].map((g) => g.length))
-  const wingGap = 4
-  const slotHeight = Math.max(
-    44,
-    Math.min(100, Math.floor((nodeHeight - Math.max(0, maxPerWing - 1) * wingGap) / maxPerWing)),
-  )
-  const pillHalfH = Math.floor(slotHeight / 2)
+
+  const EDGE_CLEARANCE_Y = 34
+  const bandsForWing = (side: 'right' | 'left'): Array<{ lo: number; hi: number }> => {
+    const blocked: Array<[number, number]> = []
+    for (const ang of connectedEdgeAngles) {
+      const cos = Math.cos(ang)
+      const onWing = side === 'right' ? cos > 0.85 : cos < -0.85
+      if (!onWing) continue
+      const edgeY = Math.max(0, Math.min(nodeHeight, ry + Math.sin(ang) * ry))
+      blocked.push([Math.max(0, edgeY - EDGE_CLEARANCE_Y), Math.min(nodeHeight, edgeY + EDGE_CLEARANCE_Y)])
+    }
+    if (blocked.length === 0) return [{ lo: 0, hi: nodeHeight }]
+    blocked.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    const merged: Array<[number, number]> = []
+    for (const [lo, hi] of blocked) {
+      const prev = merged[merged.length - 1]
+      if (!prev || lo > prev[1]) merged.push([lo, hi])
+      else if (hi > prev[1]) prev[1] = hi
+    }
+    const free: Array<{ lo: number; hi: number }> = []
+    let cursor = 0
+    for (const [lo, hi] of merged) {
+      if (lo - cursor >= 44) free.push({ lo: cursor, hi: lo })
+      cursor = Math.max(cursor, hi)
+    }
+    if (nodeHeight - cursor >= 44) free.push({ lo: cursor, hi: nodeHeight })
+    return free.length > 0 ? free : [{ lo: 0, hi: nodeHeight }]
+  }
 
   for (const group of groups.values()) {
-    group.sort((a, b) => a.anchorY - b.anchorY)
-    const minY = Math.min(pillHalfH, Math.round(nodeHeight / 2))
-    const maxY = Math.max(minY, nodeHeight - minY)
-    if (group.length === 1) {
-      group[0]!.anchorY = roundCoord(Math.max(minY, Math.min(maxY, group[0]!.anchorY)))
-      continue
-    }
-    const maxStep = (maxY - minY) / (group.length - 1)
-    const step = Math.min(slotHeight + wingGap, maxStep)
-    const origMean = group.reduce((sum, item) => sum + item.anchorY, 0) / group.length
-    for (let i = 1; i < group.length; i += 1) {
-      const prev = group[i - 1]!
-      const curr = group[i]!
-      if (curr.anchorY - prev.anchorY < step) {
-        curr.anchorY = prev.anchorY + step
-      }
-    }
-    const newMean = group.reduce((sum, item) => sum + item.anchorY, 0) / group.length
-    const shift = origMean - newMean
+    const side = group[0]!.side
+    const bands = bandsForWing(side)
+    const buckets = bands.map(() => [] as FocusedSlotLayout[])
     for (const item of group) {
-      item.anchorY = roundCoord(item.anchorY + shift)
+      let bestIdx = 0
+      let bestDist = Infinity
+      for (let b = 0; b < bands.length; b += 1) {
+        const band = bands[b]!
+        const dist =
+          item.anchorY < band.lo ? band.lo - item.anchorY : item.anchorY > band.hi ? item.anchorY - band.hi : 0
+        if (dist < bestDist) {
+          bestDist = dist
+          bestIdx = b
+        }
+      }
+      buckets[bestIdx]!.push(item)
     }
-    if (group[0]!.anchorY < minY) {
-      const pushDown = minY - group[0]!.anchorY
-      for (const item of group) item.anchorY = roundCoord(item.anchorY + pushDown)
-    }
-    const last = group[group.length - 1]!
-    if (last.anchorY > maxY) {
-      const pushUp = last.anchorY - maxY
-      for (const item of group) item.anchorY = roundCoord(item.anchorY - pushUp)
-    }
-    if (group[0]!.anchorY < minY) {
-      for (let i = 0; i < group.length; i += 1) {
-        group[i]!.anchorY = roundCoord(minY + i * maxStep)
+
+    for (let b = 0; b < bands.length; b += 1) {
+      const band = bands[b]!
+      const items = buckets[b]!
+      if (items.length === 0) continue
+      items.sort((a, bItem) => a.anchorY - bItem.anchorY)
+      const avail = band.hi - band.lo
+      let bandSlotH = 100
+      let bandGap = 4
+      if (items.length === 1) {
+        bandSlotH = Math.min(100, Math.max(44, Math.floor(avail)))
+        bandGap = 0
+      } else {
+        const withGap = (avail - (items.length - 1) * 4) / items.length
+        if (withGap >= 100) {
+          bandSlotH = 100
+          bandGap = 4
+        } else if (avail / items.length >= 90) {
+          bandSlotH = Math.min(100, Math.round((avail / items.length) * 100) / 100)
+          bandGap = 0
+        } else {
+          bandSlotH = Math.max(44, Math.floor((avail - (items.length - 1) * 4) / items.length))
+          bandGap = 4
+        }
+      }
+      for (const item of items) item.slotHeight = bandSlotH
+
+      const halfH = bandSlotH / 2
+      const minY = Math.min(band.lo + halfH, (band.lo + band.hi) / 2)
+      const maxY = Math.max(minY, band.hi - halfH)
+      if (items.length === 1) {
+        items[0]!.anchorY = roundCoord(Math.max(minY, Math.min(maxY, items[0]!.anchorY)))
+        continue
+      }
+      const maxStep = (maxY - minY) / (items.length - 1)
+      const step = Math.min(bandSlotH + bandGap, maxStep)
+      const origMean = items.reduce((sum, item) => sum + item.anchorY, 0) / items.length
+      for (let i = 1; i < items.length; i += 1) {
+        const prev = items[i - 1]!
+        const curr = items[i]!
+        if (curr.anchorY - prev.anchorY < step) {
+          curr.anchorY = prev.anchorY + step
+        }
+      }
+      const newMean = items.reduce((sum, item) => sum + item.anchorY, 0) / items.length
+      const shift = origMean - newMean
+      for (const item of items) {
+        item.anchorY = roundCoord(item.anchorY + shift)
+      }
+      if (items[0]!.anchorY < minY) {
+        const pushDown = minY - items[0]!.anchorY
+        for (const item of items) item.anchorY = roundCoord(item.anchorY + pushDown)
+      }
+      const last = items[items.length - 1]!
+      if (last.anchorY > maxY) {
+        const pushUp = last.anchorY - maxY
+        for (const item of items) item.anchorY = roundCoord(item.anchorY - pushUp)
+      }
+      if (items[0]!.anchorY < minY) {
+        for (let i = 0; i < items.length; i += 1) {
+          items[i]!.anchorY = roundCoord(minY + i * maxStep)
+        }
       }
     }
   }
@@ -644,6 +716,7 @@ function FocusedSideBubbles({
     return rx * Math.sqrt(Math.max(0, 1 - norm * norm))
   }
   for (const item of slotLayouts) {
+    const pillHalfH = item.slotHeight / 2
     const dyCenter = Math.abs(item.anchorY - ry)
     const dyClosest = Math.max(0, dyCenter - pillHalfH)
     const rimAtY = capsuleHalfW(dyCenter)
@@ -679,7 +752,8 @@ function FocusedSideBubbles({
         left: `${item.anchorX}px`,
         top: `${item.anchorY}px`,
         transform,
-      },
+        '--spatial-option-h': `${item.slotHeight}px`,
+      } as CSSProperties,
       side: item.side,
       angleDeg: item.angleDeg,
       ring: item.ring,
@@ -698,7 +772,6 @@ function FocusedSideBubbles({
             className="options spatial-options"
             aria-labelledby="options-label"
             data-count={count}
-            style={{ '--option-h': `${slotHeight}px` } as CSSProperties}
           >
             {options.map(({ option, index, title: said }, at) => {
               const target = asides[option.target] ?? null
@@ -1755,9 +1828,14 @@ function SpatialTreeCanvasInner({
   const cameraModeRef = useRef<CameraMode>(initialCameraMode)
   const programmaticCameraUntilRef = useRef(0)
 
-  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() => ({
+  const [viewportSize, setViewportSize] = useState<{
+    width: number
+    height: number
+    windowHeight: number
+  }>(() => ({
     width: DEFAULT_INITIAL_VIEWPORT.width,
     height: DEFAULT_INITIAL_VIEWPORT.height,
+    windowHeight: DEFAULT_INITIAL_VIEWPORT.windowHeight,
   }))
   const [cameraMode, setCameraModeState] = useState<CameraMode>(initialCameraMode)
   const [canvasReady, setCanvasReady] = useState(true)
@@ -1786,19 +1864,36 @@ function SpatialTreeCanvasInner({
     const readSize = () => {
       const rect = el.getBoundingClientRect()
       if (rect.width > 0 && rect.height > 0) {
-        return { width: Math.round(rect.width), height: Math.round(rect.height) }
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          windowHeight: window.innerHeight || Math.round(rect.height) + 92,
+        }
       }
       return null
     }
     const update = () => {
       const next = readSize()
-      if (next) setViewportSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next))
+      if (next)
+        setViewportSize((prev) =>
+          prev.width === next.width &&
+          prev.height === next.height &&
+          prev.windowHeight === next.windowHeight
+            ? prev
+            : next,
+        )
     }
     const onWindowResize = () => {
       const next = readSize()
       if (!next) return
       flushSync(() => {
-        setViewportSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next))
+        setViewportSize((prev) =>
+          prev.width === next.width &&
+          prev.height === next.height &&
+          prev.windowHeight === next.windowHeight
+            ? prev
+            : next,
+        )
       })
     }
     update()
@@ -1829,8 +1924,14 @@ function SpatialTreeCanvasInner({
   }, [initialNodePayload.node, activeNodeId, editMode, lang, topology.nodes])
 
   const focusedBox = useMemo(
-    () => computeFocusedBox(viewportSize.width, viewportSize.height, activeHasSideBubbles),
-    [viewportSize.width, viewportSize.height, activeHasSideBubbles],
+    () =>
+      computeFocusedBox(
+        viewportSize.width,
+        viewportSize.height,
+        viewportSize.windowHeight,
+        activeHasSideBubbles,
+      ),
+    [viewportSize.width, viewportSize.height, viewportSize.windowHeight, activeHasSideBubbles],
   )
 
   const focusedZoom = 1
@@ -1926,6 +2027,20 @@ function SpatialTreeCanvasInner({
     })
   }, [worldPositions, activeNodeId, activeNodeDetail, editMode, lang, connectedCentersByNode])
 
+  const activeConnectedEdgeAngles = useMemo(() => {
+    const box = worldPositions.get(activeNodeId)
+    if (!box) return [] as readonly number[]
+    const cx = box.x + box.width / 2
+    const cy = box.y + box.height / 2
+    const angles: number[] = []
+    for (const point of connectedCentersByNode.get(activeNodeId) ?? []) {
+      const dx = point.x - cx
+      const dy = point.y - cy
+      if (Math.hypot(dx, dy) > 1e-3) angles.push(Math.atan2(dy, dx))
+    }
+    return angles
+  }, [worldPositions, activeNodeId, connectedCentersByNode])
+
   const focusedNodeElement = useMemo<ReactNode>(() => {
     if (!activeNodeDetail) return null
     const node = activeNodeDetail.node
@@ -1972,6 +2087,7 @@ function SpatialTreeCanvasInner({
           ui={ui}
           uiLang={uiLang}
           placedOptions={activePlacedSideBubbles}
+          connectedEdgeAngles={activeConnectedEdgeAngles}
           nodeWidth={focusedBox.width}
           nodeHeight={focusedBox.height}
           compactViewport={focusedBox.compact}
@@ -2026,6 +2142,7 @@ function SpatialTreeCanvasInner({
     initialOpenAside,
     initialOpenAsideUnbuttoned,
     activePlacedSideBubbles,
+    activeConnectedEdgeAngles,
     startAgainTarget,
     handleFollowLocal,
     handleStartAgain,
@@ -2678,7 +2795,10 @@ function SpatialTreeCanvasInner({
       <div
         className={cn(
           'spatial-hud pointer-events-auto absolute left-3 z-30',
-          cameraMode === 'focused' && viewportSize.width >= 792 && viewportSize.width < 1560
+          cameraMode === 'focused' &&
+            viewportSize.width >= 792 &&
+            viewportSize.width < 1560 &&
+            viewportSize.height - (focusedBox.topBand + focusedBox.height + (focusedBox.shortWindow ? 78 : 111)) < 48
             ? 'bottom-[70px]'
             : cameraMode === 'focused' && viewportSize.width < 792
               ? 'bottom-2'
@@ -2805,6 +2925,7 @@ export function SpatialTreeCanvas(props: SpatialTreeCanvasProps) {
     const box = computeFocusedBox(
       DEFAULT_INITIAL_VIEWPORT.width,
       DEFAULT_INITIAL_VIEWPORT.height,
+      DEFAULT_INITIAL_VIEWPORT.windowHeight,
       localNode.optionCount > 0 || Boolean(props.editable),
     )
     const rawX = Math.round(activeItem.x * SPATIAL_WORLD_SCALE)
