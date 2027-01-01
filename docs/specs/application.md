@@ -1,13 +1,13 @@
-# Application Contracts — ELSA-Decisiontree V2
+# Application Contracts — ELSA-Decisiontree V2.1
 
-> Status: FROZEN — 2026-12-29 (Version 2 clean-slate foundation, issue #281)
-> Companion V2 specifications:
+> Status: FROZEN — 2027-01-01 (Version 2.1 refinement, issue #306; builds on Version 2 clean-slate foundation, issue #281)
+> Companion specifications:
 > - Knowledge graph data format: `docs/specs/tree-format.md` (`elsa-graph/1`)
 > - Labs, multi-lab collaboration logos & overview discovery: `docs/specs/labs-and-discovery.md` *(owned by #282)*
-> - Design system, Tailwind v4, Radix/shadcn & Motion Primitives: `docs/specs/design-system.md` *(owned by #283)*
+> - Design system, Tailwind v4, Radix/shadcn, Motion Primitives & V2.1 Start-Page-grade surfaces: `docs/specs/design-system.md` *(owned by #283, extended by #306)*
 > - Historical Version 1 contracts & ADRs: git branch `version-1.x` and `docs/adrs/v1-archive/`
 
-This document freezes the runtime architecture, module seams, TypeScript contracts, URL grammar, cross-tree navigation semantics, Starting Page, scrollable Bubble View, parametric Fourier bubble generator, Graph Canvas View, security/privacy boundaries, findability contracts, and formal verification model for **ELSA-Decisiontree Version 2**.
+This document freezes the runtime architecture, module seams, TypeScript contracts, URL grammar, seamless cross-tree navigation semantics, Starting Page, V2.1 three-zone Bubble interior, parametric Fourier bubble generator, Unified Seamless Spatial Canvas, conflict-free side-bubble placement, consistent header & context-aware back navigation, security/privacy boundaries, findability contracts, and formal verification model for **ELSA-Decisiontree Version 2.1**.
 
 ---
 
@@ -64,10 +64,12 @@ export interface Store {
   publishedIds(): TreeId[]
   /** Public Author display names in first-joined order (never Administrator, never emails); [] if not served. */
   authors(id: string): string[]
-  /** Live cross-tree target lookup against servable published Trees ONLY. Never throws or leaks hidden Trees. */
+  /** Live cross-tree target lookup against servable published Trees ONLY (includes safe ExternalThemePreview when available). Never throws or leaks hidden Trees. */
   resolveCrossTreeTarget(ref: { treeId: TreeId; nodeId: NodeId }): CrossTreeResolution
-  /** Lightweight public GraphTopology projection for a servable published Tree, or null if not served. */
+  /** Lightweight full-fidelity GraphTopology projection for a servable published Tree, or null if not served. */
   graphTopology(id: string): GraphTopology | null
+  /** Single-Node detail payload (Node + its option asides + resolved externalTargets) for zero-reload Spatial Canvas zoom-in; null if hidden/unknown. */
+  nodeDetail(treeId: string, nodeId: string): Promise<NodeDetailPayload | null>
   /** Published Trees refused at startup due to blocking validation errors. */
   refused(): Refused[]
   /** Updates the in-memory served set atomically on publish, unpublish, delete, or live autosave. */
@@ -95,20 +97,18 @@ export interface Store {
   - Language = requested `?lang` if in `CHROME_LANGUAGES`, otherwise `'en'`.
   - `<html lang>` is set to that chrome language.
 
-### 3.2 New V2 Chrome Keys (`en` and `nl`)
+### 3.2 V2 / V2.1 Chrome Keys (`en` and `nl`)
 
-In addition to retained core keys (sources, options, images, enlarge, close, credit, share, copied, copyFailed, disclaimer, auth/editor chrome), V2 freezes these exact `Chrome` keys:
+In addition to retained core keys (sources, options, images, enlarge, close, credit, share, copied, copyFailed, disclaimer, auth/editor chrome), V2.1 freezes these exact `Chrome` keys (and **retires** V2's popup-only `crossTreeConfirmTitle`, `crossTreeConfirmBody`, `crossTreeContinue` and two-mode toggle `bubbleView`, `graphView`, `graphViewSwitch`):
 
 | Key | Type | English (`en`) | Dutch (`nl`) |
 |---|---|---|---|
+| `brandTitle` | `string` | `"ELSA Decisiontree"` | `"ELSA Decisiontree"` |
+| `back` | `string` | `"Back"` | `"Terug"` |
+| `backTo` | `(destination: string) => string` | `` `Back to ${destination}` `` | `` `Terug naar ${destination}` `` |
 | `startTree` | `string` | `"Start tree"` | `"Start boom"` |
-| `crossTreeConfirmTitle` | `string` | `"Leave this decision tree?"` | `"Deze beslisboom verlaten?"` |
-| `crossTreeConfirmBody` | `(targetTreeTitle: string) => string` | `` `You will move to a different decision tree (${targetTreeTitle}), but you can always go back.` `` | `` `U gaat naar een andere beslisboom (${targetTreeTitle}), maar u kunt altijd terug.` `` |
-| `crossTreeContinue` | `string` | `"Continue"` | `"Doorgaan"` |
 | `crossTreeUnavailable` | `string` | `"External tree unavailable"` | `"Externe boom niet beschikbaar"` |
 | `crossTreeRelationHint` | `(targetTreeTitle: string) => string` | `` `Opens another decision tree: ${targetTreeTitle}` `` | `` `Opent een andere beslisboom: ${targetTreeTitle}` `` |
-| `bubbleView` | `string` | `"Bubble view"` | `"Bubbelweergave"` |
-| `graphView` | `string` | `"Graph view"` | `"Grafiekweergave"` |
 | `fitGraph` | `string` | `"Fit whole graph"` | `"Hele grafiek tonen"` |
 | `centerCurrentNode` | `string` | `"Center current step"` | `"Huidige stap centreren"` |
 | `toggleMinimap` | `string` | `"Toggle minimap"` | `"Minikaart tonen/verbergen"` |
@@ -134,7 +134,7 @@ In addition to retained core keys (sources, options, images, enlarge, close, cre
 | `chooseExternalNode` | `string` | `"Choose a step in that tree"` | `"Kies een stap in die boom"` |
 | `noExternalTrees` | `string` | `"No other published trees available."` | `"Geen andere gepubliceerde bomen beschikbaar."` |
 
-*(Labs and multi-facet overview filter chrome keys are frozen in `docs/specs/labs-and-discovery.md`.)*
+*(Note: `siteTitle` (`"ELSA decision trees"` / `"ELSA-beslisbomen"`) remains dedicated to `<title>` metadata and `llms.txt` H1 so findability contracts stay byte-identical; `brandTitle` (`"ELSA Decisiontree"`) is the clickable top-left header wordmark across all routes. Labs and multi-facet overview filter chrome keys remain frozen in `docs/specs/labs-and-discovery.md`.)*
 
 ---
 
@@ -146,9 +146,10 @@ In addition to retained core keys (sources, options, images, enlarge, close, cre
 |---|---|
 | `GET /` | Public Overview of published Trees (multi-facet query params `?q=&creator=&lab=&contentLang=&tag=` in `docs/specs/labs-and-discovery.md`, plus `?lang=<chromeLang>`). |
 | `GET /<tree-id>` | If `manifest.startPage` is **present**: `200 OK` rendering the non-bubble Starting Page (`<StartPage />`). If `startPage` is **absent**: `307 Temporary Redirect` to `/<tree-id>/<root>` (preserving non-default `?lang`). `307` (never `301`/`308`) ensures browsers never cache a permanent redirect if the creator later enables `startPage`. |
-| `GET /<tree-id>/<node-id>` | Always `200 OK` rendering that exact Node directly (bypasses `startPage` even when enabled). Default `?view` is `'bubble'`; `?view=graph` opens Graph Canvas View centered/highlighted on `<node-id>`. Optional `?lang=<tag>` selects content language; optional `?trail=...` carries back-navigation history. |
+| `GET /<tree-id>/<node-id>` | Always `200 OK` opening the Unified Spatial Canvas zoomed directly into `<node-id>` (`cameraMode: 'focused'`, bypassing `startPage` even when enabled). Optional `?lang=<tag>` selects content language; optional `?trail=...` carries back-navigation history. Legacy `?view=graph` bookmarks are tolerated gracefully by initializing the camera in `overview` state, though no UI control emits `?view=graph`. |
 | `GET /<tree-id>/tree.json` | Byte-identical published `elsa-graph/1` file (Section 15). |
-| `GET /<tree-id>/graph.json` | Lightweight `GraphTopology` JSON for Graph Canvas View (Section 5.3). |
+| `GET /<tree-id>/graph.json` | Lightweight full-fidelity `GraphTopology` JSON for the Unified Spatial Canvas (Section 5.3). |
+| `GET /<tree-id>/node.json?id=<node-id>` | On-demand single-Node `NodeDetailPayload` (full description, Sources, Explainers, Images, option asides, and live external targets) for zero-reload zoom-in transitions inside `<SpatialTreeCanvas />` (Section 5.3). |
 | `GET /<tree-id>/images/<file>` | Image file referenced by a Node or `startPage.image` of the published Tree. |
 | `GET /<tree-id>/theme/<file>` | Theme file referenced by `manifest.theme` of the published Tree. |
 | `GET /schemas/elsa-graph-1.json` | Published JSON Schema (MIT licence). |
@@ -174,7 +175,7 @@ Any Tree directory named after a reserved word is refused at import and startup 
   - Non-default language: `https://<origin>/<tree-id>?lang=<tag>`
 - **One-click Share / Copy Link button:**
   - Present in the chrome bar of every Node page AND every Starting Page.
-  - Copies the clean unique canonical URL above — **never** includes `?trail=` and **never** includes `?view=graph`.
+  - Copies the clean unique canonical URL above — **never** includes `?trail=`, `?view=`, or `?from=`.
   - Writes via `navigator.clipboard.writeText(url)` with instant tactile confirmation (`copied`, announced in `aria-live="polite"`); falls back cleanly to an inline selectable URL field (`copyFailed`) if clipboard access is blocked.
 
 ### 4.4 Cross-Tree Trail Grammar (`?trail=`)
@@ -190,6 +191,22 @@ To support seamless back-navigation across Trees without cookies or server-side 
 ### 4.5 Language Rewrite and Request Path Header (`src/proxy.ts`)
 
 `next.config.ts` rewrites incoming requests internally into the `[lang]` route segment from `?lang` (using a sentinel segment when `?lang` is absent) so the App Router passes the requested language cleanly to Server Components and layouts. `src/proxy.ts` records the original public pathname + search on `x-elsa-request-path` (overwriting any client-supplied value) and attaches `ADMIN_HEADERS` to every `/admin` response.
+
+### 4.6 Consistent Header Bar and Context-Aware Page Back Button (`src/navigation/back-context.ts`)
+
+Authoritative ADR: `docs/adrs/ADR-306-consistent-header-and-back-navigation.md` and `docs/specs/design-system.md` Section 10.
+
+- **One consistent thicker Start-Page-grade header across every route** (`/`, `/<tree-id>`, `/<tree-id>/<node-id>`, `/admin`, `/admin/account`, `/admin/accounts`, `/admin/labs`, `/admin/new`, `/admin/trees/*`, `/admin/preview/*`, and `<LoginPage />`):
+  - **Top-left:** clickable brand link (`ELSA Decisiontree`, `data-brand-home=""`) routing to `/` (preserving non-default chrome `?lang`). On Tree pages, the Tree's `<Logo />` / Tree title sits to the right of a subtle hairline divider. **Zero** back arrow inside `<header>`.
+  - **Authenticated navigation:** Every signed-in header (admin and non-admin alike) includes an explicit `Editor` (`/admin`) dashboard link beside `Account` (`/admin/account`), admin-only `Accounts` (`/admin/accounts`) and `Labs` (`/admin/labs`), and `Website` (`/`), guaranteeing non-admin users on `/admin/account` an intuitive one-click return to `/admin`.
+  - **Outer-right coloured Logout (`data-logout-button=""`):** Whenever signed in, `<LogoutButton />` is strictly the **final element on the outer right edge** of `<header>`, styled as a distinct danger-tinted pill (`bg-elsa-wash-danger border-elsa-danger/35 text-elsa-danger-read`, WCAG AA contrast).
+- **Separate page top-left context-aware Back button (`<PageBackButton />`, `data-page-back=""`):**
+  - Mounted **outside `<header>`** in the **page top-left** on all sub-pages (absent on `/` and `/admin` root entry pages).
+  - Backed by the pure module `src/navigation/back-context.ts` (`sanitizeReturnPath`, `withFromParam`, `resolvePageBackTarget`):
+    - Rejects non-relative URLs (`//`, protocols, backslashes, control chars), `/admin/api/**`, and same-pathname language-switch self-loops.
+    - Enforces route-context boundaries: on `/admin/**` sub-pages (`account`, `accounts`, `labs`, `new`, `trees/*`), only `/admin/**` return paths are accepted (so editor/account users return to their previous editor step or `/admin` and are **never** unexpectedly kicked back to the public website `/`).
+    - Propagates `?from=<encoded-current-path>` on admin/editor sub-page navigation links so Back works deterministically across refreshes, language toggles, and zero-JS browsers.
+    - On public Tree Canvas pages (`/<tree-id>/<node-id>`), prioritizes live `?trail=` ancestor -> Starting Page (at `root` when enabled) -> validated public previous path (e.g. filtered Overview) -> `/` overview fallback.
 
 ---
 
@@ -215,6 +232,16 @@ export interface Relation {
   readonly target: RelationTarget
 }
 
+export interface ExternalThemePreview {
+  readonly background: string
+  readonly surface: string
+  readonly text: string
+  readonly accent: string
+  readonly 'accent-secondary': string
+  readonly onAccent: string
+  readonly onAccentSecondary: string
+}
+
 export type CrossTreeResolution =
   | {
       readonly status: 'available'
@@ -224,6 +251,7 @@ export type CrossTreeResolution =
       readonly nodeTitle: LocalisedText
       readonly languages: readonly LanguageTag[]
       readonly defaultLanguage: LanguageTag
+      readonly themeColours: ExternalThemePreview
     }
   | {
       readonly status: 'unavailable'
@@ -315,11 +343,18 @@ export type DraftNode = StepNode | TerminalNode | ExplanationNode | DraftEmptyNo
 
 `openTree(dir, { draft: true })` returns `Draft` (adding `advisory: Violation[]`, `referrers(id: NodeId): NodeId[]`, and draft `imagePath` allowing unattached uploads in the Editor).
 
-### 5.3 Lightweight Graph Topology Projection (`GET /<tree-id>/graph.json` & Admin Draft Equivalent)
+### 5.3 Full-Fidelity Lazy Graph Topology (`GET /<tree-id>/graph.json`) & Single-Node Detail Seam (`GET /<tree-id>/node.json`)
 
-To guarantee Graph Canvas View never preloads full descriptions, Sources, Explainers, or hundreds of full-resolution images:
+To render the entire Tree in full visual fidelity on the Unified Spatial Canvas without ever preloading 10,000-character descriptions, Sources, Explainers, or hundreds of full-resolution image blobs up front:
 
 ```ts
+export interface GraphTopologyOption {
+  readonly index: number
+  readonly target: NodeId
+  readonly title: LocalisedText
+  readonly mainImageFile?: string
+}
+
 export interface GraphTopologyNode {
   readonly id: NodeId
   readonly kind: 'step' | 'terminal' | 'draft-empty'
@@ -327,25 +362,39 @@ export interface GraphTopologyNode {
   readonly position?: CanvasPosition
   readonly terminalLabel?: LocalisedText
   readonly optionCount: number
+  readonly options: readonly GraphTopologyOption[]
   readonly hasMainImage: boolean
+  readonly mainImageFile?: string
+  readonly mainImageDescription?: LocalisedText
 }
+
+export type GraphTopologyExternalTarget =
+  | {
+      readonly kind: 'external'
+      readonly treeId: TreeId
+      readonly nodeId: NodeId
+      readonly ref: `${TreeId}:${NodeId}`
+      readonly status: 'available'
+      readonly treeTitle: LocalisedText
+      readonly nodeTitle: LocalisedText
+      readonly languages: readonly LanguageTag[]
+      readonly defaultLanguage: LanguageTag
+      readonly themeColours: ExternalThemePreview
+    }
+  | {
+      readonly kind: 'external'
+      readonly treeId: TreeId
+      readonly nodeId: NodeId
+      readonly ref: `${TreeId}:${NodeId}`
+      readonly status: 'unavailable'
+    }
 
 export interface GraphTopologyEdge {
   readonly id: string // deterministic `${source}:${index}`
   readonly source: NodeId
   readonly index: number
   readonly label: LocalisedText
-  readonly target:
-    | { readonly kind: 'local'; readonly nodeId: NodeId }
-    | {
-        readonly kind: 'external'
-        readonly treeId: TreeId
-        readonly nodeId: NodeId
-        readonly ref: string
-        readonly status: 'available' | 'unavailable'
-        readonly treeTitle?: LocalisedText
-        readonly nodeTitle?: LocalisedText
-      }
+  readonly target: { readonly kind: 'local'; readonly nodeId: NodeId } | GraphTopologyExternalTarget
 }
 
 export interface GraphTopology {
@@ -360,15 +409,25 @@ export interface GraphTopology {
   readonly nodes: readonly GraphTopologyNode[]
   readonly edges: readonly GraphTopologyEdge[]
 }
+
+export interface NodeDetailPayload {
+  readonly format: 'elsa-graph-node/1'
+  readonly treeId: TreeId
+  readonly node: Node | DraftNode
+  readonly asides: Readonly<Record<NodeId, ExplanationNode>>
+  readonly externalTargets: Readonly<Record<string, CrossTreeResolution>>
+}
 ```
 
-- **Included Nodes:** All non-explanation Nodes (`step`, `terminal`, and `draft-empty` in drafts) in file order. `explanation` Nodes (side-bubbles) are excluded from the main canvas graph; `optionCount` reports how many side-bubbles attach to each Node.
-- **Public endpoint (`GET /<tree-id>/graph.json`):**
+- **Included Nodes & Lazy Images:** All non-explanation Nodes (`step`, `terminal`, and `draft-empty` in drafts) in file order. `explanation` Nodes remain excluded from the top-level node list; each host Node's `options` array supplies lightweight side-bubble titles and optional relative `mainImageFile` filenames rendered lazily (`loading="lazy" decoding="async"`). Full descriptions, Sources, Explainers, secondary Carousel images, and `explanation` Node bodies are excluded from `graph.json`.
+- **Public topology endpoint (`GET /<tree-id>/graph.json`):**
   - Serves `GraphTopology` for servable published Trees only; returns `404` for hidden, refused, or unknown Trees.
   - Headers: `Content-Type: application/json; charset=utf-8`, `Cache-Control: public, max-age=60`, `Access-Control-Allow-Origin: *`, `X-Content-Type-Options: nosniff`. Never sets a cookie.
-- **Admin endpoint (`GET /admin/api/trees/<tree-id>/graph`):**
-  - Requires authenticated session + `'read'` permission on `<tree-id>`.
-  - Returns the identical `GraphTopology` shape projected from `draft.json` (with `ADMIN_HEADERS: noindex, no-store`), so `<GraphCanvas />` uses one single data contract across Public View, Preview, and Editor.
+- **Public on-demand Node detail endpoint (`GET /<tree-id>/node.json?id=<node-id>`):**
+  - Serves `NodeDetailPayload` for any servable published Tree's non-explanation Node (returning `404` for hidden, refused, or unknown Trees or missing/invalid `id`), using the same public cacheable zero-cookie JSON headers. Initial SSR load of `/<tree-id>/<node-id>` passes `initialNodePayload` directly as props so first paint requires zero extra fetch; clicking another Node on the canvas fetches `node.json?id=<target>` lazily and caches it in memory.
+- **Admin draft equivalents (`GET /admin/api/trees/<tree-id>/graph` & `GET /admin/api/trees/<tree-id>/nodes/<node-id>`):**
+  - Require authenticated session + `'read'` permission on `<tree-id>` and carry `ADMIN_HEADERS` (`noindex, nofollow`, `no-store`).
+  - Emit the identical `GraphTopology` and `NodeDetailPayload` contracts from `draft.json`, so `<SpatialTreeCanvas />` operates over one unified data interface across Public View, Preview, and Editor.
 
 ### 5.4 Read-Only External Target Picker API (Editor Cross-Tree Chooser)
 
@@ -406,46 +465,48 @@ Used by the Tree Editor's relation target chooser (#291) so any creator can link
 
 - **Presentation:** A spacious, non-bubble editorial cover layout at `/<tree-id>` (not enclosed in a Bubble or Fourier contour; natural document vertical scroll; comfortable reading measure ~65–72ch).
 - **Content hierarchy:**
-  1. Chrome bar: back-to-overview button, Tree logo (from Theme), public Author mention, language switcher, **one-click Share / Copy Link button** copying `/<tree-id>` (with non-default `?lang`), and `Editor` button.
+  1. Unified thicker header bar (`ADR-306`): clickable `ELSA Decisiontree` brand link (`/`), Tree logo (from Theme), public Author mention, language switcher, **one-click Share / Copy Link button** copying `/<tree-id>` (with non-default `?lang`), and `Editor` button — with the separate context-aware `<PageBackButton />` placed cleanly at page top-left below the header.
   2. Optional cover image (`startPage.image`), clickable to open Enlarged View displaying accessible `description` and mandatory `credit`.
   3. Large editorial display title (`startPage.title`), participating Lab/Author attribution.
   4. Scrollable rich-text introduction (`startPage.description`), supporting the CommonMark subset and optional portalled Explainer popovers (`startPage.explainers`).
   5. **Exactly one primary CTA button** displaying `startPage.buttonLabel[lang]` when provided, or chrome `startTree` (*"Start tree"* / *"Start boom"*) when omitted. Clicking enters `/<tree-id>/<root>` (preserving non-default `?lang`).
   6. Permanent *"not legal advice"* disclaimer footer.
 - **Theming:** Styled with the Tree's Theme (`--elsa-*` colours, custom fonts, optional background image + opacity).
-- **Direct Node bypass:** Opening `/<tree-id>/<node-id>` directly always opens that Node's Individual Bubble View and never redirects back to the Starting Page.
+- **Direct Node bypass:** Opening `/<tree-id>/<node-id>` directly always opens the Unified Spatial Canvas zoomed straight onto that Node (`cameraMode: 'focused'`) and never redirects back to the Starting Page.
 
 ---
 
-## 7. Individual Bubble View, Scrollable Content, and Unbounded Relations
+## 7. Focused Node Bubble Interior, Bigger Main Text Box, and Unbounded Relations
 
-### 7.1 Bounded Scrollable Bubble & Side-Bubble Overlay Interior
+Authoritative ADR: `docs/adrs/ADR-281-scroll-limits-and-bubble-interior.md`.
 
-V2 retires V1's brittle "zero scroll anywhere / minimum-size notice" constraint in favour of clean, predictable internal scrolling:
+### 7.1 V2.1 Three-Zone Flex Bubble & Side-Bubble Overlay Interior
 
-- **Bubble shell (`<BubbleShape />`):** Renders the Node inside either the classic round circle/pill (default) or the parametric Fourier thought-bubble SVG (`theme.bubbleShape`, Section 8).
-- **Scrollable interior (`data-scroll-body="true"`):**
-  - Placed strictly inside the Bubble's safe content bounds (`safeInsetPct` when Fourier shape is active).
-  - Contains: main image (`images[0]`, clickable for Enlarged View), Node `title`, rich-text `description` (up to 10,000 chars), and inline **Sources** (`Sources` / `Bronnen`, grouped/labelled by `legal`, `case-law`, `literature`, links opening in a new tab).
-  - Smooth vertical overflow scrolling with `tabIndex={0}` for keyboard scrolling and subtle top/bottom overflow fade masks indicating additional content.
+Inside `<BubbleShape />`'s safe content area (`safeInsetPct` when Fourier shape is active, or the circular inscribed box by default) — and inside every Side-Bubble Overlay — `<Interior />` renders a strict vertical three-zone flex column (`display: flex; flex-direction: column; height: 100%; min-height: 0;`) giving the main text box maximum vertical room in **both normal reader view and Editor view**:
+
+1. **Top Zone (`shrink-0`, `data-bubble-zone="top"`):**
+   - Pinned cleanly at the top edge: compact **main image** (`images[0]`, `<= 14%` of interior height on desktop, clickable for Enlarged View; collapses cleanly with zero empty spacer void when a public Node has no images) immediately above the **Node `title`** (`<h1>` in Bubble, `<h2>` link in Overlay, or inline title `<Field>` in Editor).
+2. **Middle Zone (`flex-1 min-h-0`, `data-bubble-zone="middle"`, `data-description-box=""`, `data-scroll-body="true"`):**
+   - Claims **all remaining vertical height** between top and bottom zones in both normal view and Editor view.
+   - Smooth independent vertical scroll (`overflow-y: auto; overscroll-behavior: contain; tabIndex={0}`) with subtle top/bottom overflow fade cues; in Editor mode, the description `<Field>` / `<textarea>` stretches to `height: 100%` of the middle zone with no artificial 8-line cap.
+   - Marked with `data-scroll-body="true"` (and React Flow's `nowheel`/`nodrag` isolation) so scrolling inside a long description scrolls text smoothly and never accidentally triggers Spatial Canvas zoom-out (Section 9.2).
+3. **Bottom Zone (`shrink-0 mt-auto`, `data-bubble-zone="bottom"`):**
+   - Inline **Sources** (`Sources` / `Bronnen`, grouped/labelled by `legal`, `case-law`, `literature`, links opening in a new tab, plus Editor `add-source` control) pinned cleanly at the bottom edge of the Bubble interior (with bounded `max-height` + internal scroll for huge source lists so Zone 2 always retains `>= 45%` of interior height; collapses cleanly when empty on public pages).
+   - **Carousel & Enlarged View:** Secondary images (`images[1..]`) sit cleanly as a horizontal strip anchored below the Bubble's lower rim without stealing middle-zone height (`description` is `alt`, `credit` is accessible description). Clicking any image opens the Enlarged View modal showing full image, description, and complete `credit`.
 - **Portalled Explainer popovers:**
-  - Every `[words](#id)` mark renders an interactive trigger (`hover`, `focus`, and `tap`/click) whose Radix Popover/Tooltip renders inside a **React Portal** at the document root.
-  - Because popovers are portalled, the Bubble's scroll container and Fourier SVG contour can **never** clip an open Explainer popover.
+  - Every `[words](#id)` mark renders an interactive trigger (`hover`, `focus`, and `tap`/click) whose Radix Popover renders inside a **React Portal** at the document root (`z-40`), so scroll containers and Fourier SVG contours can **never** clip an open Explainer popover.
 - **Side-Bubble Overlays (`options`):**
-  - Option buttons display beside the Bubble (collapsing cleanly on narrow mobile viewports) with each target `explanation` Node's main image and title.
-  - Clicking an Option opens the `explanation` Node in an accessible Radix Dialog/Overlay containing its main image, title, **scrollable** rich-text description (`data-scroll-body="true"`), Sources, Explainers, and Carousel — closed by its close button, `Escape`, or backdrop click without changing the URL.
-- **Carousel & Enlarged View:**
-  - Secondary images (`images[1..]`) appear as a horizontal strip at the Bubble's lower edge with no visible caption under thumbnails (`description` is `alt`, `credit` is accessible description).
-  - Clicking any image (main image, Carousel thumbnail, or Starting Page cover image) opens the Enlarged View modal showing the full image, accessible description, and complete `credit`.
+  - Placed automatically around the host Node in unobstructed angular sectors by `placeSideBubbles()` (`src/tree/side-bubble-placement.ts`, Section 9.3) so they never collide with incoming or outgoing relationship lines.
+  - Clicking an Option opens the `explanation` Node in an accessible Radix Dialog/Overlay sharing the exact same three-zone `<Interior />` layout — closed by its close button, `Escape`, or backdrop click without changing the URL.
 
-### 7.2 Unbounded Named Relation Tray
+### 7.2 Unbounded Named Relations & Target-Tree-Coloured External Links
 
-- Replaces V1's fixed 2–5 Answer row with a responsive, spring-animated relation tray below the Bubble accommodating **any number** of outgoing `relations` (1, 2, 5, 12, 25+):
+- Outgoing `relations` (unbounded: 1, 2, 5, 12, 25+) appear both as **visible labelled relationship lines** radiating in the creator's dragged directions on the Unified Spatial Canvas AND as accessible relation controls anchored to the focused Node:
   - Displays each relation's localised `label` text cleanly, with an accessible label combining the relation label and target title.
-  - **Local relations (`target.kind === 'local'`):** Navigate immediately to `/<tree-id>/<targetNodeId>?trail=<updatedTrail>` (plus non-default `&lang`).
-  - **Available external relations (`target.kind === 'external'`, `status === 'available'`):** Carry a subtle external-portal icon and hint (`crossTreeRelationHint`); clicking opens `<CrossTreeConfirmDialog />` (Section 10).
-  - **Unavailable external relations (`status === 'unavailable'`):** Rendered as a disabled button (`disabled`, `aria-disabled="true"`) carrying the `crossTreeUnavailable` badge — never a broken link or 404.
-- **Terminal Node:** Shows the `terminal.label` badge and a `"Start again"` button leading back to `/<tree-id>` (when `startPage` is enabled) or `/<tree-id>/<root>` (when disabled), clearing the Trail.
+  - **Local relations (`target.kind === 'local'`):** Smoothly pan & zoom along the relationship line to `<targetNodeId>` inside `<SpatialTreeCanvas />`, updating URL (`/<tree-id>/<targetNodeId>?trail=<updatedTrail>` plus non-default `&lang`).
+  - **Available external relations (`target.kind === 'external'`, `status === 'available'`):** Styled in **the target external Tree's own colour scheme** (`ExternalThemePreview`, Section 10.1) displaying both the relation label and the target Tree's localised title + `ArrowSquareOut` icon (`crossTreeRelationHint`); clicking performs a **seamless live-verified cross-tree jump with NO confirmation popup**.
+  - **Unavailable external relations (`status === 'unavailable'`):** Rendered as a disabled control (`disabled`, `aria-disabled="true"`) carrying the `crossTreeUnavailable` badge — never a broken link or 404.
+- **Terminal Node:** Shows the `terminal.label` badge and a `"Start again"` control leading back to `/<tree-id>` (when `startPage` is enabled) or `/<tree-id>/<root>` (when disabled), clearing the Trail.
 
 ### 7.3 Viewport & Overflow Guarantee
 
@@ -517,74 +578,134 @@ export function generateBubbleShape(
 
 ---
 
-## 9. Knowledge Graph Canvas View (`<GraphCanvas />`)
+## 9. Unified Seamless Spatial Canvas (`<SpatialTreeCanvas />`) & Conflict-Free Side-Bubble Placement
 
-- **Library & SSR seam:** Built on `@xyflow/react` (MIT) strictly inside a `'use client'` module boundary with zero SSR/hydration errors, paired with a deterministic cycle-safe automatic layout engine (`@dagrejs/dagre` or `elkjs`) for any Node lacking persisted `position`.
-- **Data source:** Consumes `GraphTopology` (`GET /<tree-id>/graph.json` on public pages; `GET /admin/api/trees/<tree-id>/graph` in Preview and Editor) — never loads full descriptions or full-resolution images up front.
-- **Visual elements:**
-  - **Graph Nodes:** Styled with the Tree's `--elsa-*` palette, custom fonts, and classic circle or miniature Fourier `BubbleShape` silhouette; displays Node title, kind badge (step / terminal), optional side-bubble count badge (`optionCount > 0`), and a crisp highlight ring on `activeNodeId`.
-  - **Named Relation Edges:** Directed connectors carrying the localised `relation.label` string as a legible pill label. Cyclic edges and parallel edges between two nodes route cleanly without hiding labels.
-  - **Cross-Tree Portals:** External targets (`target.kind === 'external'`) render as distinct portal nodes (displaying target Tree title + target Node title for `'available'`, or muted dashed `crossTreeUnavailable` badge for `'unavailable'`). Clicking an available portal triggers `<CrossTreeConfirmDialog />` (Section 10).
-- **Controls:** Mouse/trackpad pan & drag, wheel/pinch zoom, floating controls for Zoom In, Zoom Out, Fit Whole Graph, Center on Current Node, toggleable MiniMap, and quick in-graph step search jump.
-- **Bubble / Graph View Toggle:** Segmented switch in the Tree chrome bar (`bubbleView` / `graphView`) synced with `?view=graph`. Switching from Bubble View centers/highlights the current Node on the canvas; clicking a local Node on the canvas switches to Individual Bubble View at `/<tree-id>/<node-id>` (preserving Trail).
-- **Reusable Editor Seam (`GraphCanvasProps`):**
-  ```ts
-  export interface GraphCanvasProps {
-    topology: GraphTopology
-    lang: string
-    activeNodeId: NodeId
-    editable?: boolean
-    onNodeSelect: (nodeId: NodeId) => void
-    onExternalPortalSelect?: (edge: Extract<GraphTopologyEdge['target'], { kind: 'external' }>) => void
-    onNodePositionCommit?: (nodeId: NodeId, position: CanvasPosition) => void
-  }
-  ```
-  - In read-only public/preview mode (`editable = false`), node dragging is disabled (or non-persistent) and clicking a node invokes `onNodeSelect`.
-  - In Editor mode (`editable = true`, #291), dragging a node invokes `onNodePositionCommit` on drag stop to persist `position: { x, y }` through the autosave queue, and clicking a node opens its Bubble editor.
+Authoritative ADR: `docs/adrs/ADR-281-graph-topology-and-picker-api.md`.
+
+### 9.1 Single Continuous Canvas (NO Top-Bar Mode Toggle)
+
+- **Library & SSR seam:** Built on `@xyflow/react` (MIT) strictly inside a `'use client'` module boundary (`src/components/SpatialTreeCanvas.tsx`, evolving `GraphCanvas.tsx`) with zero SSR/hydration errors, paired with deterministic cycle-safe automatic layout (`src/tree/graph-layout.ts` / `@dagrejs/dagre`) for any Node lacking persisted `position: { x, y }`.
+- **No Bubble/Graph Toggle in Top Header:** `ViewModeToggle`, `EditorViewToggle`, `MotionViewTogglePill`, and `.view-toggle-slot` are removed completely from public and editor headers. Navigation between zoomed-in focus and full-tree overview happens naturally through click-to-zoom-in and scroll/pinch-to-zoom-out (plus optional subtle canvas HUD controls for Zoom In, Zoom Out, Fit Whole Graph, Center Current Step, MiniMap, and Jump-to-Step search).
+- **Data source:** Consumes full-fidelity lazy `GraphTopology` (`GET /<tree-id>/graph.json` or `GET /admin/api/trees/<tree-id>/graph`) plus `initialNodePayload` (SSR) and on-demand `NodeDetailPayload` (`GET /<tree-id>/node.json?id=<node-id>` or `GET /admin/api/trees/<tree-id>/nodes/<node-id>`).
+- **Full-fidelity visual elements:**
+  - **Spatial Nodes:** Styled in the Tree's `--elsa-*` palette, custom fonts, and classic circle or Fourier `<BubbleShape />` silhouette; display title, lazy-loaded main image (`loading="lazy"`), **auto-placed conflict-free side bubbles** (`options`), terminal badge when applicable, and — for `activeNodeId` in `cameraMode: 'focused'` — the complete interactive V2.1 three-zone Bubble interior (or in-place Editor fields when `editable = true`).
+  - **Visible Labelled Relationship Lines:** Directed edges carrying localised `relation.label` pills connecting every Node to its parents, children, and external Portals in the **exact spatial orientation the creator dragged them into**. Cyclic and parallel edges route cleanly without hiding labels.
+  - **Target-Tree-Coloured External Portals:** External targets (`target.kind === 'external'`) render in the **target external Tree's colour scheme** (`ExternalThemePreview`, Section 10.1) displaying target Tree title + target Node title for `'available'`, or a muted disabled `crossTreeUnavailable` badge for `'unavailable'`.
+
+### 9.2 Bidirectional Camera Zoom & Wheel-vs-Scroll Disambiguation
+
+- **Camera states:**
+  - `cameraMode: 'focused'`: camera centered & zoomed smoothly (~420ms easing, `0ms` under `prefers-reduced-motion: reduce`) onto `activeNodeId` so the focused Bubble fills the primary reading viewport while surrounding visible relationship lines and neighbour directions remain clear. Direct URL entry (`/<tree-id>/<node-id>`) starts immediately in `focused` state on first paint.
+  - `cameraMode: 'overview'`: zoomed-out view showing the full tree. Clicking any Node in `overview` (or clicking a relationship line / target neighbour in `focused`) smoothly pans & zooms onto that Node and updates the browser URL via `history.pushState` (`/<tree-id>/<target-node-id>`).
+- **Hysteresis thresholds:** Zooming out below `CAMERA_OVERVIEW_ZOOM_THRESHOLD` (`0.65 * focusedZoom`) transitions smoothly into `overview`; zooming in past `CAMERA_FOCUS_ZOOM_THRESHOLD` (`0.82 * focusedZoom`) or clicking a Node re-enters `focused`.
+- **Wheel-vs-scroll disambiguation (`shouldScrollCaptureWheel`):**
+  1. Pinch-to-zoom (`event.ctrlKey === true`) ALWAYS zooms the canvas.
+  2. Wheel events targeting any `[data-scroll-body="true"]` container (description box or overflowing Sources list, carrying `overscroll-behavior: contain` and React Flow's `nowheel` class) scroll that container whenever `scrollHeight > clientHeight + 1` and scroll room remains in `deltaY`'s direction — NEVER zooming the canvas out mid-read.
+  3. A short boundary dwell cooldown (`~250ms`) at the top/bottom of a scrollable box prevents vigorous scrolling from accidentally snapping the camera out.
+  4. Wheel scrolling outside scrollable boxes (canvas background, bubble rim, non-overflowing card) smoothly zooms the canvas.
+
+### 9.3 Pure Geometric Conflict-Free Side-Bubble Placement (`src/tree/side-bubble-placement.ts`)
+
+Pure TypeScript module (zero DOM, React, or `node:` imports) computing unobstructed perimeter positions around every Node:
+
+```ts
+export interface Point2D {
+  readonly x: number
+  readonly y: number
+}
+
+export interface SideBubblePlacementInput {
+  readonly nodeCenter: Point2D
+  readonly nodeRadius: number
+  readonly connectedCenters: readonly Point2D[]
+  readonly count: number
+  readonly orbitRadius?: number
+  readonly sideBubbleRadius?: number
+  readonly edgeClearanceRad?: number
+}
+
+export interface PlacedSideBubble {
+  readonly index: number
+  readonly angleRad: number
+  readonly dx: number
+  readonly dy: number
+  readonly x: number
+  readonly y: number
+  readonly ring: number
+  readonly side: 'right' | 'left'
+}
+
+export function placeSideBubbles(input: SideBubblePlacementInput): readonly PlacedSideBubble[]
+```
+
+- Computes all incoming and outgoing edge angles `[0, 2π)` around `nodeCenter`, merges blocked angular intervals `[theta_i - edgeClearanceRad, theta_i + edgeClearanceRad]` (default `π/9` = 20° per side), extracts the widest unobstructed angular sectors, and allocates `count` side bubbles proportionally across them with guaranteed clearance from every edge ray and every sibling side bubble (falling back to concentric outer rings `ring >= 1` on saturated 360° hubs).
+- Recomputes live in Editor mode as the creator drags nodes, so side bubbles glide automatically out of the path of moved edges.
+
+### 9.4 Unified Public, Preview & Editor Seam (`SpatialTreeCanvasProps`)
+
+```ts
+export interface SpatialTreeCanvasProps {
+  topology: GraphTopology
+  initialNodePayload: NodeDetailPayload
+  lang: string
+  activeNodeId: NodeId
+  initialCameraMode?: 'focused' | 'overview'
+  editable?: boolean
+  onActiveNodeChange: (nodeId: NodeId, viaRelation?: boolean) => void
+  onExternalTargetSelect: (target: Extract<GraphTopologyExternalTarget, { status: 'available' }>) => Promise<void>
+  onNodePositionCommit?: (nodeId: NodeId, position: CanvasPosition) => void
+}
+```
+
+- In public/preview mode (`editable = false`), node dragging is disabled; clicking a local Node smoothly pans & zooms to it, and clicking an external Portal executes the seamless live-verified cross-tree jump (Section 10).
+- In Editor mode (`editable = true`), dragging a Node invokes `onNodePositionCommit` on drag stop to persist `position: { x, y }` through the autosave queue, and clicking a Node flushes pending autosaves (`await api.settle()`) before zooming into in-place Bubble editing.
 
 ---
 
-## 10. Cross-Tree Confirmation Popup, Trail, and Unavailable Targets
+## 10. Seamless Cross-Tree Routing, Target-Tree Colour Preview, Trail, and Unavailable Targets
 
-### 10.1 Confirmation Popup (`<CrossTreeConfirmDialog />`)
+Authoritative ADR: `docs/adrs/ADR-281-cross-tree-routing-and-popup.md`.
 
-Shared between Individual Bubble View (#287) and Graph Canvas View (#288), built on Radix `AlertDialog` (`src/components/ui/`):
+### 10.1 Seamless Cross-Tree Navigation & Target-Tree Palette Styling (NO Confirmation Popup)
 
-- **Shown whenever** a reader clicks an **available** cross-tree relation button or Graph Canvas portal.
-- **Copy:**
-  - `en`: Title `"Leave this decision tree?"` / Body `"You will move to a different decision tree (<Target Tree Title>), but you can always go back."` / Actions `"Continue"`, `"Cancel"`.
-  - `nl`: Title `"Deze beslisboom verlaten?"` / Body `"U gaat naar een andere beslisboom (<Target Tree Title>), maar u kunt altijd terug."` / Actions `"Doorgaan"`, `"Annuleren"`.
-- **Cancel / Escape:** Closes dialog with zero state or URL change and returns keyboard focus to the triggering control.
-- **Continue:**
-  1. Re-verifies target availability (protects against mid-session unpublish while the dialog was open). If target became unavailable, closes dialog and updates the link to the disabled unavailable state without navigating to a 404.
-  2. Appends `<currentTreeId>:<currentNodeId>` to the Trail (evicting oldest entry if length exceeds `MAX_TRAIL_ENTRIES = 50`).
-  3. Negotiates target language: keeps current `lang` if declared by target Tree (omitting `?lang` if it equals target `defaultLanguage`), else omits `?lang` so the target Tree opens in its own `defaultLanguage`.
-  4. Navigates to `/<targetTreeId>/<targetNodeId>?trail=<updatedTrail>` (entering Individual Bubble View in the target Tree's Theme).
+`<CrossTreeConfirmDialog />` is retired in V2.1. Instead, every external cross-tree link is visually unmistakable in **the target external Tree's own colour scheme** and navigates seamlessly on click:
 
-### 10.2 Back / Up Arrow Navigation
+- **Target colour derivation (`externalThemePreview(theme)` in `src/theme.ts`):**
+  - Single sink computing `ExternalThemePreview` (`background`, `surface`, `text`, `accent`, `accent-secondary`, `onAccent`, `onAccentSecondary`) by re-validating each role against `/^#[0-9a-f]{6}$/` with fallback to `DEFAULT_COLOURS` and WCAG AA foreground selection via `readableOn()`.
+  - Carried on `CrossTreeResolution` (`status: 'available'`) and `GraphTopologyExternalTarget` (`status: 'available'`).
+- **Visual rendering:**
+  - Available external relation controls and Spatial Canvas external Portals bind scoped inline CSS custom properties (`--ext-bg`, `--ext-surface`, `--ext-text`, `--ext-accent`, `--ext-accent-secondary`, `--ext-on-accent`, `--ext-on-accent-secondary`) from `themeColours`, visibly displaying both the relation label, the localised **target external Tree's title**, and an `ArrowSquareOut` (`weight="light"`) icon — ensuring WCAG 2.2 AA contrast independent of the source Tree's palette.
+- **Click behaviour (live-verified single-click jump):**
+  1. Re-verifies live availability of `<targetTreeId>:<targetNodeId>` (`GET /<targetTreeId>/graph.json`) to guard against mid-session unpublish TOCTOU races. If the target became unavailable, aborts cleanly in place and transitions the link/portal to the disabled `crossTreeUnavailable` state with zero state mutation and zero 404.
+  2. Appends `<currentTreeId>:<currentNodeId>` to `?trail=` (evicting index `0` if length exceeds `MAX_TRAIL_ENTRIES = 50`).
+  3. Negotiates target language (keeps current `lang` if declared by target Tree, omitting `?lang` if equal to target `defaultLanguage`; otherwise falls back to target `defaultLanguage`).
+  4. Navigates directly to `/<targetTreeId>/<targetNodeId>?trail=<updatedTrail>` in the target Tree's Theme and focused Spatial Canvas state.
+
+### 10.2 Back Navigation (`?trail=` & Page Back Button)
 
 - When the Trail has at least one **live** ancestor (checked from newest to oldest via `Store.resolveCrossTreeTarget`):
-  - The back/up arrow displays above the Bubble (accessible name `up(ancestorNodeTitle)`).
+  - The focused Node's up/back control (and page top-left `<PageBackButton />`) carries the accessible ancestor title (`up(ancestorNodeTitle)`).
   - Clicking pops everything after that live ancestor and navigates to `/<ancestorTreeId>/<ancestorNodeId>` with the remaining Trail (preserving language if declared by the ancestor Tree).
   - Any intermediate ancestor whose Tree or Node was unpublished/deleted mid-session is skipped automatically so the reader is never sent to a 404.
 - When the Trail has no live ancestors AND the reader is on `tree.manifest.root` AND `tree.manifest.startPage` is enabled:
-  - The back/up arrow returns cleanly to the Starting Page `/<tree-id>` (preserving non-default `?lang`).
-- Otherwise (no live ancestors and no Starting Page to return to), no back arrow is shown.
+  - Back navigation returns cleanly to the Starting Page `/<tree-id>` (preserving non-default `?lang`).
+- Otherwise on public Tree pages, the page top-left `<PageBackButton />` returns to the previous public overview context (`/`).
 
 ### 10.3 Privacy & Resilience Guarantee
 
 - `Store.resolveCrossTreeTarget` queries **servable published Trees only** (`published(treeId)`).
-- Hidden drafts, refused Trees, and nonexistent Tree IDs all return `{ status: 'unavailable', reason: 'tree-not-found' }` — zero existence oracle and zero draft content leak.
+- Hidden drafts, refused Trees, and nonexistent Tree IDs all return `{ status: 'unavailable', treeId, nodeId, reason: 'tree-not-found' }` with **zero** `themeColours`, `treeTitle`, or `nodeTitle` leaked — zero existence oracle and zero draft content leak.
 
 ---
 
 ## 11. Theme Delivery and Editor UI Isolation (`src/theme.ts`)
 
-- **Single `<style>` emission (`ThemeStyle`):** Emits `@font-face` rules for Tree WOFF2 fonts and `:root` custom properties:
+- **Single `<style>` emission (`ThemeStyle`) & cross-tree colour preview sink (`externalThemePreview`):** Emits `@font-face` rules for Tree WOFF2 fonts and `:root` custom properties:
   - `--elsa-background`, `--elsa-surface`, `--elsa-text`, `--elsa-text-muted`, `--elsa-accent`, `--elsa-accent-secondary`, `--elsa-danger`
   - Derived contrast/luminance tokens: `--elsa-on-accent`, `--elsa-on-accent-secondary`, `--elsa-on-danger`, `--elsa-scrim`, `color-scheme`
   - Font stacks: `--elsa-font-body`, `--elsa-font-heading`
   - Background layer: `--elsa-background-image`, `--elsa-background-image-opacity`
+  - `externalThemePreview(theme)` validates and derives the safe 7-token `ExternalThemePreview` palette used to paint cross-tree links/portals in their target Tree's colour scheme (Section 10.1).
 - **Sink escaping:** Every colour, opacity, background filename, and font family name is re-validated/escaped at `src/theme.ts`; if `</style` could ever appear in output, `themeStyle` falls back completely to `DEFAULT_COLOURS`.
 - **Editor UI isolation (`[data-editor-ui]`):** In Editor mode, `themeStyle` prefixes draft `@font-face` family names with `DRAFT_FAMILY_PREFIX` and re-declares `DEFAULT_COLOURS` and `DEFAULT_FONT_STACK` on `[data-editor-ui]`, ensuring custom Tree Themes style the Bubble/Start Page/Graph preview while Editor chrome, drawers, dialogs, and to-do bubbles always remain high-contrast and legible.
 - **Design system integration:** Tailwind v4 `@theme` tokens map onto `--elsa-*` variables as specified in `docs/specs/design-system.md` (#283).
@@ -632,24 +753,25 @@ All V1 security and privacy invariants remain strictly enforced in V2:
 | `PATCH /admin/api/trees/<t>/nodes/<n>` | Node field writes (`title.<lang>`, `description.<lang>`, `position`, `sources[*]`, `images[*]`, `explainers[*]`, `options[*]`, `relations[*].label.<lang>`, `terminal.label.<lang>`) and structural operations (`add-relation`, `repoint-relation`, `reorder-relations`, `remove-relation`, `set-terminal`, `clear-terminal`, `add-option`, `remove-option`, `add-source`, `remove-source`, `attach-image`, `reorder-images`, `remove-image`, `add-explainer`, `remove-explainer`). |
 | `POST /admin/api/trees/<t>/nodes` | Atomically creates a new Node and attaches either a new outgoing `relation` (local target) or a new `option` (side-bubble) from `from.node`, leaving the editor cleanly positioned (staying on current step when adding a relation; opening the side-bubble overlay when adding an option). |
 | `DELETE /admin/api/trees/<t>/nodes/<n>` | Deletes a non-root Node and strips incoming local `relations` and `options` referencing it within the same Tree. |
-| `GET /admin/api/trees/<t>/graph` | Draft `GraphTopology` for Editor & Preview `<GraphCanvas />`. |
+| `GET /admin/api/trees/<t>/graph` | Draft full-fidelity `GraphTopology` for Editor & Preview `<SpatialTreeCanvas />`. |
+| `GET /admin/api/trees/<t>/nodes/<n>` | Single-Node draft `NodeDetailPayload` for zero-reload canvas zoom-in inside Editor & Preview (`ADMIN_HEADERS`, `'read'` RBAC). |
 | `GET /admin/api/external-targets` & `/<t>/nodes` | Published external Tree & Node picker for cross-tree relations (Section 5.4). |
 
 ### 13.3 Editor UX & Concurrency Guarantees
 
-- **Autosave flush before mode/route switch:** Switching between Bubble editing, editable Graph Canvas View (`?view=graph`), Starting Page editor, Preview, or another Node MUST `await queue.flushAll()` first so zero typed edits are lost.
+- **Autosave flush before navigation/focus switch:** Clicking another Node on the Unified Spatial Canvas, opening the Starting Page editor, entering Preview, or leaving the Editor MUST `await api.settle()` (`queue.flushAll()`) first so zero typed edits are lost.
 - **Relation Target Chooser (`RelationChooserSheet.tsx`):** Three tabs — **New node**, **Existing node in this graph** (supporting convergence & cycles, excluding self), and **External tree node** (searchable published Tree list with Lab + Author + title -> searchable Node list saving `<tree-id>:<node-id>`) — alongside the `"Tree ends here"` toggle when the step has no relations yet.
-- **Preview (`/admin/preview/<tree-id>` and `/admin/preview/<tree-id>/<node-id>`):** Authenticated admin-only view rendering a hidden Tree's Starting Page, Individual Bubble View, and Graph Canvas View (`?view=graph`) in the Tree's Theme, with a floating `"Back to the editor"` button returning to the exact step being inspected.
+- **Preview (`/admin/preview/<tree-id>` and `/admin/preview/<tree-id>/<node-id>`):** Authenticated admin-only view rendering a hidden Tree's Starting Page and Unified Spatial Canvas in the Tree's Theme, with a clear `"Back to the editor"` control and page top-left `<PageBackButton />` returning to the exact step being inspected.
 
 ---
 
 ## 14. Integration Seams: Labs, Overview Discovery, and Design System
 
-To keep Wave 0 specifications strictly modular with zero overlap:
+To keep specifications strictly modular with zero overlap:
 
 - **Labs & Overview Discovery (`docs/specs/labs-and-discovery.md`, `ADR-282-*`):** Owns `labs.json`, `ELSA_DATA_DIR/labs/`, `GET /labs/<lab-id>/<file>`, `/admin/api/labs/**`, `/admin/labs`, `Account.labId`, multi-lab Tree participation resolution, `panelLogo` selection/upload & serving, Overview `Tile` layout (Lab/collaboration logo on top, authors beside language badges), and multi-facet Overview search/filters (`?q=&creator=&lab=&contentLang=&tag=`).
   - Shared seam with this spec: `RESERVED_TREE_IDS` reserves `'labs'`; `ExternalTargetTree.labs` reads the safe public Lab summary (`{ id, name }`); `Store` exposes `labs` beside `accounts`/`drafts`.
-- **Design System (`docs/specs/design-system.md`, `ADR-283-*`):** Owns Tailwind CSS v4 setup, `@theme` mapping onto `--elsa-*` tokens, Radix UI / shadcn/ui owned primitives in `src/components/ui/` (including `AlertDialog` used by `<CrossTreeConfirmDialog />` and `ScrollArea` used by `<Bubble />`), `motion` (`motion/react`) + `MotionPrimitives` with `<MotionConfig reducedMotion="user">`, icon library, double-bezel card surfaces, and WCAG AA contrast / reduced-motion rules.
+- **Design System (`docs/specs/design-system.md`, `ADR-283-*`, `ADR-306-*`):** Owns Tailwind CSS v4 setup, `@theme inline` mapping onto `--elsa-*` tokens, Radix UI / shadcn/ui owned primitives in `src/components/ui/` (`AlertDialog` for destructive editor confirmations, `ScrollArea` for expanded Bubble interiors), `motion` (`motion/react`) + `MotionPrimitives` with `<MotionConfig reducedMotion="user">`, Phosphor Light icons, Double-Bezel card surfaces, V2.1 consistent thicker header & outer-right coloured Logout, universal Start-Page-grade styling for Login/Editor/Admin/Bubbles, and WCAG 2.2 AA contrast / reduced-motion rules.
 
 ---
 
@@ -657,7 +779,8 @@ To keep Wave 0 specifications strictly modular with zero overlap:
 
 - **`GET /<tree-id>/tree.json`:** Streams the exact bytes of `<ELSA_DATA_DIR>/trees/<tree-id>/tree.json` for servable published Trees (`404` for hidden/unknown).
   - Headers: `Content-Type: application/json; charset=utf-8`, `Link: <https://creativecommons.org/licenses/by/4.0/>; rel="license"`, `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300`, `X-Content-Type-Options: nosniff`. Never sets a cookie.
-- **`GET /<tree-id>/graph.json`:** Serves `GraphTopology` JSON (Section 5.3) with `Access-Control-Allow-Origin: *` and no cookies.
+- **`GET /<tree-id>/graph.json`:** Serves full-fidelity lazy `GraphTopology` JSON (Section 5.3) with `Access-Control-Allow-Origin: *` and no cookies.
+- **`GET /<tree-id>/node.json?id=<node-id>`:** Serves single-Node `NodeDetailPayload` JSON (Section 5.3) with `Access-Control-Allow-Origin: *` and no cookies.
 - **`GET /schemas/elsa-graph-1.json`:** Streams `schemas/elsa-graph-1.json` with `Content-Type: application/schema+json; charset=utf-8`, MIT licence link header, `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=3600`.
 
 ---
@@ -731,21 +854,21 @@ The table above and `CRAWLERS` in `src/findability/robots.ts` are verified ident
 ### 16.5 `llms.txt` (`src/findability/llms.ts`)
 
 `GET /llms.txt`, `text/plain; charset=utf-8`, `Cache-Control: public, max-age=3600`.
-Signpost listing site summary, disclaimer, every published Tree (linking to its entry page `/<tree-id>` when `startPage` is enabled or `/<tree-id>/<root>` otherwise), each Tree's dataset URL (`/<tree-id>/tree.json`) and lightweight topology URL (`/<tree-id>/graph.json`), `/schemas/elsa-graph-1.json`, the V2 URL grammar (`/<tree-id>`, `/<tree-id>/<node-id>`, `?view=graph`, `?lang=<tag>`), declared languages, and MIT / CC BY 4.0 licences.
+Signpost listing site summary, disclaimer, every published Tree (linking to its entry page `/<tree-id>` when `startPage` is enabled or `/<tree-id>/<root>` otherwise), each Tree's dataset URL (`/<tree-id>/tree.json`) and lightweight topology URL (`/<tree-id>/graph.json`), `/schemas/elsa-graph-1.json`, the V2.1 URL grammar (`/<tree-id>`, `/<tree-id>/<node-id>`, `?lang=<tag>`), declared languages, and MIT / CC BY 4.0 licences.
 
 ---
 
 ## 17. Formal Verification Model (`tests/models/test_graph_navigation_model.py`)
 
-Issue #284 MUST implement an executable Python `unittest` formal state-machine model at `tests/models/test_graph_navigation_model.py` (automatically executed by `.github/workflows/agent-pipeline.yml`'s `python3 -m unittest discover -s tests/models -p "test_*.py" -v`), following `.agents/skills/formal-verification/SKILL.md`.
+Authoritative ADR: `docs/adrs/ADR-281-formal-graph-navigation-model.md`.
+Implemented initially by #284 and updated for V2.1 seamless cross-tree navigation & unified spatial canvas camera states by #309 (automatically executed by `.github/workflows/agent-pipeline.yml`'s `python3 -m unittest discover -s tests/models -p "test_*.py" -v`), following `.agents/skills/formal-verification/SKILL.md`.
 
 ### 17.1 Abstract State (`NavState`)
 
 Frozen dataclass with minimal abstract state:
 - `current_tree: str`, `current_node: str` (`"__start__"` when on Starting Page)
-- `view_mode: Literal["start", "bubble", "graph"]`
+- `camera_state: Literal["start", "focused", "overview"]` (Starting Page, zoomed-in focused Node, or zoomed-out Unified Spatial Canvas)
 - `trail: tuple[tuple[str, str], ...]` (bounded `<= MAX_TRAIL`, using `MAX_TRAIL = 4` during exhaustive BFS to force eviction coverage in tractable state space)
-- `pending_confirm: tuple[str, str] | None` (external `(tree_id, node_id)` awaiting confirmation dialog)
 - `published_trees: frozenset[str]` (concurrently toggled by environment actions)
 
 ### 17.2 Fixture Topology & Nondeterministic Actions
@@ -756,44 +879,44 @@ Multi-tree fixture containing:
 - Tree `C`: root `c1` (subject to concurrent `env_unpublish` / `env_publish`).
 
 Nondeterministic actions explored from every reachable state:
-1. `enter_from_start_page` (`start` -> `(current_tree, root)` in `bubble`)
-2. `direct_open_node(tree, node)` (always lands in `bubble` on `node` with empty trail, bypassing `startPage`, iff `tree in published_trees`)
-3. `toggle_view` (`bubble <-> graph`)
-4. `click_local_relation(target_node)` (pushes `(current_tree, current_node)` with FIFO eviction at `MAX_TRAIL`, transitions immediately)
-5. `click_external_relation(target_tree, target_node)` (if available: sets `pending_confirm`, does NOT jump yet; if unavailable: safe no-op)
-6. `confirm_cross_tree` (re-checks `target_tree in published_trees` to guard TOCTOU race while popup was open; if still live, pushes trail with eviction and lands on `(target_tree, target_node)` in `bubble`; if unpublished during popup, clears `pending_confirm` and stays safely put)
-7. `cancel_cross_tree` (clears `pending_confirm`, leaves position/view/trail untouched)
-8. `go_back` (scans `trail` newest-to-oldest, skips any entry whose tree is not in `published_trees`, jumps to first live ancestor; or returns to Starting Page if at `root` with `startPage` and empty live trail)
-9. `env_unpublish(tree)` / `env_publish(tree)` (concurrent external publish/unpublish of Trees other than initial anchor or any external Tree)
+1. `enter_from_start_page` (`start` -> `(current_tree, root)` in `focused`)
+2. `direct_open_node(tree, node)` (always lands in `focused` on `node` with empty trail, bypassing `startPage`, iff `tree in published_trees`)
+3. `zoom_out_to_overview` (`focused` -> `overview`, preserving `(current_tree, current_node, trail)`)
+4. `click_canvas_node(target_node)` (`overview` -> `focused` on `target_node` in `current_tree`, iff `current_tree in published_trees`)
+5. `click_local_relation(target_node)` (pushes `(current_tree, current_node)` with FIFO eviction at `MAX_TRAIL`, transitions immediately to `focused` on `target_node`)
+6. `click_external_relation(target_tree, target_node)` (re-checks live availability `target_tree in published_trees and target_node in TREES[target_tree].nodes` at click time; if live, jumps **seamlessly in one step** to `(target_tree, target_node)` in `focused` while pushing `(current_tree, current_node)` onto `trail` with FIFO eviction; if unavailable / stale after concurrent `env_unpublish`, aborts cleanly as a no-op with zero state mutation)
+7. `go_back` (scans `trail` newest-to-oldest, skips any entry whose tree is not in `published_trees`, jumps to first live ancestor in `focused`; or returns to Starting Page `start` if at `root` with `startPage` and empty live trail)
+8. `env_unpublish(tree)` / `env_publish(tree)` (concurrent external publish/unpublish of Trees `A`, `B`, `C`)
 
 ### 17.3 Mandatory Safety & Liveness Invariants
 
 Checked on **every** reachable state in exhaustive BFS:
 - **`INV-1` (Bounded Trail under Cycles):** `len(state.trail) <= MAX_TRAIL` always holds, even through unbounded cycles `a1 -> a2 -> a1 -> ...`.
-- **`INV-2` (No Unconfirmed Cross-Tree Jump):** `click_external_relation` never mutates `current_tree` directly; crossing via a relation requires `pending_confirm` + `confirm_cross_tree`.
-- **`INV-3` (No Navigation to Unpublished Target):** No `confirm_cross_tree`, `go_back`, or `direct_open_node` transition ever lands on `(tree, node)` where `tree not in published_trees`.
-- **`INV-4` (Direct Node URL Bypasses Start Page):** `direct_open_node(A, a2)` always lands in `view_mode == "bubble"`, `current_node == "a2"`.
-- **`INV-5` (Cancel Preserves State):** `cancel_cross_tree` preserves `(current_tree, current_node, view_mode, trail)` identically.
-- **`INV-6` (Round-Trip Back Fidelity):** When all visited Trees remain published and Trail has not evicted, `confirm_cross_tree` followed immediately by `go_back` returns to the exact originating `(tree, node)`.
+- **`INV-2` (Seamless Live-Verified Cross-Tree Jump):** Clicking an available external cross-tree target jumps directly in one step to `(target_tree, target_node)` in `focused` (with NO confirmation popup) while enforcing live-availability re-check and pushing `(prev_tree, prev_node)` onto `trail`; clicking an unavailable/stale external target never mutates `current_tree` or `current_node`.
+- **`INV-3` (No Navigation to Unpublished Target):** No navigation transition (`enter_from_start_page`, `direct_open_node`, `click_canvas_node`, `click_local_relation`, `click_external_relation`, `go_back`) ever lands on `(tree, node)` where `tree not in published_trees`.
+- **`INV-4` (Direct Node URL Bypasses Start Page into Focused Node):** `direct_open_node(A, a2)` always lands in `camera_state == "focused"`, `current_node == "a2"`, `trail == ()`.
+- **`INV-5` (Unavailable External Click Preserves Exact State):** A blocked or TOCTOU-aborted `click_external_relation` preserves `(current_tree, current_node, camera_state, trail)` identically.
+- **`INV-6` (Round-Trip Back Fidelity):** When originating Tree remains published and Trail has not evicted, a seamless `click_external_relation` followed immediately by `go_back` returns to the exact originating `(tree, node)` in `focused`.
 - **`INV-7` (Cycle Reachability Termination):** Cycle-safe BFS reachability (`V-REACH`) over `A` terminates in `<= |V|` steps without revisiting nodes.
 
 ### 17.4 Mandatory Bug-Replay Tests (Prove-It-Fails First)
 
-1. `test_bug_replay_unbounded_cycle_trail`: Proves naive traversal without Trail eviction violates `INV-1` on `a1 -> a2 -> a1 -> ...` and emits a concrete counterexample trace.
-2. `test_bug_replay_unpublish_toctou_race`: Proves naive confirmation without live availability re-check violates `INV-3` with trace `click_external_relation(C:c1) -> env_unpublish(C) -> confirm_cross_tree -> LANDED_ON_UNPUBLISHED(C:c1)`.
-3. `test_bug_replay_unconfirmed_cross_tree_jump`: Proves skipping `pending_confirm` violates `INV-2`.
-4. `test_v2_navigation_protocol_exhaustive_bfs`: Proves all 7 invariants pass across 100% of reachable states of the hardened V2 protocol.
+1. `test_bug_replay_unbounded_cycle_trail`: Proves naive traversal without FIFO Trail eviction violates `INV-1` on `a1 -> a2 -> a1 -> ...` and emits a concrete counterexample trace.
+2. `test_bug_replay_stale_external_jump_without_recheck`: Proves naive seamless cross-tree jump trusting stale render-time availability without live re-check violates `INV-2`/`INV-3` under concurrent `env_unpublish(C)`.
+3. `test_bug_replay_go_back_to_unpublished_ancestor`: Proves blind `go_back` without skipping unpublished ancestors violates `INV-3`.
+4. `test_bug_replay_naive_reachability_loops_on_cycle`: Proves reachability without a visited set fails `INV-7`.
+5. `test_v21_seamless_navigation_protocol_exhaustive_bfs`: Proves `INV-1..INV-7` pass across 100% of reachable states of the hardened V2.1 protocol.
 
 ---
 
 ## 18. Prevention Hierarchy, Testing, and CI Gates
 
-Every V2 invariant is enforced at the highest effective layer of the Prevention Hierarchy:
+Every V2.1 invariant is enforced at the highest effective layer of the Prevention Hierarchy:
 
-1. **Architecture:** Separate public vs. `/admin` routes, portalled Explainer popovers outside scroll containers, presence-based `startPage`, read-only `GraphTopology` without images, and `Store` encapsulation of `ELSA_DATA_DIR`.
-2. **Types:** Branded IDs (`TreeId`, `NodeId`), discriminated unions (`RelationTarget`, `CrossTreeResolution`, `Node`, `DraftNode`), exhaustive `switch` checks, typed `Record<ChromeLanguage, Chrome>`.
-3. **Formal Model:** `tests/models/test_graph_navigation_model.py` (plus existing `tests/models/test_dispatcher_failover_model.py`) running in deterministic CI.
-4. **Real Filesystem & Browser E2E Tests:** Vitest integration suites on real temp `ELSA_DATA_DIR` folders + Playwright E2E suites verifying zero cookies on public routes, zero external runtime requests, zero horizontal overflow across `390x844` / `1280x720` / `1440x900`, accessibility & `prefers-reduced-motion`, Starting Page, Fourier bubbles, cross-tree confirmation popup, Graph Canvas pan/zoom/portals, Labs & multi-facet Overview filters, and Editor workflows.
+1. **Architecture:** Separate public vs. `/admin` routes, portalled Explainer popovers outside scroll containers, presence-based `startPage`, lazy `GraphTopology` + on-demand `node.json` without image bytes, `externalThemePreview()` single colour sink in `src/theme.ts`, `<SiteHeader />` slot layout (no back arrow inside header, Logout strictly outermost right), `src/navigation/back-context.ts` context-boundary sanitizer, `src/tree/side-bubble-placement.ts` unobstructed angular placement, and `Store` encapsulation of `ELSA_DATA_DIR`.
+2. **Types:** Branded IDs (`TreeId`, `NodeId`), discriminated unions (`RelationTarget`, `CrossTreeResolution`, `GraphTopologyExternalTarget`, `Node`, `DraftNode`, `RouteContext`), exhaustive `switch` checks, typed `Record<ChromeLanguage, Chrome>`.
+3. **Formal Model:** `tests/models/test_graph_navigation_model.py` (plus `tests/models/test_labs_panel_logo_model.py` and `tests/models/test_dispatcher_failover_model.py`) running in deterministic CI.
+4. **Real Filesystem & Browser E2E Tests:** Vitest unit & real-temp-`ELSA_DATA_DIR` suites (including `side-bubble-placement`, `back-context`, `header-navigation`, `design-system`, `stylesheet`) + Playwright E2E suites verifying zero cookies on public routes, zero external runtime requests, zero horizontal overflow across `390x844` / `1280x720` / `1440x900`, accessibility & `prefers-reduced-motion`, Starting Page, Fourier bubbles, bigger three-zone Node interior (reader & editor), seamless target-Tree-coloured cross-tree links, Unified Spatial Canvas zoom/click/scroll-disambiguation/conflict-free side bubbles, consistent thicker Header & top-left context-aware Back button, Start-Page-grade surface styling, Labs & multi-facet Overview filters, and Editor workflows.
 
 ---
 
@@ -804,27 +927,31 @@ schemas/
   elsa-graph-1.json                  Published JSON Schema (Draft 2020-12)
 src/
   tree/                              Pure knowledge-graph domain module (zero filesystem store coupling)
-    types.ts                         Strict discriminated unions & branded IDs
+    types.ts                         Strict discriminated unions, ExternalThemePreview, NodeDetailPayload, branded IDs
     grammar.ts                       ID, relation target, language tag, filename, URL, countedText
     validate.ts                      Schema pass + draftSchema() + content rules
     serialise.ts                     Canonical byte-form writer
     loader.ts                        openTree(), draftOf(), GraphTopology projector
     bubble-shape.ts                  Deterministic 4-harmonic polar Fourier SVG generator
+    graph-layout.ts                  Deterministic cycle-safe node/portal layout respecting persisted positions
+    side-bubble-placement.ts         Pure geometric conflict-free angular side-bubble placement (#311)
+  navigation/
+    back-context.ts                  Context-aware Back target resolution & open-redirect/self-loop guard (#310)
   store/                             Single filesystem seam for ELSA_DATA_DIR
-    index.ts                         Store interface, openStore(), resolveCrossTreeTarget(), graphTopology()
+    index.ts                         Store interface, openStore(), resolveCrossTreeTarget(), graphTopology(), nodeDetail()
     drafts.ts                        Queued atomic writes, publish/unpublish, Drafts interface
     edits.ts                         Pure field & structural operation reducers
     accounts.ts                      Accounts, scrypt hashing, labId association
     sessions.ts                      Admin sessions & cookie attributes
     permissions.ts                   Server-side RBAC permit()
     authors.ts                       Public Authors resolution (first-joined order, never Administrator)
-    labs.ts                          Labs & multi-lab collaboration logos (#282 / #285)
+    labs.ts / panel-logo.ts          Labs & multi-lab collaboration logos (#282 / #285)
     images.ts / woff2.ts / write.ts  Magic-byte upload sniffing & atomic writes
   findability/                       robots.ts, sitemap.ts, jsonld.ts, llms.ts
-  components/                        Public & shared UI (Bubble, BubbleShape, StartPage, GraphCanvas,
-                                     CrossTreeConfirmDialog, Overview, OverviewSearch, Tile, ui/*)
+  components/                        Public & shared UI (Bubble, BubbleShape, StartPage, SpatialTreeCanvas /
+                                     GraphCanvas, PageBackButton, Overview, Tile, ui/*)
   editor/                            In-place Editor, RelationChooserSheet, ThemePanel, Panel, queue
-  app/[lang]/                        Next.js App Router pages and route handlers
+  app/[lang]/                        Next.js App Router pages and route handlers (incl. graph.json, node.json)
   url.ts / chrome.ts / theme.ts / markdown.ts / proxy.ts / config.ts
 trees/                               Fresh V2 seed Trees (EU AI Act Agrifood + companion tree)
 tests/
@@ -839,9 +966,10 @@ tests/
 
 - `docs/adrs/ADR-281-clean-slate-v2-baseline.md`
 - `docs/adrs/ADR-281-elsa-graph-1.md`
-- `docs/adrs/ADR-281-graph-topology-and-picker-api.md`
-- `docs/adrs/ADR-281-cross-tree-routing-and-popup.md`
-- `docs/adrs/ADR-281-start-page-and-shareable-urls.md`
-- `docs/adrs/ADR-281-scroll-limits-and-bubble-interior.md`
+- `docs/adrs/ADR-281-graph-topology-and-picker-api.md` *(V2.1 Unified Spatial Canvas & side-bubble placement, overwritten by #306)*
+- `docs/adrs/ADR-281-cross-tree-routing-and-popup.md` *(V2.1 seamless target-Tree-coloured cross-tree routing, overwritten by #306)*
+- `docs/adrs/ADR-281-start-page-and-shareable-urls.md` *(V2.1 URL & Share contract, updated by #306)*
+- `docs/adrs/ADR-281-scroll-limits-and-bubble-interior.md` *(V2.1 bigger three-zone Node interior, overwritten by #306)*
 - `docs/adrs/ADR-281-fourier-bubble-shape.md`
-- `docs/adrs/ADR-281-formal-graph-navigation-model.md`
+- `docs/adrs/ADR-281-formal-graph-navigation-model.md` *(V2.1 seamless navigation & camera-state model, updated by #306)*
+- `docs/adrs/ADR-306-consistent-header-and-back-navigation.md` *(V2.1 consistent thicker header, outer-right Logout, top-left context-aware Back button)*
