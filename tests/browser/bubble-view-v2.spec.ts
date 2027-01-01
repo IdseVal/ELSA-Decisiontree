@@ -223,7 +223,7 @@ test('long multi-paragraph text (2,500+ chars) scrolls cleanly in Bubble and Sid
   await page.goto(`${origin}/v2-showcase/five`)
   await page.waitForLoadState('networkidle')
 
-  const bubbleScroll = page.locator('.tree-frame:not([aria-hidden]) .bubble [data-scroll-body="true"]')
+  const bubbleScroll = page.locator('.tree-frame:not([aria-hidden]) .bubble [data-description-box][data-scroll-body="true"]')
   await expect(bubbleScroll).toBeVisible()
   const textLen = await bubbleScroll.evaluate((el) => (el.textContent ?? '').length)
   expect(textLen).toBeGreaterThan(2500)
@@ -277,7 +277,7 @@ test('long multi-paragraph text (2,500+ chars) scrolls cleanly in Bubble and Sid
   await page.locator('.options .sheet-open').first().click()
   const overlayPanel = page.locator('.overlay[open] .sheet-panel')
   await expect(overlayPanel).toBeVisible()
-  const overlayScroll = overlayPanel.locator('[data-scroll-body="true"]')
+  const overlayScroll = overlayPanel.locator('[data-description-box][data-scroll-body="true"]')
   const overlayMetrics = await overlayScroll.evaluate((el) => ({
     len: (el.textContent ?? '').length,
     scrollHeight: el.scrollHeight,

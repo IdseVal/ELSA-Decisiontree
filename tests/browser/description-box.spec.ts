@@ -138,7 +138,9 @@ test('a term focused from a box at its end opens its panel inside the text area 
   )
   expect(onTop, 'the panel is drawn over the box').toBe(true)
 
-  await box.evaluate((element) => (element.scrollTop += 40))
+  await box.evaluate((element) => {
+    element.scrollTop = element.scrollTop === 0 ? element.scrollHeight : 0
+  })
   await expect(panel).toBeHidden()
 })
 

@@ -170,7 +170,7 @@ async function audit(page: Page, lang: Lang): Promise<Audit> {
       if (el.matches('[data-scroll-box], [data-clamp], [data-carousel-strip]')) continue
       // **[#264]** The description's box scrolls down inside itself (43.3): its width is walked,
       // its height is not, and it must end inside the text area that holds it.
-      if (el.matches('[data-description-box]')) {
+      if (el.matches('[data-description-box], [data-scroll-body="true"]')) {
         if (el.scrollWidth > el.clientWidth + 1) overflowing.push(`${name(el)} holds ${el.scrollWidth}x${el.scrollHeight} in ${el.clientWidth}x${el.clientHeight}`)
         const area = el.closest('.bubble-text, .overlay-interior')
         const bottom = el.getBoundingClientRect().bottom
@@ -655,8 +655,9 @@ async function walkThrough(walk: Walk): Promise<void> {
   // A Source (28.1): its link, then its name.
   await addSource(walk, page.locator('main'), 'start', () => step(walk, '07-source-added'))
   await page.keyboard.press('Escape')
-  // **[#181]** `+ addSource` is no Source: no separator before it, which began its line as a lone dot.
-  const separators = await page.locator('.sources li.sources-add').evaluateAll((items) => items.map((item) => getComputedStyle(item, '::before').content))
+  // **[#181]** `+ addSource` is no Source: rendered outside the Sources `<ul>` with no dot separator.
+  expect(await page.locator('.sources ul .sources-add').count()).toBe(0)
+  const separators = await page.locator('.sources .sources-add').evaluateAll((items) => items.map((item) => getComputedStyle(item, '::before').content))
   expect(separators.length).toBeGreaterThan(0)
   for (const content of separators) expect(content).toBe('none')
 

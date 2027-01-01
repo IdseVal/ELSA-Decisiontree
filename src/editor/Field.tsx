@@ -155,7 +155,9 @@ export function Field({
   const [dirty, setDirty] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
-  const [rim, setRim] = useState<{ top: number; left: number } | null>(null)
+  const rimRef = useRef<HTMLSpanElement>(null)
+  const [rim, setRim] = useState<{ top: number; left?: number; right?: number } | null>(null)
+  const rimMounted = rim !== null
   // **[#177]** Decided when the editing begins: one field has the focus at a time, so nothing on
   // this page writes the follower while this one is being typed in.
   const following = useRef(false)
@@ -204,6 +206,9 @@ export function Field({
     if (api.focusKey === key) area.current?.focus()
   }, [api.focusKey, key])
 
+  const missingOthers =
+    lang === null ? [] : others.filter((other) => (valueAt(api.nodes[nodeId], path, other.lang) ?? '').trim() === '')
+
   // The rim follows the field: on focus, on every keystroke (a wrapped title grows) and on resize.
   useLayoutEffect(() => {
     if (!focused || limit === null) {
@@ -214,13 +219,30 @@ export function Field({
       const box = (area.current ?? root.current)?.getBoundingClientRect()
       const host = root.current ? hostOf(root.current) : null
       if (!box || !host) return
+      const margin = 4
+      const viewportWidth = window.innerWidth
+      const rimWidth = Math.max(RIM_WIDTH, Math.ceil(rimRef.current?.getBoundingClientRect().width ?? 0))
       const edge = host.getBoundingClientRect().right
-      setRim({ top: Math.round(box.top), left: Math.round(edge - RIM_WIDTH + 4) })
+      const preferredLeft = Math.round(edge - RIM_WIDTH + 4)
+      const fieldRight = Math.max(box.right, root.current!.getBoundingClientRect().right)
+      const overlapsRight = preferredLeft < fieldRight + 24
+      const lift = 24 + missingOthers.length * 22
+      const top = overlapsRight ? Math.max(margin, Math.round(box.top - lift)) : Math.round(box.top)
+      let next: { top: number; left?: number; right?: number }
+      if (overlapsRight) {
+        const rightEdge = Math.min(viewportWidth - margin, Math.max(fieldRight, margin + rimWidth))
+        next = { top, right: Math.max(margin, Math.round(viewportWidth - rightEdge)) }
+      } else if (preferredLeft + rimWidth > viewportWidth - margin) {
+        next = { top, right: margin }
+      } else {
+        next = { top, left: Math.max(margin, preferredLeft) }
+      }
+      setRim((prev) => (prev && prev.top === next.top && prev.left === next.left && prev.right === next.right ? prev : next))
     }
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [focused, text, limit])
+  }, [focused, text, limit, missingOthers.length, rimMounted])
 
   const length = countedLength(text)
   const lines: number | null = null
@@ -346,6 +368,7 @@ export function Field({
               ref={area}
               className="editor-input"
               data-description-box={rich ? '' : undefined}
+              data-scroll-body={rich ? 'true' : undefined}
               value={text}
               rows={1}
               placeholder={placeholder}
@@ -368,6 +391,7 @@ export function Field({
           <span
             className="editor-rendered"
             data-description-box=""
+            data-scroll-body="true"
             tabIndex={api.readOnly ? -1 : 0}
             // A term inside takes the focus for its panel (10.8); only the region itself opens the source.
             onFocus={(event) => {
@@ -391,7 +415,12 @@ export function Field({
       {rim !== null &&
         limit !== null &&
         createPortal(
-          <span className="editor-rim" style={{ top: rim.top, left: rim.left }} onMouseDown={(event) => event.preventDefault()}>
+          <span
+            ref={rimRef}
+            className="editor-rim"
+            style={{ top: rim.top, left: rim.left, right: rim.right }}
+            onMouseDown={(event) => event.preventDefault()}
+          >
             <span className={`editor-pill${over ? ' editor-pill--over' : ''}`}>
               <span aria-label={words.characters}>
                 {length} / {limit.characters}
@@ -402,14 +431,11 @@ export function Field({
                 </span>
               )}
             </span>
-            {lang !== null &&
-              others
-                .filter((other) => (valueAt(api.nodes[nodeId], path, other.lang) ?? '').trim() === '')
-                .map((other) => (
-                  <a key={other.lang} className="editor-tag" href={other.href} lang={other.lang}>
-                    {other.lang}
-                  </a>
-                ))}
+            {missingOthers.map((other) => (
+              <a key={other.lang} className="editor-tag" href={other.href} lang={other.lang}>
+                {other.lang}
+              </a>
+            ))}
             {markerWords !== undefined && from < to && <Marker refusal={refusal} onMark={onMark} words={markerWords} />}
           </span>,
           document.body,

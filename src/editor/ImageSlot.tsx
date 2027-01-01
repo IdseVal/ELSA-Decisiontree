@@ -88,7 +88,7 @@ export function ImageSlot({
     if (file) void upload(file)
   }
 
-  const shape = place === 'slot' ? 'main-image main-image--empty editor-picker editor-picker--slot' : 'editor-picker editor-picker--strip'
+  const shape = place === 'slot' ? 'main-image editor-picker editor-picker--slot' : 'editor-picker editor-picker--strip'
   // The slot says "Add a picture"; the strip's `+` adds another and says so, beside it (#174).
   const name = place === 'slot' ? words.addPicture : words.addExtraPicture
   return (
@@ -102,7 +102,13 @@ export function ImageSlot({
         onDrop={onDrop}
       >
         <input ref={input} className="editor-picker-input" type="file" accept={ACCEPT} aria-label={name} disabled={api.readOnly} onChange={onChange} />
-        <span aria-hidden="true">+</span>
+        {place === 'slot' ? (
+          <span className="editor-picker-pill-text" aria-hidden="true">
+            <span className="editor-picker-plus">+</span> {name}
+          </span>
+        ) : (
+          <span aria-hidden="true">+</span>
+        )}
       </label>
       {/* Seen, not read: the input's own name says the same words. The room around them is the band's third column, which decides the side of the `+` they stand on (31.1). */}
       {place === 'strip' && (
