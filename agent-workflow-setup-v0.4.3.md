@@ -1,4 +1,4 @@
-# The ORCA ADE Agent Workflow: Complete Setup (v0.4.2)
+# The ORCA ADE Agent Workflow: Complete Setup (v0.4.3)
 
 How to build this environment from an empty repository. **Every file is listed in full**, so
 the whole workflow is constructable from this document alone -- including the multi-harness
@@ -8,6 +8,15 @@ deterministic GitHub Actions pipeline, Windows + Linux (`systemd`) installers, d
 remote VPS hosting (`orca serve`), and the owner's runbook.
 
 ---
+
+## What Changed in v0.4.3 (Self-Correcting Breaker & Per-Host Concurrency)
+
+Building on v0.4.2, v0.4.3 fixes three real-world stalls discovered during heavy multi-machine runs:
+
+1. **Per-Host Concurrency Caps (`machines.max_active_issues_by_host` / `max_active_reviews_by_host` + `ORCA_MAX_ACTIVE_ISSUES` / `ORCA_MAX_ACTIVE_REVIEWS`):** Heavy workstations can run many issues concurrently (e.g., `workstation: 8` issues / `4` reviews) while small 2-vCPU VPS boxes stay fast and un-thrashed (`drecserver: 1` issue / `1` review). Env vars override YAML per host if needed.
+2. **Durable GitHub Cycle Refunds (`<!-- orca:cycle-refund -->`):** Fixes a v0.4.1 bug where session-limit / usage-cap / unmet-dependency refunds only decremented local `state.json` while `github_cycle_count()` still saw the old `<!-- orca:cycle=N -->` comment and silently stole a fix cycle. Refunds now emit `<!-- orca:cycle-refund -->` and are formally verified in `tests/models/test_dispatcher_failover_model.py`.
+3. **Self-Correcting Circuit Breaker (`max_cycles: 5` + Reviewer-Milestone Reset):** Raises `circuit_breaker.max_cycles` to `5` and automatically resets the breaker once per verified commit when a PR passes deterministic CI + Verifier and reaches the Reviewer (`reset_on_reviewer_milestone: true`), so legitimate Reviewer polish runs don't trip escalation after passing CI.
+4. **Safe Linux Service Restarts (`KillMode=process`):** `install-systemd.sh` sets `KillMode=process` so restarting the dispatcher service never sends SIGTERM to in-flight headless agent runs.
 
 ## What Changed in v0.4.2 (Auto-Wake & Unblocked CI Flow)
 
@@ -1427,7 +1436,7 @@ branches:
 #   propose - when the pipeline drains, the Planner audits backlog + recurring mistakes and
 #             files `proposed` issues; you promote the ones you want to `ready`.
 #   auto    - the Planner files `ready` issues directly.
-# autonomy: propose
+autonomy: propose
 
 # MULTI-MACHINE PRIORITY FAILOVER (v0.4.1).
 # Each machine identifies itself via `ORCA_MACHINE_ID` (e.g. `workstation` on your PC,
@@ -1439,7 +1448,13 @@ branches:
 #     when `workstation` is off, asleep, or paused).
 #   - `claimed:<id>` keeps ownership sticky once work starts, with lease expiry recovery.
 machines:
-  priority: [workstation, vps]     # ordered preference; empty = single-machine mode
+  priority: [workstation, drecserver]
+  max_active_issues_by_host:         # v0.4.3: per-host concurrency (also overridable via ORCA_MAX_ACTIVE_ISSUES)
+    workstation: 8
+    drecserver: 1
+  max_active_reviews_by_host:        # v0.4.3: per-host review concurrency (ORCA_MAX_ACTIVE_REVIEWS)
+    workstation: 4
+    drecserver: 1
   heartbeat_stale_seconds: 180
   claim_settle_seconds: 8
   lease_margin_minutes: 15
@@ -1447,8 +1462,8 @@ machines:
 
 dispatcher:
   poll_interval_seconds: 60
-  max_active_issues: 3               # concurrent headless Implementer/Planner/Architect runs
-  max_active_reviews: 2              # v0.4.0: concurrent local subscription Verifier/Reviewer runs
+  max_active_issues: 8               # default concurrent headless runs (overridden per host above)
+  max_active_reviews: 4              # v0.4.0/v0.4.3: default concurrent local Verifier/Reviewer runs
   max_run_minutes: 150               # hard wall-clock ceiling per implement/fix run
   max_run_minutes_complex: 150       # v0.2.10: ceiling for runs of a `complex` issue
   max_run_minutes_review: 60         # v0.4.0: wall-clock ceiling per Verifier/Reviewer run
@@ -1514,11 +1529,12 @@ roles:
     skills: [code-review, no-comments]
 
 circuit_breaker:
-  max_cycles: 3                      # implement + fix runs per issue before `escalated`
+  max_cycles: 5                      # v0.4.3: implement + fix runs per issue before `escalated`
+  reset_on_reviewer_milestone: true  # v0.4.3: reset breaker once PR passes CI + Verifier to reach Reviewer
   max_ci_reruns: 2                   # Verifier/Reviewer silence retries per PR head before `escalated`
 
 promotion:
-  trusted_promoters: []              # e.g. ["YourGitHubLogin"]
+  trusted_promoters: ["<owner-github-login>", "<bot-github-login>"]
   auto_labels: []                    # v0.2.12: proposed labels released automatically (empty = off)
 
 # THE MODEL POLICY (v0.2.5 -> v0.4.1). Every run gets an explicit model and harness:
@@ -1533,7 +1549,7 @@ models:
     "model:neon-4-xhigh": antigravity:gemini-4-neon-xhigh
     "model:helium": antigravity:gemini-helium-high
     "model:opus-5.5": antigravity:claude-opus-5-5-high
-  # interview: gemini-4-neon-high  # CHOSEN BY THE OWNER before first onboard
+  interview: gemini-4-neon-high
   effort: {}
   capped_hold_minutes: 360
 
@@ -1825,7 +1841,7 @@ CLAIM_LABEL_PREFIX = "claimed:"   # v0.4.1: sticky active lease (`claimed:workst
 HEARTBEAT_REF_PREFIX = "refs/orca/heartbeats/"
 REMOTE_HB_PREFIX = "refs/orca/remote-heartbeats/"
 _CLAIM_MARKER_RE = re.compile(r"<!--\s*orca:claim\s+host=([a-z0-9._-]+)\s+expires=(\d+)\s*-->")
-_CYCLE_MARKER_RE = re.compile(r"<!--\s*orca:(cycle=(\d+)|breaker-reset)\s*-->")
+_CYCLE_MARKER_RE = re.compile(r"<!--\s*orca:(cycle=(\d+)|cycle-refund|breaker-reset)\s*-->")
 _WAIT_MARKER_RE = re.compile(r"<!--\s*orca:wait-for-(?:pr=([0-9,\s]+)|dev=([0-9a-fA-F]{6,40}))\s*-->")
 
 # Every label the workflow uses. `doctor --fix` creates the missing ones.
@@ -2659,17 +2675,72 @@ def try_claim(kind: str, number: int, cfg: dict[str, Any], self_id: str,
     return True
 
 
-def github_cycle_count(issue_number: int) -> int:
-    """Read the durable circuit-breaker cycle count from GitHub comments (v0.4.1)."""
-    raw = gh_json(["issue", "view", str(issue_number), "--json", "comments"]) or {}
+def parse_github_cycle_count(comments_text: str) -> int:
+    """Compute durable circuit-breaker cycle count from GitHub marker comments (v0.4.3).
+
+    Supports `<!-- orca:cycle=N -->`, `<!-- orca:cycle-refund -->` (session-limit / cap /
+    unmet-dependency refund), and `<!-- orca:breaker-reset -->` (human reset or Reviewer
+    milestone reset). Pure function; formally verified in `tests/models/`.
+    """
     count = 0
-    for c in raw.get("comments", []) or []:
-        for m in _CYCLE_MARKER_RE.finditer(c.get("body") or ""):
-            if m.group(1) == "breaker-reset":
-                count = 0
-            elif m.group(2):
-                count = max(count, int(m.group(2)))
+    for m in _CYCLE_MARKER_RE.finditer(comments_text or ""):
+        token = m.group(1)
+        if token == "breaker-reset":
+            count = 0
+        elif token == "cycle-refund":
+            count = max(0, count - 1)
+        elif m.group(2):
+            count = int(m.group(2))
     return count
+
+
+def github_cycle_count(issue_number: int) -> int:
+    """Read the durable circuit-breaker cycle count from GitHub comments (v0.4.1/v0.4.3)."""
+    raw = gh_json(["issue", "view", str(issue_number), "--json", "comments"]) or {}
+    joined = "\n".join((c.get("body") or "") for c in (raw.get("comments", []) or []))
+    return parse_github_cycle_count(joined)
+
+
+def record_cycle_refund(issue_number: int, why: str) -> None:
+    """Persist a cycle refund marker on GitHub so `github_cycle_count` never undoes a refund (v0.4.3)."""
+    if not DRY_RUN:
+        gh_comment("issue", issue_number, f"Cycle refunded ({why}).\n<!-- orca:cycle-refund -->")
+
+
+def max_active_issues_for(cfg: dict[str, Any], host: Optional[str] = None) -> int:
+    """Effective max concurrent issue runs for `host` (v0.4.3).
+
+    Precedence: `ORCA_MAX_ACTIVE_ISSUES` env var > `machines.max_active_issues_by_host[host]`
+    > `dispatcher.max_active_issues` (default 3). Always >= 1.
+    """
+    env_v = os.environ.get("ORCA_MAX_ACTIVE_ISSUES", "").strip()
+    if env_v.isdigit() and int(env_v) >= 1:
+        return int(env_v)
+    mid = (host or machine_id(cfg)).strip().lower()
+    by_host = (cfg.get("machines") or {}).get("max_active_issues_by_host") or {}
+    if isinstance(by_host, dict):
+        for k, v in by_host.items():
+            if str(k).strip().lower() == mid:
+                return max(1, int(v))
+    return max(1, int((cfg.get("dispatcher") or {}).get("max_active_issues", 3)))
+
+
+def max_active_reviews_for(cfg: dict[str, Any], host: Optional[str] = None) -> int:
+    """Effective max concurrent local Verifier/Reviewer runs for `host` (v0.4.3).
+
+    Precedence: `ORCA_MAX_ACTIVE_REVIEWS` env var > `machines.max_active_reviews_by_host[host]`
+    > `dispatcher.max_active_reviews` (default 2). Always >= 1.
+    """
+    env_v = os.environ.get("ORCA_MAX_ACTIVE_REVIEWS", "").strip()
+    if env_v.isdigit() and int(env_v) >= 1:
+        return int(env_v)
+    mid = (host or machine_id(cfg)).strip().lower()
+    by_host = (cfg.get("machines") or {}).get("max_active_reviews_by_host") or {}
+    if isinstance(by_host, dict):
+        for k, v in by_host.items():
+            if str(k).strip().lower() == mid:
+                return max(1, int(v))
+    return max(1, int((cfg.get("dispatcher") or {}).get("max_active_reviews", 2)))
 
 
 def ensure_pr_worktree(pr: PR, issue: Optional[Issue], cfg: dict[str, Any]) -> Optional[str]:
@@ -4320,7 +4391,7 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 n += 1
         return n
 
-    slots = max(0, int(d["max_active_issues"]) - live_runs())
+    slots = max(0, max_active_issues_for(cfg) - live_runs())
 
     for issue in open_issues:
         s = state.issue(issue.number)
@@ -4433,7 +4504,8 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                     lambda n=issue.number, h=hold: gh_comment("issue", n,
                         f"The headless run died on the session limit, not on this issue: "
                         f"{h}. The attempt is not counted against the circuit breaker; the "
-                        f"dispatcher restarts it by itself when the limit lifts."))
+                        f"dispatcher restarts it by itself when the limit lifts.\n"
+                        f"<!-- orca:cycle-refund -->"))
                 continue
             if run_out_of_credits(r.get("log")):
                 # v0.2.9: the MODEL's usage cap, not the session limit. Refund, hold only
@@ -4443,6 +4515,8 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 s["cycle"] = max(0, int(s.get("cycle", 0)) - 1)
                 s.pop("retried", None)
                 state.save()
+                if fleet_enabled(cfg):
+                    record_cycle_refund(issue.number, f"`{model}` usage cap")
                 capped_run(state, cfg, model, str(r.get("log") or ""),
                            f"issue #{issue.number}: run died on the `{model}` usage cap -> cycle refunded",
                            "issue", issue.number)
@@ -4465,6 +4539,8 @@ def reconcile_issues(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                 s["cycle"] = max(0, int(s.get("cycle", 0)) - 1)
                 s.pop("retried", None)
                 state.save()
+                if fleet_enabled(cfg):
+                    record_cycle_refund(issue.number, f"unmet dependency {unmet_now}")
                 log.info("issue #%s: run ended without a PR and the issue now waits on %s "
                          "-> cycle refunded, no retry", issue.number, unmet_now)
                 continue
@@ -5040,7 +5116,7 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                     n += 1
         return n
 
-    review_slots = max(0, int(cfg["dispatcher"].get("max_active_reviews", 2)) - live_reviews())
+    review_slots = max(0, max_active_reviews_for(cfg) - live_reviews())
 
     for pr in obs.prs:
         if pr.is_draft:
@@ -5260,6 +5336,15 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                     if pid:
                         s["review"] = {"pid": pid, "started": now_ms(), "log": log_name,
                                        "model": r_model, "head_oid": pr.head_oid, "advisory": False}
+                        # v0.4.3: Reviewer milestone reached (CI + Verifier green) -> grant a fresh
+                        # fix budget once per verified head so Reviewer polish doesn't trip the breaker.
+                        if (issue and cfg["circuit_breaker"].get("reset_on_reviewer_milestone", True)
+                                and s.get("reviewer_reset_oid") != pr.head_oid):
+                            si = state.issue(issue.number)
+                            cur_c = max(int(si.get("cycle", 0)), github_cycle_count(issue.number) if fleet_enabled(cfg) else 0)
+                            if cur_c > 1:
+                                reset_breaker(state, issue.number, f"PR #{pr.number}: passed CI + Verifier -> Reviewer milestone")
+                            s["reviewer_reset_oid"] = pr.head_oid
                         review_slots -= 1
                         state.save()
                     else:
@@ -5422,6 +5507,8 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                         if issue:
                             si = state.issue(issue.number)
                             si["cycle"] = max(0, int(si.get("cycle", 0)) - 1)
+                            if fleet_enabled(cfg):
+                                record_cycle_refund(issue.number, f"PR #{pr.number} session limit")
                         state.save()
                         hold = set_limit_hold(state, reset, str(fix.get("log") or ""))
                         act(f"PR #{pr.number}: fix run died on the session limit -> cycle refunded; {hold}",
@@ -5438,6 +5525,8 @@ def reconcile_prs(obs: Observed, cfg: dict[str, Any], state: State) -> None:
                         if issue:
                             si = state.issue(issue.number)
                             si["cycle"] = max(0, int(si.get("cycle", 0)) - 1)
+                            if fleet_enabled(cfg):
+                                record_cycle_refund(issue.number, f"PR #{pr.number} `{model}` usage cap")
                         state.save()
                         capped_run(state, cfg, model, str(fix.get("log") or ""),
                                    f"PR #{pr.number}: fix run died on the `{model}` usage cap "
@@ -5858,7 +5947,8 @@ def cmd_status(cfg: dict[str, Any], state: State) -> int:
                 peers.append(f"{mid}={st_str}({hb.get('age_s', 0)}s)")
             else:
                 peers.append(f"{mid}=OFFLINE")
-        print(f"fleet: priority={fleet_priority(cfg)} | active_default={owner or '(none)'} | {' '.join(peers)}")
+        print(f"fleet: priority={fleet_priority(cfg)} | active_default={owner or '(none)'} | "
+              f"slots={max_active_issues_for(cfg)} issues / {max_active_reviews_for(cfg)} reviews | {' '.join(peers)}")
     m = cfg["models"]
     by_label = m.get("by_label") or {}
     by_label_str = (" | labels: " + ", ".join(f"`{k}`->{v}" for k, v in by_label.items())
@@ -6669,7 +6759,7 @@ both Windows and Linux without machine-specific paths in `.orca/dispatch.yml`):
 
 ---
 
-### `tests/models/test_dispatcher_failover_model.py` (Formal Verification Model, v0.4.1 / v0.4.2)
+### `tests/models/test_dispatcher_failover_model.py` (Formal Verification Model, v0.4.1–v0.4.3)
 
 Exhaustively verifies the priority-failover + two-phase claim protocol against the real
 functions in `.orca/dispatcher/dispatch.py` and runs automatically in CI.
@@ -7018,6 +7108,83 @@ class TestDispatcherFailoverFormalModel(unittest.TestCase):
 
         # 3. Anti-deadlock safety valve: `state:waiting` with no marker wakes immediately.
         self.assertTrue(dispatch.should_wake_waiting_pr([], None, {298}, "f8d41f3")[0])
+
+    def test_bug_replay_naive_github_cycle_count_ignores_refund(self) -> None:
+        """Proof-before-trust: replays the PR #319 / #317 v0.4.1 cycle-refund bug.
+
+        Before v0.4.3, a session-limit refund only decremented local `state.json` without
+        emitting `<!-- orca:cycle-refund -->` to GitHub, so `max(local=1, gh=2) + 1 = 3`
+        silently stole a real circuit-breaker cycle!
+        """
+        naive_re = dispatch.re.compile(r"<!--\s*orca:(cycle=(\d+)|breaker-reset)\s*-->")
+        comments = (
+            "Dispatch 1 <!-- orca:cycle=1 -->\n"
+            "Fix dispatch 2 <!-- orca:cycle=2 -->\n"
+            "Session limit hit -> local state decremented to 1 (no GitHub refund marker)\n"
+        )
+        naive_gh_count = 0
+        for m in naive_re.finditer(comments):
+            if m.group(1) == "breaker-reset":
+                naive_gh_count = 0
+            elif m.group(2):
+                naive_gh_count = max(naive_gh_count, int(m.group(2)))
+        local_after_refund = 1
+        next_cycle_naive = max(local_after_refund, naive_gh_count) + 1
+        self.assertEqual(
+            next_cycle_naive,
+            3,
+            "Expected naive v0.4.1 cycle calculation to steal a cycle and jump to 3!",
+        )
+
+    def test_v043_cycle_refund_and_per_host_concurrency(self) -> None:
+        """Prove v0.4.3 durable GitHub cycle refunds, Reviewer milestone resets, and per-host slots."""
+        # 1. Session-limit refund on cycle 2 keeps durable GitHub count at 1 -> next run is cycle 2.
+        comments = (
+            "Dispatch 1 <!-- orca:cycle=1 -->\n"
+            "Fix dispatch 2 <!-- orca:cycle=2 -->\n"
+            "Session limit <!-- orca:cycle-refund -->\n"
+        )
+        self.assertEqual(dispatch.parse_github_cycle_count(comments), 1)
+
+        # Repeated session-limit hits never inflate the count or drop below 0.
+        comments_repeat = comments + "Retry 2 <!-- orca:cycle=2 -->\nLimit again <!-- orca:cycle-refund -->\n"
+        self.assertEqual(dispatch.parse_github_cycle_count(comments_repeat), 1)
+        self.assertEqual(dispatch.parse_github_cycle_count("<!-- orca:cycle-refund -->"), 0)
+
+        # Reviewer milestone reset clears count cleanly, then subsequent polish fix starts at 1.
+        comments_milestone = (
+            comments_repeat
+            + "Fix 2 <!-- orca:cycle=2 -->\n"
+            + "Reviewer milestone <!-- orca:breaker-reset -->\n"
+            + "Polish fix <!-- orca:cycle=1 -->\n"
+        )
+        self.assertEqual(dispatch.parse_github_cycle_count(comments_milestone), 1)
+
+        # 2. Per-host concurrency resolution (workstation=8, drecserver=1, env override wins).
+        cfg_v043 = {
+            "dispatcher": {"max_active_issues": 8, "max_active_reviews": 4},
+            "machines": {
+                "priority": ["workstation", "drecserver"],
+                "max_active_issues_by_host": {"workstation": 8, "drecserver": 1},
+                "max_active_reviews_by_host": {"workstation": 4, "drecserver": 1},
+            },
+        }
+        old_i = dispatch.os.environ.pop("ORCA_MAX_ACTIVE_ISSUES", None)
+        old_r = dispatch.os.environ.pop("ORCA_MAX_ACTIVE_REVIEWS", None)
+        try:
+            self.assertEqual(dispatch.max_active_issues_for(cfg_v043, "workstation"), 8)
+            self.assertEqual(dispatch.max_active_issues_for(cfg_v043, "drecserver"), 1)
+            self.assertEqual(dispatch.max_active_reviews_for(cfg_v043, "workstation"), 4)
+            self.assertEqual(dispatch.max_active_reviews_for(cfg_v043, "drecserver"), 1)
+            dispatch.os.environ["ORCA_MAX_ACTIVE_ISSUES"] = "2"
+            self.assertEqual(dispatch.max_active_issues_for(cfg_v043, "drecserver"), 2)
+        finally:
+            dispatch.os.environ.pop("ORCA_MAX_ACTIVE_ISSUES", None)
+            dispatch.os.environ.pop("ORCA_MAX_ACTIVE_REVIEWS", None)
+            if old_i is not None:
+                dispatch.os.environ["ORCA_MAX_ACTIVE_ISSUES"] = old_i
+            if old_r is not None:
+                dispatch.os.environ["ORCA_MAX_ACTIVE_REVIEWS"] = old_r
 
 
 if __name__ == "__main__":

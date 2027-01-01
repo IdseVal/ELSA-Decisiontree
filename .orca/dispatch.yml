@@ -22,6 +22,12 @@ autonomy: propose
 #   - `claimed:<id>` keeps ownership sticky once work starts, with lease expiry recovery.
 machines:
   priority: [workstation, drecserver]
+  max_active_issues_by_host:         # v0.4.3: per-host concurrency (also overridable via ORCA_MAX_ACTIVE_ISSUES)
+    workstation: 8
+    drecserver: 1
+  max_active_reviews_by_host:        # v0.4.3: per-host review concurrency (ORCA_MAX_ACTIVE_REVIEWS)
+    workstation: 4
+    drecserver: 1
   heartbeat_stale_seconds: 180
   claim_settle_seconds: 8
   lease_margin_minutes: 15
@@ -29,8 +35,8 @@ machines:
 
 dispatcher:
   poll_interval_seconds: 60
-  max_active_issues: 3               # concurrent headless Implementer/Planner/Architect runs
-  max_active_reviews: 2              # v0.4.0: concurrent local subscription Verifier/Reviewer runs
+  max_active_issues: 8               # default concurrent headless runs (overridden per host above)
+  max_active_reviews: 4              # v0.4.0/v0.4.3: default concurrent local Verifier/Reviewer runs
   max_run_minutes: 150               # hard wall-clock ceiling per implement/fix run
   max_run_minutes_complex: 150       # v0.2.10: ceiling for runs of a `complex` issue
   max_run_minutes_review: 60         # v0.4.0: wall-clock ceiling per Verifier/Reviewer run
@@ -96,7 +102,8 @@ roles:
     skills: [code-review, no-comments]
 
 circuit_breaker:
-  max_cycles: 3                      # implement + fix runs per issue before `escalated`
+  max_cycles: 5                      # v0.4.3: implement + fix runs per issue before `escalated`
+  reset_on_reviewer_milestone: true  # v0.4.3: reset breaker once PR passes CI + Verifier to reach Reviewer
   max_ci_reruns: 2                   # Verifier/Reviewer silence retries per PR head before `escalated`
 
 promotion:
