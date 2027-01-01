@@ -27,7 +27,6 @@ export function NodeChrome({
   tree: Pick<Readable, 'id' | 'manifest'>
   address: PageAddress
   authors: string[]
-  overview?: string
   shareAndEditor: boolean
   showViewToggle?: boolean
   edit?: EditMode

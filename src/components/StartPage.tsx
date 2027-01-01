@@ -26,7 +26,6 @@ export interface StartPageProps {
   imageUrl?: (treeId: string, file: string) => string
   themeUrl?: ThemeHref
   draft?: boolean
-  floatingAction?: ReactNode
   pageBack?: ReactNode
   previewBackHref?: string
   logout?: ReactNode
@@ -44,7 +43,6 @@ export function StartPage({
   imageUrl = imageHref,
   themeUrl = publicThemeHref,
   draft = false,
-  floatingAction,
   pageBack,
   previewBackHref,
   logout,
@@ -174,8 +172,7 @@ export function StartPage({
         }
         logout={logout}
       />
-      {floatingAction}
-      <main className={floatingAction ? 'start-page-main flex-1 pt-6' : 'start-page-main flex-1'} data-start-page="">
+      <main className="start-page-main flex-1" data-start-page="">
         {resolvedPageBack && (
           <div className="page-back-bar mx-auto flex w-full max-w-[1200px] items-center justify-start px-5 pt-4 sm:px-8 lg:px-10">
             {resolvedPageBack}
