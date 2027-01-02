@@ -1945,8 +1945,11 @@ header.page-chrome .admin-link[aria-current='page'] {
 .admin-heading {
   margin: 0;
   font-family: var(--elsa-font-heading);
-  font-size: var(--title);
-  line-height: var(--title-line);
+  font-size: clamp(1.375rem, 2.2vw, 1.875rem);
+  line-height: 1.18;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--elsa-text);
 }
 
 .admin-cards {
@@ -1954,40 +1957,57 @@ header.page-chrome .admin-link[aria-current='page'] {
   flex-wrap: wrap;
   justify-content: center;
   align-items: flex-start;
-  gap: 12px;
+  gap: 20px;
   width: 100%;
+  max-width: 920px;
+}
+
+.admin-card-bezel {
+  width: 420px;
+  max-width: 100%;
 }
 
 .admin-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   width: 360px;
   max-width: 100%;
-  padding: 14px 16px;
+  padding: 20px 22px;
   border: 1px solid var(--rule-soft);
-  border-radius: 16px;
+  border-radius: var(--radius-bezel-inner);
   background: var(--elsa-surface);
   box-shadow:
     inset 0 1px 0 var(--bezel-highlight),
-    0 0 0 4px var(--bezel-shell),
-    0 0 0 5px var(--bezel-ring),
+    0 0 0 5px var(--bezel-shell),
+    0 0 0 6px var(--bezel-ring),
     var(--elevation-soft);
+}
+
+[data-surface-bezel] .admin-card {
+  width: 100%;
+  padding: 22px 26px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
 }
 
 .admin-card h1,
 .admin-card h2 {
   margin: 0;
   font-family: var(--elsa-font-heading);
-  font-size: 18px;
-  line-height: 24px;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .admin-form,
 .admin-form fieldset {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   margin: 0;
 }
@@ -2001,24 +2021,33 @@ header.page-chrome .admin-link[aria-current='page'] {
   display: grid;
   grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-size: var(--small);
   line-height: 16px;
+  font-weight: 500;
+  color: var(--elsa-text-muted);
 }
 
 .admin-field input,
 .admin-field select {
   min-width: 0;
-  height: 32px;
-  padding: 4px 10px;
+  height: 38px;
+  padding: 6px 12px;
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--elsa-background);
   color: var(--elsa-text);
   font: inherit;
-  font-size: var(--body);
+  font-size: 14px;
+  font-weight: 400;
   text-overflow: ellipsis;
   transition: border-color 180ms var(--ease-elsa-tactile), background-color 180ms var(--ease-elsa-tactile);
+}
+
+.admin-field input.admin-file-input {
+  height: auto;
+  padding: 8px 10px;
+  font-size: 13px;
 }
 
 .admin-field input:hover:not(:disabled),
@@ -2029,22 +2058,39 @@ header.page-chrome .admin-link[aria-current='page'] {
 .admin-field-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+}
+
+.admin-sheet-form {
+  width: 100%;
+  gap: 12px;
+}
+
+.admin-sheet-title {
+  margin: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule-soft);
+  font-family: var(--elsa-font-heading);
+  font-size: 1.125rem;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--elsa-text);
 }
 
 .admin-submit {
-  min-height: 36px;
-  padding: 6px 18px;
+  min-height: 40px;
+  padding: 8px 20px;
   border: 0;
   border-radius: 999px;
   background: var(--elsa-accent-secondary);
   color: var(--elsa-on-accent-secondary);
   font-family: var(--elsa-font-heading);
-  font-size: var(--body);
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   box-shadow: var(--elevation-soft);
   cursor: pointer;
-  transition: transform 180ms var(--ease-elsa-tactile);
+  transition: transform 180ms var(--ease-elsa-tactile), opacity 180ms var(--ease-elsa-tactile);
 }
 
 .admin-submit:hover:not(:disabled) {
@@ -2173,23 +2219,42 @@ fieldset:disabled .admin-submit {
   display: flex;
   justify-content: center;
   width: 100%;
-  max-width: 960px;
+  max-width: 1040px;
+  padding-bottom: 4px;
+}
+
+.account-sheet--primary > .sheet-open {
+  padding: 8px 18px;
+  border-color: transparent;
+  background: var(--elsa-accent-secondary);
+  color: var(--elsa-on-accent-secondary);
+  font-family: var(--elsa-font-heading);
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: var(--elevation-soft);
+}
+
+.account-sheet--primary > .sheet-open:hover {
+  border-color: transparent;
+  background: var(--elsa-accent-secondary);
+  color: var(--elsa-on-accent-secondary);
+  box-shadow: 0 0 0 2px var(--elsa-background), 0 0 0 4px var(--elsa-accent-secondary);
 }
 
 .admin-list {
   flex: 1 1 auto;
   width: 100%;
-  max-width: 960px;
+  max-width: 1040px;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   border: 1px solid var(--rule-soft);
-  border-radius: 16px;
+  border-radius: var(--radius-bezel-inner);
   background: var(--elsa-surface);
   box-shadow:
     inset 0 1px 0 var(--bezel-highlight),
-    0 0 0 4px var(--bezel-shell),
-    0 0 0 5px var(--bezel-ring),
+    0 0 0 5px var(--bezel-shell),
+    0 0 0 6px var(--bezel-ring),
     var(--elevation-soft);
 }
 
@@ -2203,15 +2268,15 @@ fieldset:disabled .admin-submit {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 16px;
-  padding: 8px 16px;
+  gap: 8px 16px;
+  padding: 12px 20px;
   font-size: var(--small);
   line-height: var(--small-line);
   transition: background-color 160ms var(--ease-elsa-tactile);
 }
 
 .admin-row:hover {
-  background: color-mix(in srgb, var(--elsa-accent-secondary) 4%, transparent);
+  background: color-mix(in srgb, var(--elsa-accent-secondary) 6%, transparent);
 }
 
 .admin-row + .admin-row {
@@ -2230,16 +2295,21 @@ fieldset:disabled .admin-submit {
 .admin-row-name {
   min-width: 0;
   overflow-wrap: anywhere;
+  font-family: var(--elsa-font-heading);
+  font-size: 14px;
   font-weight: 600;
+  color: var(--elsa-text);
 }
 
 .admin-row-lab {
-  display: inline-block;
-  padding: 1px 8px;
-  border: 1px solid var(--rule);
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid var(--rule-soft);
   border-radius: 999px;
   font-size: 11px;
   line-height: 16px;
+  font-weight: 500;
   color: var(--elsa-text);
   background: var(--elsa-background);
   max-width: 100%;
@@ -2256,20 +2326,20 @@ fieldset:disabled .admin-submit {
 .lab-identity {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex: 1 1 14rem;
   min-width: 0;
 }
 
 .lab-thumb {
   flex: 0 0 auto;
-  width: 48px;
-  height: 32px;
+  width: 56px;
+  height: 36px;
   object-fit: contain;
   border: 1px solid var(--bezel-ring);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--elsa-background);
-  padding: 2px;
+  padding: 3px;
 }
 
 .lab-thumb--empty {
@@ -2282,9 +2352,9 @@ fieldset:disabled .admin-submit {
   max-height: 120px;
   object-fit: contain;
   border: 1px solid var(--bezel-ring);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--elsa-background);
-  padding: 6px;
+  padding: 8px;
 }
 
 .lab-counts {
@@ -2293,7 +2363,7 @@ fieldset:disabled .admin-submit {
 }
 
 .lab-empty {
-  padding: 16px;
+  padding: 24px 16px;
   text-align: center;
 }
 
@@ -2307,8 +2377,7 @@ fieldset:disabled .admin-submit {
   color: var(--elsa-text-muted);
 }
 
-.admin-row-login,
-.admin-row-state {
+.admin-row-login {
   color: var(--elsa-text-muted);
 }
 
@@ -2318,21 +2387,51 @@ fieldset:disabled .admin-submit {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--elsa-text-muted);
 }
 
 .admin-row-email--none {
   color: var(--elsa-text-muted);
+  font-style: italic;
 }
 
 .admin-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
+}
+
+.admin-action-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--elsa-background);
+  color: var(--elsa-text-muted);
+  font-size: var(--small);
+  line-height: var(--small-line);
+  text-decoration: none;
+  transition:
+    color 180ms var(--ease-elsa-tactile),
+    border-color 180ms var(--ease-elsa-tactile),
+    background-color 180ms var(--ease-elsa-tactile),
+    transform 180ms var(--ease-elsa-tactile);
+}
+
+.admin-action-pill:hover:not(:disabled) {
+  color: var(--elsa-text);
+  border-color: var(--accent-secondary-read);
+  background: var(--wash-secondary);
+}
+
+.admin-action-pill:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .account-sheet .sheet-page {
-  width: min(360px, 100vw - 80px);
+  width: min(380px, 100vw - 80px);
 }
 
 /* --- the creators' overview and the new-Tree form (26.4, 27) ----------------------- */
@@ -2362,19 +2461,19 @@ fieldset:disabled .admin-submit {
 }
 
 .admin-card.new-tree {
-  width: 520px;
-  gap: 16px;
-  padding: 20px 24px 24px;
-  border-radius: 18px;
+  width: 100%;
+  gap: 18px;
+  padding: 24px 28px 28px;
 }
 
 .admin-card.new-tree h1 {
-  font-size: 22px;
-  line-height: 28px;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
 }
 
 .new-tree fieldset {
-  gap: 20px;
+  gap: 18px;
 }
 
 .new-tree .admin-field-group {
@@ -2392,13 +2491,13 @@ fieldset:disabled .admin-submit {
   grid-column: 1 / -1;
   min-width: 0;
   height: 44px;
-  padding: 6px 12px;
+  padding: 8px 14px;
   border: 1px solid var(--rule);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--elsa-background);
   color: var(--elsa-text);
   font: inherit;
-  font-size: 18px;
+  font-size: 16px;
   text-overflow: ellipsis;
   transition: border-color 180ms var(--ease-elsa-tactile);
 }
@@ -2952,6 +3051,14 @@ fieldset:disabled .admin-submit {
     padding-block: 4px;
   }
 
+  .admin-cards .admin-card-bezel {
+    padding: 3px;
+  }
+
+  .admin-cards .admin-card-icon {
+    display: none;
+  }
+
   .admin-cards .admin-field {
     grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr);
   }
@@ -2963,6 +3070,7 @@ fieldset:disabled .admin-submit {
 
   .admin-cards .admin-submit {
     min-height: 26px;
+    height: 26px;
     padding: 3px 12px;
   }
 
@@ -3008,6 +3116,10 @@ fieldset:disabled .admin-submit {
     gap: 2px;
   }
 
+  .admin-cards .admin-card-bezel {
+    padding: 2px;
+  }
+
   .admin-cards .admin-card {
     padding: 2px 8px;
     gap: 2px;
@@ -3027,6 +3139,7 @@ fieldset:disabled .admin-submit {
 
   .admin-cards .admin-submit {
     min-height: 22px;
+    height: 22px;
     padding: 1px 10px;
     font-size: 11px;
   }

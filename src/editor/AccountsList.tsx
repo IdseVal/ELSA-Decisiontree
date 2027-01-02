@@ -1,7 +1,10 @@
 'use client'
 
+import { Buildings } from '@phosphor-icons/react/dist/ssr/Buildings'
+import { UserPlus } from '@phosphor-icons/react/dist/ssr/UserPlus'
 import { useState, type FormEvent } from 'react'
 import { Sheet } from '../components/Sheet.tsx'
+import { Badge, Button, Input } from '../components/ui/index.ts'
 import { refusalAt, refusalOf, type AccountWords, type Refusal } from './account-words.ts'
 import { Field } from './AccountForms.tsx'
 import { useHydrated } from './hydrated.ts'
@@ -38,14 +41,20 @@ export function AccountsList({
     <>
       <div className="admin-toolbar">
         <Sheet
-          summary={words.newAccount}
+          summary={
+            <span className="inline-flex items-center gap-1.5">
+              <UserPlus size={15} weight="light" aria-hidden="true" />
+              <span>{words.newAccount}</span>
+            </span>
+          }
           pages={[<NewAccount key="new" labs={activeLabs} words={words} />]}
           words={sheetWords}
           uiLang={undefined}
-          className="account-sheet"
+          className="account-sheet account-sheet--primary"
+          editorUi
         />
       </div>
-      <div className="admin-list" data-scroll-box="" tabIndex={0}>
+      <div className="admin-list" data-surface-bezel="card" data-scroll-box="" tabIndex={0}>
         <ul>
           {accounts.map((account) => (
             <li key={account.id} className="admin-row" data-email={account.email ?? undefined} data-lab={account.labId ?? undefined}>
@@ -56,6 +65,7 @@ export function AccountsList({
                   data-clamp=""
                   title={account.labName ?? undefined}
                 >
+                  {account.labName ? <Buildings size={11} weight="light" aria-hidden="true" className="mr-1 inline-block align-[-1px]" /> : null}
                   {account.labName ?? words.noLab}
                 </span>
               </span>
@@ -66,9 +76,12 @@ export function AccountsList({
                   {account.email}
                 </span>
               )}
-              <span className="admin-row-state">
+              <Badge
+                variant={account.administrator ? 'accent' : account.active ? 'secondary' : 'outline'}
+                className="admin-row-state"
+              >
                 {account.administrator ? words.administrator : account.active ? words.active : words.deactivated}
-              </span>
+              </Badge>
               <span className="admin-row-actions">
                 {!account.administrator && (
                   <>
@@ -80,6 +93,7 @@ export function AccountsList({
                       uiLang={undefined}
                       className="account-sheet"
                       idPrefix={`${account.id}-`}
+                      editorUi
                     />
                   </>
                 )}
@@ -90,6 +104,7 @@ export function AccountsList({
                   uiLang={undefined}
                   className="account-sheet"
                   idPrefix={`${account.id}-email-`}
+                  editorUi
                 />
                 <Sheet
                   summary={words.setLab}
@@ -98,6 +113,7 @@ export function AccountsList({
                   uiLang={undefined}
                   className="account-sheet"
                   idPrefix={`${account.id}-lab-`}
+                  editorUi
                 />
               </span>
             </li>
@@ -116,7 +132,7 @@ function ActiveToggle({ account, words }: { account: AccountRow; words: AccountW
     else window.location.reload()
   }
   return (
-    <button type="button" className="admin-link" onClick={toggle} title={failed ? words.requestFailed : undefined}>
+    <button type="button" className="admin-link admin-action-pill" onClick={toggle} title={failed ? words.requestFailed : undefined}>
       {account.active ? words.deactivate : words.reactivate}
     </button>
   )
@@ -139,16 +155,17 @@ function NewAccount({ labs, words }: { labs: LabOption[]; words: AccountWords })
     if (!refused) window.location.reload()
   }
   return (
-    <form className="admin-form" method="post" onSubmit={submit} noValidate>
+    <form className="admin-form admin-sheet-form" method="post" onSubmit={submit} noValidate>
+      <h2 className="admin-sheet-title">{words.newAccount}</h2>
       <fieldset disabled={!enhanced}>
         <Field label={words.displayName} error={refusalAt(refusal, 'name')}>
-          <input name="name" required maxLength={80} autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} />
+          <Input name="name" required maxLength={80} autoComplete="off" className="bg-elsa-bg" value={name} onChange={(event) => setName(event.target.value)} />
         </Field>
         <Field label={words.email} error={refusalAt(refusal, 'email')}>
-          <input name="email" type="email" required autoComplete="off" autoCapitalize="none" spellCheck={false} value={email} onChange={(event) => setEmail(event.target.value)} />
+          <Input name="email" type="email" required autoComplete="off" autoCapitalize="none" spellCheck={false} className="bg-elsa-bg" value={email} onChange={(event) => setEmail(event.target.value)} />
         </Field>
         <Field label={words.password} error={refusalAt(refusal, 'password')}>
-          <input name="password" type="text" required autoComplete="off" maxLength={256} value={password} onChange={(event) => setPassword(event.target.value)} />
+          <Input name="password" type="text" required autoComplete="off" maxLength={256} className="bg-elsa-bg" value={password} onChange={(event) => setPassword(event.target.value)} />
         </Field>
         <Field label={words.lab} htmlFor="new-account-lab" error={refusalAt(refusal, 'labId')}>
           <select id="new-account-lab" name="labId" value={labId} onChange={(event) => setLabId(event.target.value)}>
@@ -160,9 +177,9 @@ function NewAccount({ labs, words }: { labs: LabOption[]; words: AccountWords })
             ))}
           </select>
         </Field>
-        <button type="submit" className="admin-submit">
+        <Button type="submit" variant="primary" size="md" className="admin-submit mt-1 w-full font-elsa-heading font-semibold">
           {words.create}
-        </button>
+        </Button>
       </fieldset>
     </form>
   )
@@ -179,14 +196,15 @@ function SetPassword({ account, words }: { account: AccountRow; words: AccountWo
     if (!refused) window.location.reload()
   }
   return (
-    <form className="admin-form" method="post" onSubmit={submit}>
+    <form className="admin-form admin-sheet-form" method="post" onSubmit={submit}>
+      <h2 className="admin-sheet-title">{words.setPassword}</h2>
       <fieldset disabled={!enhanced}>
         <Field label={`${words.password} (${account.name})`} error={refusal?.text}>
-          <input name="password" type="text" required autoComplete="off" maxLength={256} value={password} onChange={(event) => setPassword(event.target.value)} />
+          <Input name="password" type="text" required autoComplete="off" maxLength={256} className="bg-elsa-bg" value={password} onChange={(event) => setPassword(event.target.value)} />
         </Field>
-        <button type="submit" className="admin-submit">
+        <Button type="submit" variant="primary" size="md" className="admin-submit mt-1 w-full font-elsa-heading font-semibold">
           {words.setPassword}
-        </button>
+        </Button>
       </fieldset>
     </form>
   )
@@ -203,10 +221,11 @@ function SetEmail({ account, words }: { account: AccountRow; words: AccountWords
     if (!refused) window.location.reload()
   }
   return (
-    <form className="admin-form" method="post" onSubmit={submit} noValidate>
+    <form className="admin-form admin-sheet-form" method="post" onSubmit={submit} noValidate>
+      <h2 className="admin-sheet-title">{words.setEmail}</h2>
       <fieldset disabled={!enhanced}>
         <Field label={`${words.email} (${account.name})`} error={refusal?.text}>
-          <input
+          <Input
             name="email"
             type="email"
             required
@@ -214,13 +233,14 @@ function SetEmail({ account, words }: { account: AccountRow; words: AccountWords
             autoCapitalize="none"
             spellCheck={false}
             data-clamp=""
+            className="bg-elsa-bg"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
         </Field>
-        <button type="submit" className="admin-submit">
+        <Button type="submit" variant="primary" size="md" className="admin-submit mt-1 w-full font-elsa-heading font-semibold">
           {words.save}
-        </button>
+        </Button>
       </fieldset>
     </form>
   )
@@ -241,7 +261,8 @@ function SetLab({ account, labs, words }: { account: AccountRow; labs: LabOption
     if (!refused) window.location.reload()
   }
   return (
-    <form className="admin-form" method="post" onSubmit={submit} noValidate>
+    <form className="admin-form admin-sheet-form" method="post" onSubmit={submit} noValidate>
+      <h2 className="admin-sheet-title">{words.setLab}</h2>
       <fieldset disabled={!enhanced}>
         <Field label={`${words.lab} (${account.name})`} htmlFor={`set-lab-${account.id}`} error={refusal?.text}>
           <select id={`set-lab-${account.id}`} name="labId" value={labId} onChange={(event) => setLabId(event.target.value)}>
@@ -253,9 +274,9 @@ function SetLab({ account, labs, words }: { account: AccountRow; labs: LabOption
             ))}
           </select>
         </Field>
-        <button type="submit" className="admin-submit">
+        <Button type="submit" variant="primary" size="md" className="admin-submit mt-1 w-full font-elsa-heading font-semibold">
           {words.save}
-        </button>
+        </Button>
       </fieldset>
     </form>
   )
