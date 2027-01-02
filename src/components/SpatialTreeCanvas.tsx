@@ -2540,11 +2540,12 @@ function SpatialTreeCanvasInner({
   }, [initialFlowEdges, setEdges])
 
   const focusNodeCamera = useCallback(
-    (targetId: string, animated: boolean) => {
+    (targetId: string, animated: boolean): boolean => {
+      if (!panZoom) return false
       const liveNode = getNode(targetId)
       const fallback = worldPositions.get(targetId)
       const pos = liveNode?.position ?? (fallback ? { x: fallback.x, y: fallback.y } : null)
-      if (!pos) return
+      if (!pos) return false
       const width = fallback?.width ?? focusedBox.width
       const duration = animated && !prefersReducedMotion() ? CAMERA_ANIM_MS : 0
       const wasFocused = cameraModeRef.current === 'focused'
@@ -2556,8 +2557,9 @@ function SpatialTreeCanvasInner({
         { x, y, zoom: focusedZoom },
         wasFocused ? { duration, interpolate: 'linear' } : { duration },
       )
+      return true
     },
-    [getNode, worldPositions, focusedBox.width, focusedBox.topBand, viewportSize.width, focusedZoom, setViewport, setCameraMode],
+    [panZoom, getNode, worldPositions, focusedBox.width, focusedBox.topBand, viewportSize.width, focusedZoom, setViewport, setCameraMode],
   )
 
   const fitOverviewCamera = useCallback(
@@ -2640,8 +2642,9 @@ function SpatialTreeCanvasInner({
   useEffect(() => {
     if (!initializedRef.current) return
     if (prevActiveRef.current === activeNodeId) return
-    prevActiveRef.current = activeNodeId
-    focusNodeCamera(activeNodeId, true)
+    if (focusNodeCamera(activeNodeId, true)) {
+      prevActiveRef.current = activeNodeId
+    }
   }, [activeNodeId, focusNodeCamera])
 
   const handleMove: OnMove = useCallback(

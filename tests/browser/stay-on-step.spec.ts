@@ -155,8 +155,11 @@ for (const [width, height] of WINDOWS) {
       await clickButton(page, before)
       await arrived(page, href)
       await expect(page.locator(`[data-field="${made.id} title.en"] textarea`)).toHaveValue('')
-      const afterTransform = await recordCanvasTransform(page)
-      expect(afterTransform, 'camera panned to the new step on the Spatial Canvas').not.toBe(beforeTransform)
+      await expect
+        .poll(() => recordCanvasTransform(page), {
+          message: 'camera panned to the new step on the Spatial Canvas',
+        })
+        .not.toBe(beforeTransform)
     })
   }
 }

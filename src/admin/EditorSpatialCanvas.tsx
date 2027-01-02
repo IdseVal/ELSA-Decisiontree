@@ -344,7 +344,14 @@ export function EditorSpatialStage({
         }
         const settled = await api.settleOrFail()
         if (!settled) return
-        const answer = await graphCalls.draftNode(topology.treeId, nextAddress.nodeId)
+        const needsTopologyRefresh = !topology.nodes.some((node) => node.id === nextAddress.nodeId)
+        const [answer, freshTopology] = await Promise.all([
+          graphCalls.draftNode(topology.treeId, nextAddress.nodeId),
+          needsTopologyRefresh ? graphCalls.draftTopology(topology.treeId) : Promise.resolve(null),
+        ])
+        if (freshTopology?.status === 200 && freshTopology.body && 'nodes' in freshTopology.body) {
+          setTopology(freshTopology.body)
+        }
         if (answer.status === 200 && answer.body && 'node' in answer.body) {
           const detail = answer.body
           api.loadNodeDetail({
@@ -372,7 +379,7 @@ export function EditorSpatialStage({
         switchingRef.current = false
       }
     },
-    [api, links, nav, topology.treeId],
+    [api, links, nav, topology.nodes, topology.treeId],
   )
 
   useEffect(() => {
