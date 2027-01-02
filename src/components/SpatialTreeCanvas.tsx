@@ -917,25 +917,31 @@ function FocusedSideBubbles({
           )}
         </>
       )}
-      {extra && (
-        <div className="options-extra">
-          <FocusedOverlay
-            title={marked(shown(extra.title, lang, `${extra.id}.title`, draft))}
-            picture={null}
-            aside={extra}
-            asideAddress={{ ...address, trail: [...address.trail, address.nodeId], nodeId: extra.id }}
-            open
-            unbuttoned
-            treeId={address.treeId}
-            lang={lang}
-            ui={ui}
-            uiLang={uiLang}
-            links={links}
-            idPrefix="ax-"
-            edit={edit}
-          />
-        </div>
-      )}
+      {extra && (() => {
+        const extraOptionIndex = !openAsideUnbuttoned
+          ? node.options.findIndex((option) => option.target === extra.id)
+          : -1
+        return (
+          <div className="options-extra">
+            <FocusedOverlay
+              title={marked(shown(extra.title, lang, `${extra.id}.title`, draft))}
+              picture={null}
+              aside={extra}
+              asideAddress={{ ...address, trail: [...address.trail, address.nodeId], nodeId: extra.id }}
+              open
+              unbuttoned
+              treeId={address.treeId}
+              lang={lang}
+              ui={ui}
+              uiLang={uiLang}
+              links={links}
+              idPrefix="ax-"
+              edit={edit}
+              remove={extraOptionIndex >= 0 ? edit?.slots.sideDelete?.(node, extraOptionIndex) : undefined}
+            />
+          </div>
+        )
+      })()}
       {count > 0 && collapsedMode !== 'below' && (
         <CollapsedOptionsSheet
           node={node}
