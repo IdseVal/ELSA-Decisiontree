@@ -1,21 +1,8 @@
 'use client'
 
-/**
- * **[#176]** The to-do bubble (docs/specs/application.md 33.3, amended 2026-10-02;
- * ADR-176-floating-settings-and-to-do): the floating control at the top right that says how
- * many things are left to do -- **[#279]** support only, nothing waits for them (19.3, 19.4) --
- * and the list it opens -- one line per advisory
- * violation of the draft, the Node's title as a link to its editor page, then the message, and
- * `remove` beside an unreachable step's line. **[#271]** Between the two, the field the line is
- * about, by its placeholder (28.2), its place in its list and its language, so two empty fields
- * of one Node never read alike; and `remove` beside an explainer that no description marks any
- * more, which is otherwise out of reach: its Sheet opens only from a marked term (32.3, 32.4).
- *
- * The page draws both inside a `Sheet` (10.5: Escape, the cross, a click outside, one Sheet at
- * a time); this module draws what is in it. The count is the `Editor`'s, from the page's load
- * and every write response (22.3); the list is re-read when the bubble opens -- nothing polls.
- * Imports of `src/`: types, and nothing else (34.4).
- */
+import { Check } from '@phosphor-icons/react/dist/ssr/Check'
+import { CheckCircle } from '@phosphor-icons/react/dist/ssr/CheckCircle'
+import { WarningCircle } from '@phosphor-icons/react/dist/ssr/WarningCircle'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Chrome } from '../chrome.ts'
@@ -25,28 +12,17 @@ import { shownOf } from './Panel.tsx'
 import { fieldOf, type PlaceholderWords } from './placeholders.ts'
 import { panelCalls } from './writes.ts'
 
-/** The chrome strings the control and its bubble say, as strings; **[#271]** and the fields' names. */
 export type TodoWords = Pick<
   Chrome,
   'todoCount' | 'todoCountOne' | 'todoNone' | 'todoStill' | 'notServableBecause' | 'thisTree' | 'removeStep' | 'requestFailed'
 > &
   PlaceholderWords
 
-/**
- * **[#271]** The explainer a V-EXPLAINER line says no description marks in one language: its id,
- * which `remove-explainer` names (32.4). The validator's `checkMarks` writes it first in the
- * message, quoted, and that is the only place the line carries it; null for any other line.
- */
 function unmarkedExplainer(violation: Violation): string | null {
   if (violation.rule !== 'V-EXPLAINER') return null
   return /^"([^"]+)" is not marked in /.exec(violation.message)?.[1] ?? null
 }
 
-/**
- * The control (33.3): the count in a small round bubble and the words after it, or a quiet tick
- * when there is nothing to do. Its name is the same at every width, because below 1000 pixels
- * the words give way and the bubble stands alone (33.1).
- */
 export function TodoButton({ words }: { words: Pick<TodoWords, 'todoCount' | 'todoCountOne' | 'todoNone'> }) {
   const { tree } = useEditor()
   const count = tree.advisory
@@ -54,13 +30,7 @@ export function TodoButton({ words }: { words: Pick<TodoWords, 'todoCount' | 'to
   return (
     <span className="float-control" role="img" aria-label={count > 0 ? `${count} ${things}` : words.todoNone}>
       <span className="todo-count" data-count={count}>
-        {count > 0 ? (
-          count
-        ) : (
-          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M3 8.5l3.5 3.5L13 4.5" />
-          </svg>
-        )}
+        {count > 0 ? count : <Check size={13} weight="light" aria-hidden="true" />}
       </span>
       {count > 0 && <span className="float-words">{things}</span>}
     </span>
@@ -78,14 +48,10 @@ export function Todo({
 }: {
   treeId: string
   words: TodoWords
-  /** The draft's advisory violations at load: the list until the bubble re-reads it (19.2). */
   advisory: Violation[]
-  /** The Nodes' titles in the page's language, by id, for the lines. */
   titles: Record<string, string>
-  /** A Node's editor page: what goes before its id and what after (the language's query). */
   nodeHref: { before: string; after: string }
   startPageHref?: string
-  /** Whether the caller may delete a step: the creator and the administrator (21.2). */
   manages: boolean
 }) {
   const router = useRouter()
@@ -95,7 +61,6 @@ export function Todo({
   const [error, setError] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
 
-  /** The draft's list and state as the store holds them now (22.1). */
   const reread = useCallback(async (): Promise<void> => {
     const entry = await panelCalls.entry(treeId)
     if (entry.status === 200 && entry.body && 'advisory' in entry.body) {
@@ -105,7 +70,6 @@ export function Todo({
     }
   }, [treeId, setTree])
 
-  // The list is re-read each time the Sheet around it opens (33.3).
   useEffect(() => {
     const sheet = body.current?.closest('details')
     if (!sheet) return
@@ -133,9 +97,6 @@ export function Todo({
     }
   }
 
-  // **[#271]** Through the editor's queue, as the Sheet's own `unmark` sends it (32.4): a description
-  // write still on its way is sent first. The removal takes every line of that explainer with it,
-  // so the list is read again rather than filtered here.
   const removeExplainer = (nodeId: string, id: string): void => {
     setBusy(true)
     setError(null)
@@ -151,8 +112,6 @@ export function Todo({
 
   const heading = shownOf(tree) === 'notServable' ? words.notServableBecause : words.todoStill
 
-  // **[#181]** The heading above the scroll box, as the panel's: it takes two or three lines in some
-  // states, languages and widths, and nothing the focus scrolls to passes under it (33.2, amended).
   return (
     <>
       <h2 id="todo-heading" className="panel-heading">
@@ -160,7 +119,10 @@ export function Todo({
       </h2>
       <div className="panel-body" ref={body} data-scroll-box="" tabIndex={0} aria-labelledby="todo-heading">
         {todo.length === 0 ? (
-          <p>{words.todoNone}</p>
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-elsa-rule-soft bg-elsa-bg px-4 py-6 text-center">
+            <CheckCircle size={22} weight="light" aria-hidden="true" className="text-elsa-accent-secondary-read" />
+            <p className="m-0 text-sm text-elsa-text-muted">{words.todoNone}</p>
+          </div>
         ) : (
           <ul className="todo-list">
             {todo.map((violation, index) => {
@@ -200,7 +162,8 @@ export function Todo({
           </ul>
         )}
         {error !== null && (
-          <p className="admin-error" role="alert">
+          <p className="admin-error mt-2 flex items-start gap-1.5 rounded-xl border border-elsa-danger/30 bg-elsa-wash-danger px-3 py-2 text-elsa-danger-read" role="alert">
+            <WarningCircle size={14} weight="light" aria-hidden="true" className="mt-0.5 shrink-0" />
             {error}
           </p>
         )}

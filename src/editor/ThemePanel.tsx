@@ -29,7 +29,14 @@
  * is. Text over the picture cannot be measured without reading its pixels, so the panel says so
  * beside the slider rather than pretending to a ratio.
  */
-import { Shuffle } from '@phosphor-icons/react'
+import { ImageSquare } from '@phosphor-icons/react/dist/ssr/ImageSquare'
+import { Palette } from '@phosphor-icons/react/dist/ssr/Palette'
+import { Panorama } from '@phosphor-icons/react/dist/ssr/Panorama'
+import { Shapes } from '@phosphor-icons/react/dist/ssr/Shapes'
+import { Shuffle } from '@phosphor-icons/react/dist/ssr/Shuffle'
+import { TextAa } from '@phosphor-icons/react/dist/ssr/TextAa'
+import { UploadSimple } from '@phosphor-icons/react/dist/ssr/UploadSimple'
+import { WarningCircle } from '@phosphor-icons/react/dist/ssr/WarningCircle'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { Chrome } from '../chrome.ts'
@@ -435,91 +442,109 @@ export function ThemePanel({
     <div className="theme-panel" data-theme-panel="">
       <h4>{words.theme}</h4>
 
-      <div className="theme-part" data-part="logo">
-        <h5>{words.logo}</h5>
-        {logo ? (
-          <>
-            <img className="theme-logo" src={`${filesHref}${encodeURIComponent(logo.light)}`} alt={logo.alt[lang] ?? ''} />
-            <AltText key={`${logo.light} ${logo.alt[lang] ?? ''}`} words={words} lang={lang} value={logo.alt[lang] ?? ''} disabled={disabled} onSave={(value) => save('logo', { ...logo, alt: { ...logo.alt, [lang]: value } })} />
-            <div className="panel-actions">
-              <FilePicker label={words.replaceLogo} accept="image/png,image/webp" disabled={disabled} onFile={uploadLogo} />
-              <button type="button" className="admin-link" disabled={disabled} onClick={() => save('logo', null)}>
-                {words.removeLogo}
-              </button>
-            </div>
-          </>
-        ) : (
-          <FilePicker label={words.uploadLogo} accept="image/png,image/webp" disabled={disabled} onFile={uploadLogo} />
-        )}
+      <div className="theme-part w-full" data-part="logo">
+        <h5 className="theme-part-title">
+          <ImageSquare size={14} weight="light" aria-hidden="true" />
+          <span>{words.logo}</span>
+        </h5>
+        <SurfaceBezel variant="panel" className="w-full" innerClassName="space-y-3 p-3.5">
+          {logo ? (
+            <>
+              <div className="flex items-center justify-center rounded-xl border border-elsa-rule-soft bg-elsa-bg p-2.5">
+                <img className="theme-logo" src={`${filesHref}${encodeURIComponent(logo.light)}`} alt={logo.alt[lang] ?? ''} />
+              </div>
+              <AltText key={`${logo.light} ${logo.alt[lang] ?? ''}`} words={words} lang={lang} value={logo.alt[lang] ?? ''} disabled={disabled} onSave={(value) => save('logo', { ...logo, alt: { ...logo.alt, [lang]: value } })} />
+              <div className="panel-actions">
+                <FilePicker label={words.replaceLogo} accept="image/png,image/webp" disabled={disabled} onFile={uploadLogo} />
+                <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => save('logo', null)}>
+                  {words.removeLogo}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <FilePicker label={words.uploadLogo} accept="image/png,image/webp" disabled={disabled} onFile={uploadLogo} />
+          )}
+        </SurfaceBezel>
       </div>
 
-      <div className="theme-part" data-part="colours">
-        <h5>{words.colours}</h5>
-        {colours ? (
-          <>
-            <div className="theme-colours">
-              {ROLES.map(([role, word, hint]) => (
-                // A row, not a label: the hint is a control of its own, and a label's text would name the picker with it (#174).
-                <div key={role} className="theme-colour">
-                  <input type="color" id={`theme-colour-${role}`} data-role={role} value={colours[role]} disabled={readOnly} onChange={(event) => changeColour(role, event.currentTarget.value)} />
-                  <label htmlFor={`theme-colour-${role}`}>{words[word] as string}</label>
-                  <Hint id={`theme-colour-${role}-hint`} text={words[hint] as string} name={words.hint} />
-                </div>
-              ))}
-            </div>
-            <ContrastWarning words={words} found={shortfalls(colours)} />
-            <button type="button" className="admin-link" disabled={disabled} onClick={defaultColours}>
-              {words.defaultColours}
-            </button>
-          </>
-        ) : (
-          <button type="button" className="admin-submit" disabled={disabled} onClick={() => save('colours', defaults)}>
-            {words.chooseColours}
-          </button>
-        )}
+      <div className="theme-part w-full" data-part="colours">
+        <h5 className="theme-part-title">
+          <Palette size={14} weight="light" aria-hidden="true" />
+          <span>{words.colours}</span>
+        </h5>
+        <SurfaceBezel variant="panel" className="w-full" innerClassName="space-y-3 p-3.5">
+          {colours ? (
+            <>
+              <div className="theme-colours">
+                {ROLES.map(([role, word, hint]) => (
+                  <div key={role} className="theme-colour">
+                    <input type="color" id={`theme-colour-${role}`} data-role={role} value={colours[role]} disabled={readOnly} onChange={(event) => changeColour(role, event.currentTarget.value)} />
+                    <label htmlFor={`theme-colour-${role}`}>{words[word] as string}</label>
+                    <Hint id={`theme-colour-${role}-hint`} text={words[hint] as string} name={words.hint} />
+                  </div>
+                ))}
+              </div>
+              <ContrastWarning words={words} found={shortfalls(colours)} />
+              <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={defaultColours}>
+                {words.defaultColours}
+              </Button>
+            </>
+          ) : (
+            <Button type="button" variant="primary" size="sm" className="admin-submit" disabled={disabled} onClick={() => save('colours', defaults)}>
+              {words.chooseColours}
+            </Button>
+          )}
+        </SurfaceBezel>
       </div>
 
-      <div className="theme-part" data-part="background-image">
+      <div className="theme-part w-full" data-part="background-image">
         <div className="theme-font-head">
-          <h5>{words.backgroundImage}</h5>
+          <h5 className="theme-part-title">
+            <Panorama size={14} weight="light" aria-hidden="true" />
+            <span>{words.backgroundImage}</span>
+          </h5>
           <Hint id="theme-background-image-hint" text={words.backgroundImageHint} name={words.hint} />
         </div>
-        {background ? (
-          <>
-            {/* Decorative here as on the page: the picture says nothing the Tree needs said. */}
-            <img className="theme-background-image" src={`${filesHref}${encodeURIComponent(background.file)}`} alt="" />
-            <div className="theme-opacity">
-              <label htmlFor="theme-background-opacity">{words.backgroundOpacity}</label>
-              <input
-                type="range"
-                id="theme-background-opacity"
-                min={0}
-                max={100}
-                step={1}
-                value={percentOf(background.opacity)}
-                aria-valuetext={`${percentOf(background.opacity)} %`}
-                disabled={readOnly}
-                onChange={(event) => changeOpacity(event.currentTarget.valueAsNumber)}
-              />
-              <output htmlFor="theme-background-opacity">{`${percentOf(background.opacity)} %`}</output>
-            </div>
-            <p className="theme-contrast" role="status" data-background-contrast="">
-              {words.backgroundContrast}
-            </p>
-            <div className="panel-actions">
-              <FilePicker label={words.replaceBackgroundImage} accept="image/png,image/jpeg,image/webp" disabled={disabled} onFile={uploadBackground} />
-              <button type="button" className="admin-link" disabled={disabled} onClick={removeBackground}>
-                {words.removeBackgroundImage}
-              </button>
-            </div>
-          </>
-        ) : (
-          <FilePicker label={words.uploadBackgroundImage} accept="image/png,image/jpeg,image/webp" disabled={disabled} onFile={uploadBackground} />
-        )}
+        <SurfaceBezel variant="panel" className="w-full" innerClassName="space-y-3 p-3.5">
+          {background ? (
+            <>
+              <img className="theme-background-image" src={`${filesHref}${encodeURIComponent(background.file)}`} alt="" />
+              <div className="theme-opacity">
+                <label htmlFor="theme-background-opacity">{words.backgroundOpacity}</label>
+                <input
+                  type="range"
+                  id="theme-background-opacity"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={percentOf(background.opacity)}
+                  aria-valuetext={`${percentOf(background.opacity)} %`}
+                  disabled={readOnly}
+                  onChange={(event) => changeOpacity(event.currentTarget.valueAsNumber)}
+                />
+                <output htmlFor="theme-background-opacity">{`${percentOf(background.opacity)} %`}</output>
+              </div>
+              <p className="theme-contrast" role="status" data-background-contrast="">
+                {words.backgroundContrast}
+              </p>
+              <div className="panel-actions">
+                <FilePicker label={words.replaceBackgroundImage} accept="image/png,image/jpeg,image/webp" disabled={disabled} onFile={uploadBackground} />
+                <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={removeBackground}>
+                  {words.removeBackgroundImage}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <FilePicker label={words.uploadBackgroundImage} accept="image/png,image/jpeg,image/webp" disabled={disabled} onFile={uploadBackground} />
+          )}
+        </SurfaceBezel>
       </div>
 
       <div className="theme-part w-full" data-part="bubble-shape">
-        <h5>{words.bubbleShape}</h5>
+        <h5 className="theme-part-title">
+          <Shapes size={14} weight="light" aria-hidden="true" />
+          <span>{words.bubbleShape}</span>
+        </h5>
         <SurfaceBezel variant="panel" className="w-full" innerClassName="p-3.5 space-y-3.5">
           <div
             className="flex flex-col items-center gap-2 rounded-xl border border-elsa-rule-soft bg-elsa-bg px-3 py-3"
@@ -607,33 +632,39 @@ export function ThemePanel({
         </SurfaceBezel>
       </div>
 
-      <div className="theme-part" data-part="fonts">
-        <h5>{words.fonts}</h5>
-        {(['body', 'heading'] as const).map((role) => {
-          const others = families.filter((candidate) => candidate.role !== role)
-          return (
-            <FontRole
-              key={role}
-              role={role}
-              family={families.find((candidate) => candidate.role === role)}
-              other={others[0]}
-              library={library}
-              licences={licences}
-              words={words}
-              disabled={disabled}
-              onReplace={(next) => {
-                const written = next ? [...others, next] : others
-                return save('fonts', written.length > 0 ? written : null)
-              }}
-              onLibrary={(id) => send(() => themeCalls.useLibraryFont(treeId, role, id))}
-              onUpload={upload}
-            />
-          )
-        })}
+      <div className="theme-part w-full" data-part="fonts">
+        <h5 className="theme-part-title">
+          <TextAa size={14} weight="light" aria-hidden="true" />
+          <span>{words.fonts}</span>
+        </h5>
+        <SurfaceBezel variant="panel" className="w-full" innerClassName="space-y-4 p-3.5">
+          {(['body', 'heading'] as const).map((role) => {
+            const others = families.filter((candidate) => candidate.role !== role)
+            return (
+              <FontRole
+                key={role}
+                role={role}
+                family={families.find((candidate) => candidate.role === role)}
+                other={others[0]}
+                library={library}
+                licences={licences}
+                words={words}
+                disabled={disabled}
+                onReplace={(next) => {
+                  const written = next ? [...others, next] : others
+                  return save('fonts', written.length > 0 ? written : null)
+                }}
+                onLibrary={(id) => send(() => themeCalls.useLibraryFont(treeId, role, id))}
+                onUpload={upload}
+              />
+            )
+          })}
+        </SurfaceBezel>
       </div>
 
       {error && (
-        <p className="admin-error" role="alert">
+        <p className="admin-error flex items-start gap-1.5 rounded-xl border border-elsa-danger/30 bg-elsa-wash-danger px-3 py-2 text-elsa-danger-read" role="alert">
+          <WarningCircle size={14} weight="light" aria-hidden="true" className="mt-0.5 shrink-0" />
           {error}
         </p>
       )}
@@ -641,18 +672,17 @@ export function ThemePanel({
   )
 }
 
-/** A file input dressed as a link-button: choosing a file is the action. */
 function FilePicker({ label, accept, disabled, onFile }: { label: string; accept: string; disabled: boolean; onFile: (file: File | undefined) => void }) {
   return (
-    <label className="admin-link theme-file" data-disabled={disabled || undefined}>
-      {label}
+    <label className="theme-file elsa-motion inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-elsa-rule bg-elsa-bg px-3.5 py-1.5 font-elsa-body text-xs font-medium text-elsa-text shadow-elsa-soft transition-colors duration-150 ease-elsa-tactile hover:border-elsa-accent-secondary-read hover:bg-elsa-wash-secondary" data-disabled={disabled || undefined}>
+      <UploadSimple size={14} weight="light" aria-hidden="true" />
+      <span>{label}</span>
       <input
         type="file"
         accept={accept}
         disabled={disabled}
         onChange={(event) => {
           onFile(event.currentTarget.files?.[0])
-          // Cleared, so choosing the same file again after a refusal is a change too.
           event.currentTarget.value = ''
         }}
       />
