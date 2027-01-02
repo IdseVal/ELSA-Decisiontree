@@ -43,7 +43,7 @@
  * Imports of `src/`: `tree/measure.ts`, `tree/grammar.ts`, `markdown.ts` and
  * `components/Explainer.tsx`, and types (34.4).
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Explainer as ExplainerText } from '../components/Explainer.tsx'
 import { richTextToHtml } from '../markdown.ts'
@@ -53,7 +53,6 @@ import type { Explainer, Source, Violation } from '../tree/types.ts'
 import { useEditor } from './Editor.tsx'
 import { FieldPresenceBadge } from './FieldPresenceBadge.tsx'
 import { capped, cutTo, keyOf, plainLine, RAW_HTML, valueAt } from './fields.ts'
-import { useHydrated } from './hydrated.ts'
 import { marked, Marker, markRefusal, trimmedSelection, type MarkerWords } from './Marker.tsx'
 import type { FieldLimit } from './mode.ts'
 import { explainerId } from './slug.ts'
@@ -61,6 +60,7 @@ import type { Change } from './writes.ts'
 
 /** The rim is 60 pixels wide, the outline included (10.1); the pill and the tags fit in it. */
 const RIM_WIDTH = 60
+const emptySubscribe = () => () => {}
 
 /** The chrome words a field says; strings, because a client component takes no module. */
 export interface FieldWords {
@@ -149,7 +149,7 @@ export function Field({
   words: FieldWords
 }) {
   const api = useEditor()
-  const hydrated = useHydrated()
+  const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const keyPath = lang === null ? path : `${path}.${lang}`
   const key = keyOf(nodeId, keyPath)
   const [text, setText] = useState(value)
@@ -205,8 +205,8 @@ export function Field({
 
   // The field an operation created takes the focus once the page has re-rendered (28.1).
   useEffect(() => {
-    if (api.focusKey === key) area.current?.focus()
-  }, [api.focusKey, key])
+    if (hydrated && api.focusKey === key) area.current?.focus()
+  }, [hydrated, api.focusKey, key])
 
   const missingOthers =
     lang === null ? [] : others.filter((other) => (valueAt(api.nodes[nodeId], path, other.lang) ?? '').trim() === '')
