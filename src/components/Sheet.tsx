@@ -22,13 +22,19 @@
 import {
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type Ref,
   type ToggleEvent,
 } from 'react'
+
+const emptySubscribe = () => () => {}
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 /** One link of the list a Sheet shows. */
 export interface SheetItem {
@@ -122,10 +128,10 @@ export function Sheet({
   const panelRef = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState(0)
   const openedViaHandle = useRef(false)
+  const openedByClick = useRef(false)
   const ignoreInitialOpenToggle = useRef(open)
   const opener = useRef<HTMLElement | null>(null)
-  const [enhanced, setEnhanced] = useState(false)
-  useEffect(() => setEnhanced(true), [])
+  const enhanced = useSyncExternalStore(emptySubscribe, () => true, () => false)
 
   const resetFocusToDocumentStart = (): void => {
     const prevTabIndex = document.body.getAttribute('tabindex')
@@ -147,6 +153,9 @@ export function Sheet({
     if (!detailsEl.closest('.react-flow__viewport')) return
     try {
       if (shouldOpen) {
+        for (const stale of document.querySelectorAll<HTMLElement>('details.sheet:not([open]) > [popover]:popover-open')) {
+          stale.hidePopover()
+        }
         if (backdropEl) {
           backdropEl.setAttribute('popover', 'manual')
           if (!backdropEl.matches(':popover-open')) backdropEl.showPopover()
@@ -162,7 +171,7 @@ export function Sheet({
     }
   }
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!enhanced) return
     if (details.current?.open) {
       const wasAtDocumentStart = document.activeElement === document.body
@@ -257,6 +266,23 @@ export function Sheet({
     return () => document.removeEventListener('keydown', onAnyKeyDown)
   }, [])
 
+  const onSummaryClick = (event: MouseEvent<HTMLElement>): void => {
+    if (event.defaultPrevented) return
+    const detailsEl = details.current
+    if (!detailsEl || !detailsEl.closest('.react-flow__viewport')) return
+    event.preventDefault()
+    if (detailsEl.open) {
+      close()
+    } else {
+      openedByClick.current = true
+      detailsEl.open = true
+      syncTopLayer(true)
+      ignoreInitialOpenToggle.current = false
+      turnTo(startPage)
+      if (cross) detailsEl.querySelector<HTMLElement>('.sheet-close')?.focus()
+    }
+  }
+
   const onToggle = (event: ToggleEvent<HTMLDetailsElement>): void => {
     // **[#177]** React hands a toggle up its tree: a Sheet opened inside this one's panel -- a
     // side bubble's Sources or a Source's `...` in an Overlay -- would put the focus on this
@@ -264,6 +290,10 @@ export function Sheet({
     if (event.target !== details.current) return
     if (details.current?.open) {
       syncTopLayer(true)
+      if (openedByClick.current) {
+        openedByClick.current = false
+        return
+      }
       if (ignoreInitialOpenToggle.current) {
         ignoreInitialOpenToggle.current = false
         resetFocusToDocumentStart()
@@ -278,6 +308,7 @@ export function Sheet({
       if (cross) details.current.querySelector<HTMLElement>('.sheet-close')?.focus()
     } else {
       ignoreInitialOpenToggle.current = false
+      openedByClick.current = false
       syncTopLayer(false)
       openedViaHandle.current = false
       opener.current = null
@@ -306,7 +337,7 @@ export function Sheet({
   // backdrop keeps the page from a second click, two panels are never laid over each other.
   return (
     <details className={`sheet ${className}`} name={name} open={open} ref={details} onKeyDown={onKeyDown} onToggle={onToggle}>
-      <summary className="sheet-open">{summary}</summary>
+      <summary className="sheet-open" onClick={onSummaryClick}>{summary}</summary>
       {enhanced && <div ref={backdropRef} className="sheet-backdrop spatial-hard-nowheel nodrag" onClick={close} />}
       <div ref={panelRef} className="sheet-panel spatial-hard-nowheel nodrag" data-editor-ui={editorUi ? '' : undefined}>
         {enhanced && cross && (
