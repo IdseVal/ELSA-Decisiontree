@@ -2090,8 +2090,55 @@ fieldset:disabled .admin-submit {
 }
 
 .admin-help {
-  max-width: 360px;
+  max-width: 27rem;
   text-align: center;
+}
+
+@media (max-height: 540px) {
+  .login-shell {
+    gap: 6px;
+  }
+
+  .login-card-core {
+    padding: 12px 16px;
+  }
+
+  .login-section {
+    gap: 8px;
+  }
+
+  .login-head {
+    gap: 4px;
+  }
+
+  .login-head h1 {
+    font-size: 18px;
+    line-height: 22px;
+  }
+
+  .login-form,
+  .login-form fieldset {
+    gap: 6px;
+  }
+
+  .login-field {
+    gap: 2px;
+  }
+
+  .login-input {
+    height: 32px;
+    padding-block: 4px;
+  }
+
+  .login-submit {
+    height: 36px;
+    margin-top: 2px;
+  }
+
+  .login-help {
+    font-size: 11px;
+    line-height: 14px;
+  }
 }
 
 .account-email {
