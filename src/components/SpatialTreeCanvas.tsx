@@ -334,6 +334,8 @@ function computeFocusedBox(
   windowH: number,
   hasSideBubbles: boolean,
   optionsCollapsedBelow = false,
+  sideAddBelow = false,
+  answerRows = 1,
 ): { width: number; height: number; topBand: number; compact: boolean; shortWindow: boolean } {
   const compact = viewportW < 792
   const shortWindow = windowH < 640
@@ -345,7 +347,10 @@ function computeFocusedBox(
   if (compact) {
     const upAllowance = shortWindow ? 42 : 58
     const stripAllowance = shortWindow || viewportW <= 479 ? 20 : 43
-    const belowAllowance = stripAllowance + 56 + (optionsCollapsedBelow ? 30 : 6)
+    const answersAllowance = answerRows <= 0 ? 8 : answerRows === 1 ? 68 : 140
+    const belowSlotAllowance = optionsCollapsedBelow ? 34 : sideAddBelow ? 46 : 6
+    const hudAllowance = viewportH >= 640 || answerRows <= 1 ? 52 : 0
+    const belowAllowance = stripAllowance + answersAllowance + belowSlotAllowance + hudAllowance
     const height = Math.max(200, Math.min(540, viewportH - upAllowance - belowAllowance))
     return { width: Math.round(width), height: Math.round(height), topBand: upAllowance, compact, shortWindow }
   }
@@ -2004,12 +2009,36 @@ function SpatialTreeCanvasInner({
     return topoNode?.optionCount ?? 0
   }, [initialNodePayload.node, activeNodeId, editMode, lang, topology.nodes])
 
-  const activeHasSideBubbles = useMemo(() => {
-    if (activeOptionCount > 0) return true
+  const activeSideAdd = useMemo(() => {
     const activeNode =
       initialNodePayload.node.id === activeNodeId ? initialNodePayload.node : null
-    return activeNode ? editMode?.slots.sideAdd?.(activeNode) != null : false
-  }, [activeOptionCount, initialNodePayload.node, activeNodeId, editMode])
+    return activeNode ? (editMode?.slots.sideAdd?.(activeNode) ?? null) : null
+  }, [initialNodePayload.node, activeNodeId, editMode])
+
+  const activeHasSideBubbles = activeOptionCount > 0 || activeSideAdd !== null
+
+  const activeSideAddBelow =
+    viewportSize.width < 792 &&
+    viewportSize.windowHeight > 743 &&
+    activeOptionCount === 0 &&
+    activeSideAdd !== null
+
+  const activeAnswerRows = useMemo(() => {
+    const activeNode =
+      initialNodePayload.node.id === activeNodeId ? initialNodePayload.node : null
+    if (!activeNode) return 1
+    const has = linksOf(activeNode)
+    const structureCount = editMode?.slots.structure?.(activeNode).length ?? 0
+    const count =
+      has.terminal !== undefined
+        ? startAgainTarget
+          ? 1
+          : 0
+        : has.relations.length + structureCount
+    if (count <= 0) return 0
+    if (count <= 2) return 1
+    return 2
+  }, [initialNodePayload.node, activeNodeId, editMode, startAgainTarget])
 
   const activeCollapsedMode = useMemo(
     () => optionsCollapsedMode(viewportSize.width, viewportSize.windowHeight, activeOptionCount),
@@ -2024,8 +2053,18 @@ function SpatialTreeCanvasInner({
         viewportSize.windowHeight,
         activeHasSideBubbles && activeCollapsedMode === 'none',
         activeCollapsedMode === 'below',
+        activeSideAddBelow,
+        activeAnswerRows,
       ),
-    [viewportSize.width, viewportSize.height, viewportSize.windowHeight, activeHasSideBubbles, activeCollapsedMode],
+    [
+      viewportSize.width,
+      viewportSize.height,
+      viewportSize.windowHeight,
+      activeHasSideBubbles,
+      activeCollapsedMode,
+      activeSideAddBelow,
+      activeAnswerRows,
+    ],
   )
 
   const focusedZoom = 1
@@ -2200,6 +2239,11 @@ function SpatialTreeCanvasInner({
               visible
             />
           )}
+          {activeSideAddBelow && activeSideAdd && (
+            <ul className="options spatial-options-below" aria-labelledby="options-label" data-count={0}>
+              <li className="options-add">{activeSideAdd}</li>
+            </ul>
+          )}
           <FocusedAnswers
             node={node}
             address={address}
@@ -2233,6 +2277,8 @@ function SpatialTreeCanvasInner({
     focusedBox.height,
     focusedBox.compact,
     activeCollapsedMode,
+    activeSideAddBelow,
+    activeSideAdd,
     topology.treeId,
     topology.bubbleShape,
     topology.root,

@@ -6335,6 +6335,48 @@ main:has(> [data-spatial-stage]) {
   z-index: 4;
 }
 
+.spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > .spatial-options-below {
+  position: static;
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  height: auto;
+  max-height: none;
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > .spatial-options-below > li {
+  position: static;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  --option-h: 36px;
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > .spatial-options-below > li::before {
+  display: none;
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > .spatial-options-below > li > .side-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1.5px dashed var(--rule);
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > .spatial-options-below > li > .side-add::before {
+  display: none;
+}
+
 .spatial-canvas[data-canvas-ready='true'] .spatial-focused-frame > .options-collapsed {
   position: absolute;
   top: calc(100% + var(--strip-row) + 64px);
