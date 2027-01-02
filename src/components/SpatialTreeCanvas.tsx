@@ -308,11 +308,31 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+function optionsCollapsedMode(
+  viewportW: number,
+  windowH: number,
+  optionCount: number,
+): 'none' | 'left' | 'below' {
+  if (optionCount <= 0) return 'none'
+  const collapsed =
+    viewportW < 792 ||
+    (viewportW < 1200 && windowH <= 743) ||
+    (windowH <= 639 && optionCount >= 7) ||
+    (windowH <= 549 && optionCount >= 5) ||
+    (viewportW < 1200 && optionCount >= 5) ||
+    (viewportW < 1000 && optionCount >= 4) ||
+    (viewportW < 770 && optionCount >= 3) ||
+    (viewportW < 520 && optionCount >= 2)
+  if (!collapsed) return 'none'
+  return viewportW >= 1200 && windowH <= 639 ? 'left' : 'below'
+}
+
 function computeFocusedBox(
   viewportW: number,
   viewportH: number,
   windowH: number,
   hasSideBubbles: boolean,
+  optionsCollapsedBelow = false,
 ): { width: number; height: number; topBand: number; compact: boolean; shortWindow: boolean } {
   const compact = viewportW < 792
   const shortWindow = windowH < 640
@@ -323,16 +343,20 @@ function computeFocusedBox(
       : SPATIAL_NODE_WIDTH
   if (compact) {
     const upAllowance = shortWindow ? 42 : 58
-    const height = Math.max(220, Math.min(540, viewportH - upAllowance - 92))
+    const stripAllowance = shortWindow || viewportW <= 479 ? 20 : 43
+    const belowAllowance = stripAllowance + 56 + (optionsCollapsedBelow ? 30 : 6)
+    const height = Math.max(200, Math.min(540, viewportH - upAllowance - belowAllowance))
     return { width: Math.round(width), height: Math.round(height), topBand: upAllowance, compact, shortWindow }
   }
   if (shortWindow) {
-    const height = Math.max(280, Math.min(580, viewportH - 114))
-    const topBand = Math.max(26, Math.round((viewportH - height - 88) / 2))
+    const bottomReserve = 88 + (optionsCollapsedBelow ? 28 : 0)
+    const height = Math.max(240, Math.min(580, viewportH - 26 - bottomReserve))
+    const topBand = Math.max(26, Math.round((viewportH - height - bottomReserve) / 2))
     return { width: Math.round(width), height: Math.round(height), topBand, compact, shortWindow }
   }
-  const height = Math.max(381, Math.min(580, viewportH - 167))
-  const topBand = Math.max(56, Math.round((viewportH - height - 111) / 2))
+  const bottomReserve = 111 + (optionsCollapsedBelow ? 28 : 0)
+  const height = Math.max(353, Math.min(580, viewportH - 56 - bottomReserve))
+  const topBand = Math.max(56, Math.round((viewportH - height - bottomReserve) / 2))
   return { width: Math.round(width), height: Math.round(height), topBand, compact, shortWindow }
 }
 
@@ -502,6 +526,48 @@ function FocusedOverlay({
   )
 }
 
+function CollapsedOptionsSheet({
+  node,
+  address,
+  links,
+  ui,
+  uiLang,
+  draft,
+  visible,
+}: {
+  node: DraftNode
+  address: PageAddress
+  links: Links
+  ui: Chrome
+  uiLang: string | undefined
+  draft: boolean
+  visible: boolean
+}) {
+  const lang = address.lang
+  const options = node.options
+    .map((option, index) => ({
+      option,
+      title: shown(option.title, lang, `${node.id}.options[${index}].title`, draft),
+    }))
+    .filter(({ title }) => draft || title.value !== '')
+  if (options.length === 0) return null
+  return (
+    <div className={cn('options-collapsed', visible && 'spatial-options-collapsed-visible')}>
+      <Sheet
+        className="options-sheet"
+        summary={<span lang={uiLang}>{`${ui.options} (${options.length})`}</span>}
+        items={options.map(({ option, title }) => ({
+          href: links.follow(address, option.target),
+          label: title.value,
+          lang: title.lang,
+        }))}
+        words={sheetWords(ui)}
+        uiLang={uiLang}
+      />
+    </div>
+  )
+}
+
 function FocusedSideBubbles({
   node,
   asides,
@@ -516,6 +582,7 @@ function FocusedSideBubbles({
   nodeWidth,
   nodeHeight,
   compactViewport,
+  collapsedMode,
   edit,
 }: {
   node: DraftNode
@@ -531,6 +598,7 @@ function FocusedSideBubbles({
   nodeWidth: number
   nodeHeight: number
   compactViewport: boolean
+  collapsedMode: 'none' | 'left' | 'below'
   edit?: EditMode
 }) {
   const lang = address.lang
@@ -827,24 +895,26 @@ function FocusedSideBubbles({
               )
             })()}
           </ul>
-          <svg
-            className="spatial-option-stems pointer-events-none"
-            width={nodeWidth}
-            height={nodeHeight}
-            aria-hidden="true"
-            focusable="false"
-          >
-            {stems.map((stem) => (
-              <line
-                key={stem.key}
-                x1={stem.x1}
-                y1={stem.y1}
-                x2={stem.x2}
-                y2={stem.y2}
-                className="spatial-option-stem-line"
-              />
-            ))}
-          </svg>
+          {collapsedMode === 'none' && (
+            <svg
+              className="spatial-option-stems pointer-events-none"
+              width={nodeWidth}
+              height={nodeHeight}
+              aria-hidden="true"
+              focusable="false"
+            >
+              {stems.map((stem) => (
+                <line
+                  key={stem.key}
+                  x1={stem.x1}
+                  y1={stem.y1}
+                  x2={stem.x2}
+                  y2={stem.y2}
+                  className="spatial-option-stem-line"
+                />
+              ))}
+            </svg>
+          )}
         </>
       )}
       {extra && (
@@ -866,20 +936,16 @@ function FocusedSideBubbles({
           />
         </div>
       )}
-      {count > 0 && (
-        <div className={cn('options-collapsed', compactViewport && 'spatial-options-collapsed-visible')}>
-          <Sheet
-            className="options-sheet"
-            summary={<span lang={uiLang}>{`${ui.options} (${count})`}</span>}
-            items={options.map(({ option, title }) => ({
-              href: links.follow(address, option.target),
-              label: title.value,
-              lang: title.lang,
-            }))}
-            words={sheetWords(ui)}
-            uiLang={uiLang}
-          />
-        </div>
+      {count > 0 && collapsedMode !== 'below' && (
+        <CollapsedOptionsSheet
+          node={node}
+          address={address}
+          links={links}
+          ui={ui}
+          uiLang={uiLang}
+          draft={draft}
+          visible={collapsedMode === 'left'}
+        />
       )}
     </>
   )
@@ -1909,19 +1975,30 @@ function SpatialTreeCanvasInner({
     }
   }, [])
 
-  const activeHasSideBubbles = useMemo(() => {
+  const activeOptionCount = useMemo(() => {
     const activeNode =
       initialNodePayload.node.id === activeNodeId ? initialNodePayload.node : null
     if (activeNode) {
-      if (editMode?.slots.sideAdd?.(activeNode) != null) return true
-      return activeNode.options.some((option, index) => {
+      return activeNode.options.filter((option, index) => {
         if (editMode !== undefined) return true
         return shown(option.title, lang, `${activeNodeId}.options[${index}].title`, false).value !== ''
-      })
+      }).length
     }
     const topoNode = topology.nodes.find((n) => n.id === activeNodeId)
-    return (topoNode?.optionCount ?? 0) > 0
+    return topoNode?.optionCount ?? 0
   }, [initialNodePayload.node, activeNodeId, editMode, lang, topology.nodes])
+
+  const activeHasSideBubbles = useMemo(() => {
+    if (activeOptionCount > 0) return true
+    const activeNode =
+      initialNodePayload.node.id === activeNodeId ? initialNodePayload.node : null
+    return activeNode ? editMode?.slots.sideAdd?.(activeNode) != null : false
+  }, [activeOptionCount, initialNodePayload.node, activeNodeId, editMode])
+
+  const activeCollapsedMode = useMemo(
+    () => optionsCollapsedMode(viewportSize.width, viewportSize.windowHeight, activeOptionCount),
+    [viewportSize.width, viewportSize.windowHeight, activeOptionCount],
+  )
 
   const focusedBox = useMemo(
     () =>
@@ -1929,9 +2006,10 @@ function SpatialTreeCanvasInner({
         viewportSize.width,
         viewportSize.height,
         viewportSize.windowHeight,
-        activeHasSideBubbles,
+        activeHasSideBubbles && activeCollapsedMode === 'none',
+        activeCollapsedMode === 'below',
       ),
-    [viewportSize.width, viewportSize.height, viewportSize.windowHeight, activeHasSideBubbles],
+    [viewportSize.width, viewportSize.height, viewportSize.windowHeight, activeHasSideBubbles, activeCollapsedMode],
   )
 
   const focusedZoom = 1
@@ -2091,9 +2169,21 @@ function SpatialTreeCanvasInner({
           nodeWidth={focusedBox.width}
           nodeHeight={focusedBox.height}
           compactViewport={focusedBox.compact}
+          collapsedMode={activeCollapsedMode}
           edit={editMode}
         />
         <div className="spatial-below-rim">
+          {activeCollapsedMode === 'below' && (
+            <CollapsedOptionsSheet
+              node={node}
+              address={address}
+              links={links}
+              ui={ui}
+              uiLang={uiLang}
+              draft={editMode !== undefined}
+              visible
+            />
+          )}
           <FocusedAnswers
             node={node}
             address={address}
@@ -2126,6 +2216,7 @@ function SpatialTreeCanvasInner({
     focusedBox.width,
     focusedBox.height,
     focusedBox.compact,
+    activeCollapsedMode,
     topology.treeId,
     topology.bubbleShape,
     topology.root,
@@ -2386,11 +2477,15 @@ function SpatialTreeCanvasInner({
       if (!pos) return
       const width = fallback?.width ?? focusedBox.width
       const duration = animated && !prefersReducedMotion() ? CAMERA_ANIM_MS : 0
+      const wasFocused = cameraModeRef.current === 'focused'
       programmaticCameraUntilRef.current = performance.now() + duration + 120
       setCameraMode('focused')
       const x = Math.round(viewportSize.width / 2 - (pos.x + width / 2) * focusedZoom)
       const y = Math.round(focusedBox.topBand - pos.y * focusedZoom)
-      void setViewport({ x, y, zoom: focusedZoom }, { duration })
+      void setViewport(
+        { x, y, zoom: focusedZoom },
+        wasFocused ? { duration, interpolate: 'linear' } : { duration },
+      )
     },
     [getNode, worldPositions, focusedBox.width, focusedBox.topBand, viewportSize.width, focusedZoom, setViewport, setCameraMode],
   )
@@ -2399,21 +2494,38 @@ function SpatialTreeCanvasInner({
     (animated: boolean) => {
       const duration = animated && !prefersReducedMotion() ? CAMERA_ANIM_MS : 0
       programmaticCameraUntilRef.current = performance.now() + duration + 120
+      setHasEnteredOverview(true)
       setCameraMode('overview')
       void fitView({ padding: 0.14, maxZoom: 0.58, minZoom: 0.08, duration })
     },
     [fitView, setCameraMode],
   )
 
+  const activeNodeIdRef = useRef(activeNodeId)
+  activeNodeIdRef.current = activeNodeId
+  const focusNodeCameraRef = useRef(focusNodeCamera)
+  focusNodeCameraRef.current = focusNodeCamera
+
+  const prevResizeViewportRef = useRef({
+    width: viewportSize.width,
+    height: viewportSize.height,
+    windowHeight: viewportSize.windowHeight,
+  })
+
   const handleInit = useCallback(() => {
     initializedRef.current = true
+    prevResizeViewportRef.current = {
+      width: viewportSize.width,
+      height: viewportSize.height,
+      windowHeight: viewportSize.windowHeight,
+    }
     setCanvasReady(true)
     if (initialCameraMode === 'overview') {
       fitOverviewCamera(false)
     } else {
       focusNodeCamera(activeNodeId, false)
     }
-  }, [initialCameraMode, fitOverviewCamera, focusNodeCamera, activeNodeId])
+  }, [initialCameraMode, fitOverviewCamera, focusNodeCamera, activeNodeId, viewportSize.width, viewportSize.height, viewportSize.windowHeight])
 
   useEffect(() => {
     if (!initializedRef.current) return
@@ -2422,41 +2534,32 @@ function SpatialTreeCanvasInner({
     focusNodeCamera(activeNodeId, true)
   }, [activeNodeId, focusNodeCamera])
 
-  const prevResizeBoxRef = useRef({
-    width: focusedBox.width,
-    height: focusedBox.height,
-    topBand: focusedBox.topBand,
-    viewportW: viewportSize.width,
-  })
-
   useEffect(() => {
-    if (!initializedRef.current) return
-    const prev = prevResizeBoxRef.current
+    const prev = prevResizeViewportRef.current
     if (
-      prev.width === focusedBox.width &&
-      prev.height === focusedBox.height &&
-      prev.topBand === focusedBox.topBand &&
-      prev.viewportW === viewportSize.width
+      prev.width === viewportSize.width &&
+      prev.height === viewportSize.height &&
+      prev.windowHeight === viewportSize.windowHeight
     ) {
       return
     }
-    prevResizeBoxRef.current = {
-      width: focusedBox.width,
-      height: focusedBox.height,
-      topBand: focusedBox.topBand,
-      viewportW: viewportSize.width,
+    prevResizeViewportRef.current = {
+      width: viewportSize.width,
+      height: viewportSize.height,
+      windowHeight: viewportSize.windowHeight,
     }
+    if (!initializedRef.current) return
     if (cameraModeRef.current === 'focused') {
-      focusNodeCamera(activeNodeId, false)
+      focusNodeCameraRef.current(activeNodeIdRef.current, false)
     }
-  }, [focusedBox.width, focusedBox.height, focusedBox.topBand, viewportSize.width, activeNodeId, focusNodeCamera])
+  }, [viewportSize.width, viewportSize.height, viewportSize.windowHeight])
 
   const handleMove: OnMove = useCallback(
     (_event, viewport) => {
+      if (performance.now() < programmaticCameraUntilRef.current) return
       if (viewport.zoom < focusedZoom * 0.9) {
         setHasEnteredOverview(true)
       }
-      if (performance.now() < programmaticCameraUntilRef.current) return
       const next = nextCameraMode(cameraModeRef.current, viewport.zoom, focusedZoom)
       if (next !== cameraModeRef.current) {
         setCameraMode(next)
