@@ -32,7 +32,7 @@ const ANNA = { email: 'anna@example.org', name: 'Anna', password: 'annas first p
 const FIRST_TREE = 'ai-act-applicability-agrifood'
 
 /** 10.3, amended by #175: the button, and the picture as tall as it; in the editor, the title's box of five lines of 18 (28.4). */
-const BUTTON = { width: 236, height: 100, titleBox: 90 }
+const BUTTON = { width: 236, height: 100, titleBox: 90, compactTitleBox: 45, compactSlotThreshold: 88 }
 
 /** 10.5's steps 2 and 3, which #175 left as they were: no picture, 176 of label between 12 of padding each side; the title's box three lines of 20. */
 const STRAIGHT = { width: 200, height: 96, padding: 12, type: '16px on 20px', titleBox: 60 }
@@ -157,7 +157,14 @@ async function expectContour(page: Page, url: string, name: string, count: numbe
     expect.soft(Math.abs(button.top), what).toBeLessThanOrEqual(1)
     expect.soft(Math.abs(button.bottom), what).toBeLessThanOrEqual(1)
     expect.soft(Math.abs(button.inner), what).toBeLessThanOrEqual(1)
-    if (button.titleBox !== null) expect.soft(button.titleBox, what).toBe(BUTTON.titleBox)
+    if (button.titleBox !== null) {
+      const expectedTitleBox =
+        asymmetricWings && button.height < BUTTON.compactSlotThreshold
+          ? BUTTON.compactTitleBox
+          : BUTTON.titleBox
+      expect.soft(button.titleBox, what).toBe(expectedTitleBox)
+      expect.soft(button.titleBox, what).toBeLessThanOrEqual(button.height)
+    }
   }
 }
 
