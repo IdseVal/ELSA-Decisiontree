@@ -6333,7 +6333,6 @@ main:has(> [data-spatial-stage]) {
   max-width: 100%;
   height: var(--answers-row);
   align-items: center;
-  padding-inline: 8px;
 }
 
 .spatial-canvas[data-canvas-ready='true'] .spatial-below-rim > .spatial-answers.answers--unbounded {
