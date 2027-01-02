@@ -301,7 +301,7 @@ export function Field({
 
   if (select) {
     return (
-      <span ref={root} className={state} data-field={hydrated ? key : undefined} onClick={onClick}>
+      <span ref={root} className={state} data-field={key} onClick={onClick}>
         <FieldPresenceBadge nodeId={nodeId} keyPath={keyPath} />
         <select
           className="editor-select"
@@ -358,7 +358,7 @@ export function Field({
 
   return (
     <>
-      <span ref={root} className={state} data-field={hydrated ? key : undefined} data-over={over || undefined} onClick={onClick}>
+      <span ref={root} className={state} data-field={key} data-over={over || undefined} onClick={onClick}>
         <FieldPresenceBadge nodeId={nodeId} keyPath={keyPath} />
         {editing ? (
           // The grid and the mirror in `data-value` make the box taller than its lines (28.4) for a
@@ -407,6 +407,13 @@ export function Field({
           >
             {text.trim() === '' ? (
               <span className="prose editor-placeholder">{placeholder}</span>
+            ) : !hydrated ? (
+              <div
+                className="prose"
+                dangerouslySetInnerHTML={{
+                  __html: richTextToHtml(text, { explainers: [], lang: lang ?? '', idPrefix: '', served: true }),
+                }}
+              />
             ) : dirty || rendered === undefined ? (
               <ExplainerText html={richTextToHtml(text, { explainers: nodeExplainers, lang: lang ?? '', idPrefix: '' })} termEvent={termEvent} />
             ) : (

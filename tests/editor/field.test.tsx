@@ -585,7 +585,7 @@ describe('[#141] marking a term (32.1, 32.2, 32.4)', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 
-  test('omits data-field and disables interactive field controls during SSR, then hydrates cleanly and opens the explainer Sheet on Enter', async () => {
+  test('defers interactive marked terms and disables field controls during SSR while preserving data-field geometry, then hydrates cleanly and opens the explainer Sheet on Enter', async () => {
     const provider = { id: 'provider', term: { en: 'provider' }, text: { en: 'Someone.' } }
     const draft = plainNode('A [provider](#provider) here.', [provider])
     const tree = (
@@ -618,10 +618,12 @@ describe('[#141] marking a term (32.1, 32.2, 32.4)', () => {
     )
 
     const ssrHtml = renderToStaticMarkup(tree)
+    expect(ssrHtml).toContain('data-field="start title.en"')
+    expect(ssrHtml).toContain('data-field="start description.en"')
     expect(ssrHtml).toContain('editor-field--rich')
     expect(ssrHtml).toContain('editor-rendered')
-    expect(ssrHtml).toContain('class="term"')
-    expect(ssrHtml).not.toContain('data-field=')
+    expect(ssrHtml).toContain('A provider here.')
+    expect(ssrHtml).not.toContain('class="term"')
     expect(ssrHtml).toMatch(/class="editor-rendered"[^>]*tabindex="-1"/)
     expect(ssrHtml).toMatch(/<select[^>]*disabled=""/)
     expect(ssrHtml).toMatch(/<button[^>]*disabled=""[^>]*>Remove<\/button>/)
