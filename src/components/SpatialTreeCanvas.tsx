@@ -87,6 +87,7 @@ import {
   type NodeId,
 } from '../tree/types.ts'
 import {
+  followAddress,
   PUBLIC_LINKS,
   trailEntriesOf,
   type Links,
@@ -853,9 +854,7 @@ function FocusedSideBubbles({
           >
             {options.map(({ option, index, title: said }, at) => {
               const target = asides[option.target] ?? null
-              const targetAddress: PageAddress | null = target
-                ? { ...address, trail: [...address.trail, address.nodeId], nodeId: target.id }
-                : null
+              const targetAddress: PageAddress | null = target ? followAddress(address, target.id) : null
               const title =
                 edit?.slots.field?.(node, `options[${index}].title`, option.title[lang] ?? '', OPTION_TITLE_LIMIT) ??
                 marked(said)
@@ -938,7 +937,7 @@ function FocusedSideBubbles({
               title={marked(shown(extra.title, lang, `${extra.id}.title`, draft))}
               picture={null}
               aside={extra}
-              asideAddress={{ ...address, trail: [...address.trail, address.nodeId], nodeId: extra.id }}
+              asideAddress={followAddress(address, extra.id)}
               open
               unbuttoned
               treeId={address.treeId}

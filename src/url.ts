@@ -76,9 +76,17 @@ export function nodeHref(a: PageAddress): string {
   return href(a, [...a.trail, a.nodeId])
 }
 
+export function followAddress(a: PageAddress, targetId: string): PageAddress {
+  const trail = [...a.trail, a.nodeId]
+  return {
+    ...a,
+    trail: trail.slice(Math.max(0, trail.length - (MAX_PATH_IDS - 1))),
+    nodeId: targetId,
+  }
+}
+
 export function followHref(a: PageAddress, targetId: string): string {
-  const ids = [...a.trail, a.nodeId, targetId]
-  return href(a, ids.slice(Math.max(0, ids.length - MAX_PATH_IDS)))
+  return nodeHref(followAddress(a, targetId))
 }
 
 export function trailHref(a: PageAddress, index: number): string {

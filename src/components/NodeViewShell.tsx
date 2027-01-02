@@ -24,6 +24,7 @@ import type {
 import {
   adminImageHref,
   crossTreeNodeHref,
+  followAddress,
   nodeDetailHref,
   parseTrailParam,
   PUBLIC_LINKS,
@@ -374,11 +375,7 @@ export function SpatialNodeStage({
     (targetNodeId: NodeId, viaRelation = false) => {
       if (targetNodeId === address.nodeId && !viaRelation) return
       const nextAddress: PageAddress = viaRelation
-        ? {
-            ...address,
-            trail: [...address.trail, address.nodeId],
-            nodeId: targetNodeId,
-          }
+        ? followAddress(address, targetNodeId)
         : {
             ...address,
             trail: [],

@@ -30,7 +30,7 @@ import type {
   NodeDetailPayload,
   NodeId,
 } from '../tree/types.ts'
-import type { PageAddress } from '../url.ts'
+import { followAddress, type PageAddress } from '../url.ts'
 import { editMode } from './slots.tsx'
 
 export function EditorSpatialProvider({
@@ -263,11 +263,11 @@ export function EditorSpatialStage({
     const addresses: Record<string, PageAddress> = { [node.id]: address }
     const titles: Record<string, string> = {}
     for (const [id, aside] of Object.entries(liveActivePayload.asides)) {
-      addresses[id] = { ...address, trail: [...address.trail, address.nodeId], nodeId: id }
+      addresses[id] = followAddress(address, id)
       titles[id] = aside.title[address.lang] ?? ''
     }
     if (openAside && !(openAside.id in addresses)) {
-      addresses[openAside.id] = { ...address, trail: [...address.trail, address.nodeId], nodeId: openAside.id }
+      addresses[openAside.id] = followAddress(address, openAside.id)
       titles[openAside.id] = openAside.title[address.lang] ?? ''
     }
     const localNodes: LocalNodeSummary[] = liveTopology.nodes.map((n) => ({
@@ -376,11 +376,7 @@ export function EditorSpatialStage({
     (targetNodeId: NodeId, viaRelation = false) => {
       if (targetNodeId === address.nodeId && !viaRelation) return
       const nextAddress: PageAddress = viaRelation
-        ? {
-            ...address,
-            trail: [...address.trail, address.nodeId],
-            nodeId: targetNodeId,
-          }
+        ? followAddress(address, targetNodeId)
         : {
             ...address,
             trail: [],

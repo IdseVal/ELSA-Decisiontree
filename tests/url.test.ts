@@ -15,6 +15,7 @@ import {
   crossTreeNodeHref,
   SCHEMA_HREF,
   contentLanguage,
+  followAddress,
   followHref,
   datasetHref,
   imageHref,
@@ -166,6 +167,10 @@ describe('building an address', () => {
   test('following a Link past the limit drops the oldest Trail entries', () => {
     const full = Array.from({ length: MAX_PATH_IDS }, () => 'start').join('/')
     const address = parse(`/ai-act-example/${full}`)!
+
+    const next = followAddress(address, 'covered')
+    expect(next.trail).toHaveLength(MAX_PATH_IDS - 1)
+    expect(next.nodeId).toBe('covered')
 
     const ids = followHref(address, 'covered').split('/').slice(2)
     expect(ids).toHaveLength(MAX_PATH_IDS)
