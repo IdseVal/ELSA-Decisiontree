@@ -903,6 +903,7 @@ function FocusedSideBubbles({
                   data-align={placement.align}
                   data-angle-deg={placement.angleDeg}
                   data-ring={placement.ring}
+                  data-compact-slot={placement.compactSlot ? 'true' : undefined}
                   style={placement.style}
                 >
                   {sideAdd}
