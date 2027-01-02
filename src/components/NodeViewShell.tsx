@@ -255,6 +255,7 @@ export function SpatialNodeStage({
   const cacheRef = useRef<Map<string, NodeDetailPayload>>(
     new Map([[initialNodePayload.node.id, initialNodePayload]]),
   )
+  const navSeqRef = useRef(0)
   const verifyingRef = useRef(false)
   const links: Links = useMemo(() => {
     if (!preview) return PUBLIC_LINKS
@@ -294,6 +295,7 @@ export function SpatialNodeStage({
   useEffect(() => {
     if (prevSsrKeyRef.current === ssrKey) return
     prevSsrKeyRef.current = ssrKey
+    navSeqRef.current += 1
     setAddressState(initialAddress)
     setActivePayload(initialNodePayload)
     setOpenAside(initialOpenAside)
@@ -316,6 +318,7 @@ export function SpatialNodeStage({
         })
         if (!res.ok) return null
         const raw = (await res.json()) as NodeDetailPayload
+        if (!raw || typeof raw !== 'object' || !raw.node || raw.node.id !== nodeId) return null
         const payload = preview ? fillPreviewPayload(raw, address.lang) : raw
         cacheRef.current.set(nodeId, payload)
         return payload
@@ -328,6 +331,11 @@ export function SpatialNodeStage({
 
   const applyAddressAndLoad = useCallback(
     async (nextAddress: PageAddress, pushHistory: boolean) => {
+      const seq = ++navSeqRef.current
+      const targetId = nextAddress.nodeId as NodeId
+      const payload = await loadNodePayload(targetId)
+      if (seq !== navSeqRef.current || payload === null) return
+
       if (typeof document !== 'undefined') {
         for (const sheet of document.querySelectorAll<HTMLDetailsElement>('details.sheet[open]')) {
           sheet.open = false
@@ -335,6 +343,7 @@ export function SpatialNodeStage({
       }
       setOpenAside(null)
       setOpenAsideUnbuttoned(false)
+      setActivePayload(payload)
       setAddressState(nextAddress)
       nav?.setAddress(nextAddress)
 
@@ -343,19 +352,14 @@ export function SpatialNodeStage({
         window.history.pushState(null, '', nextHref)
       }
 
-      resetSequentialFocus()
-
-      const targetId = nextAddress.nodeId as NodeId
-      const payload = await loadNodePayload(targetId)
-      if (payload) {
-        setActivePayload(payload)
-        if (typeof document !== 'undefined') {
-          const nodeTitle = shown(payload.node.title, nextAddress.lang, `${targetId}.title`).value
-          const treeTitle =
-            shown(topology.title, nextAddress.lang, 'tree.title').value || topology.treeId
-          document.title = nodeTitle ? `${nodeTitle} - ${treeTitle}` : treeTitle
-        }
+      if (typeof document !== 'undefined') {
+        const nodeTitle = shown(payload.node.title, nextAddress.lang, `${targetId}.title`).value
+        const treeTitle =
+          shown(topology.title, nextAddress.lang, 'tree.title').value || topology.treeId
+        document.title = nodeTitle ? `${nodeTitle} - ${treeTitle}` : treeTitle
       }
+
+      resetSequentialFocus()
     },
     [links, loadNodePayload, nav, topology.title, topology.treeId],
   )
@@ -380,7 +384,10 @@ export function SpatialNodeStage({
 
   const handleActiveNodeChange = useCallback(
     (targetNodeId: NodeId, viaRelation = false) => {
-      if (targetNodeId === address.nodeId && !viaRelation) return
+      if (targetNodeId === address.nodeId && !viaRelation) {
+        navSeqRef.current += 1
+        return
+      }
       const nextAddress: PageAddress = viaRelation
         ? followAddress(address, targetNodeId)
         : {
@@ -446,12 +453,27 @@ export function SpatialNodeStage({
 
   const effectiveBackTarget = useMemo<SpatialBackTarget | null>(() => {
     if (address.trail.length > 0) return null
-    if (address.nodeId === initialAddress.nodeId) return initialBackTarget
-    if (address.nodeId === topology.root && startAgainTarget) {
-      return { href: startAgainTarget.href, title: startAgainTarget.title }
+    if ((address.crossTrail?.length ?? 0) > 0 && initialBackTarget) {
+      if (!startAgainTarget || initialBackTarget.href !== startAgainTarget.href) {
+        return initialBackTarget
+      }
     }
-    return initialBackTarget
-  }, [address.nodeId, address.trail.length, initialAddress.nodeId, initialBackTarget, startAgainTarget, topology.root])
+    if (address.nodeId === topology.root) {
+      if (startAgainTarget) {
+        return { href: startAgainTarget.href, title: startAgainTarget.title }
+      }
+      if (address.nodeId === initialAddress.nodeId) return initialBackTarget
+    }
+    return null
+  }, [
+    address.crossTrail?.length,
+    address.nodeId,
+    address.trail.length,
+    initialAddress.nodeId,
+    initialBackTarget,
+    startAgainTarget,
+    topology.root,
+  ])
 
   if (!nodeInTopology || !hydrated) {
     return <>{children}</>
