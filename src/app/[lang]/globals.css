@@ -1998,7 +1998,7 @@ a.main-image:hover {
   margin: 0;
   font-family: var(--elsa-font-heading);
   font-size: clamp(1.375rem, 2.2vw, 1.875rem);
-  line-height: 1.18;
+  line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--elsa-text);
@@ -2045,12 +2045,17 @@ a.main-image:hover {
   box-shadow: none;
 }
 
+[data-surface-bezel] .admin-card.login-section {
+  padding: 0;
+  gap: 20px;
+}
+
 .admin-card h1,
 .admin-card h2 {
   margin: 0;
   font-family: var(--elsa-font-heading);
   font-size: 1.25rem;
-  line-height: 1.3;
+  line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -2124,7 +2129,7 @@ a.main-image:hover {
   border-bottom: 1px solid var(--rule-soft);
   font-family: var(--elsa-font-heading);
   font-size: 1.125rem;
-  line-height: 1.3;
+  line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--elsa-text);
@@ -2211,7 +2216,7 @@ fieldset:disabled .admin-submit {
 
   .login-head h1 {
     font-size: 18px;
-    line-height: 22px;
+    line-height: 24px;
   }
 
   .login-form,
@@ -2520,7 +2525,7 @@ fieldset:disabled .admin-submit {
 
 .admin-card.new-tree h1 {
   font-size: 1.5rem;
-  line-height: 1.2;
+  line-height: 1.35;
   letter-spacing: -0.025em;
 }
 
@@ -4303,7 +4308,7 @@ fieldset:disabled .admin-submit {
   margin: 0;
   font-family: var(--elsa-font-heading);
   font-size: 1.125rem;
-  line-height: 1.3;
+  line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.015em;
 }
@@ -5422,7 +5427,7 @@ fieldset:disabled .admin-submit {
   border-bottom: 1px solid var(--rule-soft);
   font-family: var(--elsa-font-heading);
   font-size: 1.125rem;
-  line-height: 1.3;
+  line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
