@@ -171,7 +171,6 @@ interface SpatialStepData extends Record<string, unknown> {
   overviewOptions: readonly GraphTopologyOption[]
   overflowOptionCount: number
   renderOverviewImages: boolean
-  canvasReady: boolean
   imageHref: (file: string) => string
   peers?: readonly CanvasNodePeer[]
   editable: boolean
@@ -1295,7 +1294,6 @@ const SpatialStepNode = memo(function SpatialStepNode({ data }: NodeProps<Spatia
     overviewOptions,
     overflowOptionCount,
     renderOverviewImages,
-    canvasReady,
     imageHref,
     peers,
     editable,
@@ -1362,7 +1360,7 @@ const SpatialStepNode = memo(function SpatialStepNode({ data }: NodeProps<Spatia
       <div
         ref={focusedWrapRef}
         className="elsa-graph-node spatial-node-focused-wrap nodrag nopan relative"
-        style={canvasReady ? { width: effectiveWidth, height: effectiveHeight } : undefined}
+        style={{ width: effectiveWidth, height: effectiveHeight }}
         data-graph-node={localNode.id}
         data-node-kind={localNode.kind}
         data-active="true"
@@ -1985,7 +1983,6 @@ function SpatialTreeCanvasInner({
     }
   })
   const [cameraMode, setCameraModeState] = useState<CameraMode>(initialCameraMode)
-  const [canvasReady, setCanvasReady] = useState(true)
   const [hasEnteredOverview, setHasEnteredOverview] = useState(initialCameraMode === 'overview')
   const [showMiniMap, setShowMiniMap] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -2190,12 +2187,10 @@ function SpatialTreeCanvasInner({
         key={node.id}
         className="tree-frame spatial-focused-frame"
         style={
-          canvasReady
-            ? ({
-                '--bubble-width': `${focusedBox.width}px`,
-                '--bubble-height': `${focusedBox.height}px`,
-              } as CSSProperties)
-            : undefined
+          {
+            '--bubble-width': `${focusedBox.width}px`,
+            '--bubble-height': `${focusedBox.height}px`,
+          } as CSSProperties
         }
       >
         <Bubble
@@ -2280,7 +2275,6 @@ function SpatialTreeCanvasInner({
     )
   }, [
     activeNodeDetail,
-    canvasReady,
     focusedBox.width,
     focusedBox.height,
     focusedBox.compact,
@@ -2366,7 +2360,6 @@ function SpatialTreeCanvasInner({
             overviewOptions: visibleOverviewOptions,
             overflowOptionCount,
             renderOverviewImages: hasEnteredOverview,
-            canvasReady,
             imageHref: imageHrefFor,
             peers: presenceByNode?.[localNode.id],
             editable,
@@ -2433,7 +2426,6 @@ function SpatialTreeCanvasInner({
     highlightedId,
     focusedBox.compact,
     hasEnteredOverview,
-    canvasReady,
     imageHrefFor,
     presenceByNode,
     focusedNodeElement,
@@ -2591,7 +2583,6 @@ function SpatialTreeCanvasInner({
         height: viewportSize.height,
         windowHeight: viewportSize.windowHeight,
       }
-      setCanvasReady(true)
       if (initialCameraMode === 'overview') {
         fitOverviewCameraRef.current(false)
       } else {
@@ -2626,7 +2617,6 @@ function SpatialTreeCanvasInner({
         height: viewportSize.height,
         windowHeight: viewportSize.windowHeight,
       }
-      setCanvasReady(true)
       if (initialCameraMode === 'overview') {
         fitOverviewCameraRef.current(false)
       } else {
@@ -2833,7 +2823,6 @@ function SpatialTreeCanvasInner({
       className={cn('elsa-graph-canvas spatial-canvas relative h-full w-full overflow-hidden', className)}
       data-spatial-canvas=""
       data-graph-canvas=""
-      data-canvas-ready={canvasReady ? 'true' : 'false'}
       data-camera-mode={cameraMode}
       data-tree-id={topology.treeId}
       data-active-node={activeNodeId}
@@ -3100,20 +3089,32 @@ function HudIconButton({
 }
 
 export function SpatialTreeCanvas(props: SpatialTreeCanvasProps) {
-  const initialViewport = props.initialViewport ?? DEFAULT_INITIAL_VIEWPORT
-  const { seedNodes, originOffset } = useMemo<{
+  const [{ seedNodes, originOffset, initialWidth, initialHeight }] = useState<{
     seedNodes: SpatialFlowNode[]
     originOffset: Point2D
+    initialWidth: number
+    initialHeight: number
   }>(() => {
+    const initialViewport = props.initialViewport ?? DEFAULT_INITIAL_VIEWPORT
     if (props.initialCameraMode === 'overview') {
-      return { seedNodes: [], originOffset: { x: 0, y: 0 } }
+      return {
+        seedNodes: [],
+        originOffset: { x: 0, y: 0 },
+        initialWidth: initialViewport.width,
+        initialHeight: initialViewport.height,
+      }
     }
     const layout = layoutGraphTopology(props.topology)
     const activeItem = layout.nodes.find(
       (item) => item.kind === 'local' && item.localNode?.id === props.activeNodeId,
     )
     if (!activeItem?.localNode) {
-      return { seedNodes: [], originOffset: { x: 0, y: 0 } }
+      return {
+        seedNodes: [],
+        originOffset: { x: 0, y: 0 },
+        initialWidth: initialViewport.width,
+        initialHeight: initialViewport.height,
+      }
     }
     const localNode = activeItem.localNode
     const ui = chrome(props.lang)
@@ -3136,6 +3137,8 @@ export function SpatialTreeCanvas(props: SpatialTreeCanvasProps) {
     }
     return {
       originOffset: offset,
+      initialWidth: initialViewport.width,
+      initialHeight: initialViewport.height,
       seedNodes: [
         {
           id: localNode.id,
@@ -3170,7 +3173,6 @@ export function SpatialTreeCanvas(props: SpatialTreeCanvasProps) {
             overviewOptions: [],
             overflowOptionCount: 0,
             renderOverviewImages: false,
-            canvasReady: true,
             imageHref: (file) => (props.links ?? PUBLIC_LINKS).image(props.topology.treeId, file),
             editable: Boolean(props.editable),
             focusedContent: null,
@@ -3180,28 +3182,15 @@ export function SpatialTreeCanvas(props: SpatialTreeCanvasProps) {
         } satisfies SpatialStepFlowNode,
       ],
     }
-  }, [
-    props.initialCameraMode,
-    props.topology,
-    props.initialNodePayload,
-    props.activeNodeId,
-    props.lang,
-    props.editable,
-    props.editMode,
-    props.startAgainTarget,
-    props.links,
-    initialViewport,
-  ])
-
-  const stableOriginOffsetRef = useRef<Point2D>(originOffset)
+  })
 
   return (
     <ReactFlowProvider
       initialNodes={seedNodes}
-      initialWidth={initialViewport.width}
-      initialHeight={initialViewport.height}
+      initialWidth={initialWidth}
+      initialHeight={initialHeight}
     >
-      <SpatialTreeCanvasInner {...props} originOffset={stableOriginOffsetRef.current} />
+      <SpatialTreeCanvasInner {...props} originOffset={originOffset} />
     </ReactFlowProvider>
   )
 }
