@@ -1157,7 +1157,7 @@ header.page-chrome .admin-link[aria-current='page'] {
 
 .kind {
   font-size: 10px;
-  line-height: 1;
+  line-height: 1.3;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
