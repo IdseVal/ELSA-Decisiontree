@@ -6,25 +6,18 @@ export const SCROLL_BOUNDARY_COOLDOWN_MS = 250
 
 export class WheelBoundaryTracker {
   private lastEl: HTMLElement | null = null
-  private lastInnerScrollAt = -Infinity
   private boundaryEnteredAt = -Infinity
   private boundaryDir: -1 | 0 | 1 = 0
 
-  recordInnerScroll(el: HTMLElement, now: number): void {
+  recordInnerScroll(el: HTMLElement): void {
     this.lastEl = el
-    this.lastInnerScrollAt = now
     this.boundaryEnteredAt = -Infinity
     this.boundaryDir = 0
   }
 
   shouldHoldAtBoundary(el: HTMLElement, dir: -1 | 1, now: number, cooldownMs: number): boolean {
-    if (this.lastEl !== el) {
+    if (this.lastEl !== el || this.boundaryDir !== dir || !Number.isFinite(this.boundaryEnteredAt)) {
       this.lastEl = el
-      this.boundaryEnteredAt = now
-      this.boundaryDir = dir
-      return now - this.lastInnerScrollAt < cooldownMs
-    }
-    if (this.boundaryDir !== dir || !Number.isFinite(this.boundaryEnteredAt)) {
       this.boundaryEnteredAt = now
       this.boundaryDir = dir
       return true
@@ -34,7 +27,6 @@ export class WheelBoundaryTracker {
 
   reset(): void {
     this.lastEl = null
-    this.lastInnerScrollAt = -Infinity
     this.boundaryEnteredAt = -Infinity
     this.boundaryDir = 0
   }
@@ -69,7 +61,7 @@ export function shouldScrollCaptureWheel(
   const dir: -1 | 1 = deltaY > 0 ? 1 : -1
 
   if ((dir === 1 && !atBottom) || (dir === -1 && !atTop)) {
-    options.state?.recordInnerScroll(scrollBox, now)
+    options.state?.recordInnerScroll(scrollBox)
     return true
   }
 

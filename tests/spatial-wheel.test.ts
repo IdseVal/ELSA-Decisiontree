@@ -94,6 +94,35 @@ describe('shouldScrollCaptureWheel', () => {
       }),
     ).toBe(false)
   })
+
+  test('holds the first boundary wheel even when reached without prior wheel events (43.5)', () => {
+    const { child: bottomChild } = makeScrollBox({ scrollHeight: 900, clientHeight: 300, scrollTop: 600 })
+    const bottomTracker = new WheelBoundaryTracker()
+
+    expect(shouldScrollCaptureWheel(bottomChild, 400, { state: bottomTracker, now: 1000 })).toBe(true)
+    expect(
+      shouldScrollCaptureWheel(bottomChild, 400, {
+        state: bottomTracker,
+        now: 1000 + SCROLL_BOUNDARY_COOLDOWN_MS - 10,
+      }),
+    ).toBe(true)
+    expect(
+      shouldScrollCaptureWheel(bottomChild, 400, {
+        state: bottomTracker,
+        now: 1000 + SCROLL_BOUNDARY_COOLDOWN_MS + 10,
+      }),
+    ).toBe(false)
+
+    const { child: topChild } = makeScrollBox({ scrollHeight: 900, clientHeight: 300, scrollTop: 0 })
+    const topTracker = new WheelBoundaryTracker()
+    expect(shouldScrollCaptureWheel(topChild, -400, { state: topTracker, now: 2000 })).toBe(true)
+    expect(
+      shouldScrollCaptureWheel(topChild, -400, {
+        state: topTracker,
+        now: 2000 + SCROLL_BOUNDARY_COOLDOWN_MS + 10,
+      }),
+    ).toBe(false)
+  })
 })
 
 describe('nextCameraMode hysteresis', () => {
