@@ -28,7 +28,9 @@
  * resize of the window does. The scroll that brings a focused term into view is not one
  * (`onBoxScroll`).
  */
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
+
+const emptySubscribe = () => () => {}
 
 /** The panel open in the document, of whichever text: opening another closes it. */
 let openPanel: HTMLElement | null = null
@@ -65,11 +67,21 @@ function panelOf(term: Element): HTMLElement | null {
  * listeners of another away.
  */
 function close(): void {
-  openPanel?.removeAttribute('data-open')
-  openPanel?.style.removeProperty('position')
-  openPanel?.style.removeProperty('top')
-  openPanel?.style.removeProperty('left')
-  openPanel?.style.removeProperty('max-width')
+  if (openPanel) {
+    if (typeof openPanel.hidePopover === 'function') {
+      try {
+        if (openPanel.matches(':popover-open')) openPanel.hidePopover()
+      } catch {
+        void 0
+      }
+      openPanel.removeAttribute('popover')
+    }
+    openPanel.removeAttribute('data-open')
+    openPanel.style.removeProperty('position')
+    openPanel.style.removeProperty('top')
+    openPanel.style.removeProperty('left')
+    openPanel.style.removeProperty('max-width')
+  }
   openPanel = null
   document.removeEventListener('keydown', onEscape, true)
   window.removeEventListener('resize', close)
@@ -95,6 +107,17 @@ function open(term: Element): void {
   if (!first || !last) return
 
   if (panel.classList.contains('explainer')) {
+    if (
+      typeof panel.showPopover === 'function' &&
+      (panel.closest('.react-flow__viewport') !== null || panel.closest('[popover]') !== null)
+    ) {
+      panel.setAttribute('popover', 'manual')
+      try {
+        if (!panel.matches(':popover-open')) panel.showPopover()
+      } catch {
+        void 0
+      }
+    }
     panel.style.position = 'fixed'
     const margin = 8
     const container = panel.closest('.bubble-text, .overlay-interior, .start-page-prose')
@@ -251,11 +274,10 @@ export function Explainer({
 }) {
   // Until the script runs the stylesheet opens the panels (section 14); once it does, the
   // attribute hands them to the handlers below and the CSS-only rules stand down.
-  const [enhanced, setEnhanced] = useState(false)
+  const enhanced = useSyncExternalStore(emptySubscribe, () => true, () => false)
+  const markup = useMemo(() => ({ __html: html }), [html])
   const element = useRef<HTMLDivElement>(null)
   const panels = usePanelTriggers('.term', element)
-
-  useEffect(() => setEnhanced(true), [])
 
   const termAt = (target: EventTarget): Element | null => (target instanceof Element ? target.closest('.term') : null)
 
@@ -297,7 +319,7 @@ export function Explainer({
       onKeyDown={onKeyDown}
       onFocus={panels.onFocus}
       onBlur={panels.onBlur}
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={markup}
     />
   )
 }

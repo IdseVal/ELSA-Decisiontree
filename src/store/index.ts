@@ -7,13 +7,14 @@ import { access, constants, cp, mkdir, readdir, readFile, rename, rm, stat } fro
 import path from 'node:path'
 import type { Environment } from '../config.ts'
 import { externalThemePreview } from '../theme.ts'
-import { openTree, projectGraphTopology, type Tree } from '../tree/loader.ts'
+import { openTree, projectGraphTopology, projectNodeDetail, type Tree } from '../tree/loader.ts'
 import type {
   CrossTreeResolution,
   ExternalTargetNode,
   ExternalTargetNodesResponse,
   ExternalTargetTree,
   GraphTopology,
+  NodeDetailPayload,
   NodeId,
   TreeId,
 } from '../tree/types.ts'
@@ -57,10 +58,12 @@ export interface PublicStoreSurface {
   panelLogoImagePath(treeId: string, file: string): string | null
   resolveCrossTreeTarget(ref: { treeId: TreeId; nodeId: NodeId }): CrossTreeResolution
   graphTopology(id: string): GraphTopology | null
+  nodeDetail(treeId: string, nodeId: string): Promise<NodeDetailPayload | null>
 }
 
 export interface Store extends PublicStoreSurface {
   draftGraphTopology(by: Account, id: string): GraphTopology
+  draftNodeDetail(by: Account, id: string, nodeId: string): Promise<NodeDetailPayload | null>
   externalTargetTrees(excludeTreeId?: string): ExternalTargetTree[]
   externalTargetNodes(treeId: string): ExternalTargetNodesResponse | null
   refused(): Refused[]
@@ -200,9 +203,20 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
     return projectGraphTopology(tree, resolveCrossTreeTarget)
   }
 
+  const nodeDetail = async (treeId: string, nodeId: string): Promise<NodeDetailPayload | null> => {
+    const tree = served.get(treeId as TreeId)
+    if (!tree) return null
+    return projectNodeDetail(tree, nodeId, resolveCrossTreeTarget, { allowExplanation: false })
+  }
+
   const draftGraphTopology = (by: Account, id: string): GraphTopology => {
     const draft = drafts.draft(by, id)
     return projectGraphTopology(draft, resolveCrossTreeTarget)
+  }
+
+  const draftNodeDetail = async (by: Account, id: string, nodeId: string): Promise<NodeDetailPayload | null> => {
+    const draft = drafts.draft(by, id)
+    return projectNodeDetail(draft, nodeId, resolveCrossTreeTarget, { allowExplanation: true })
   }
 
   const externalTargetTrees = (excludeTreeId?: string): ExternalTargetTree[] => {
@@ -265,7 +279,9 @@ export async function openStore(dataDir: string, env: Environment): Promise<Stor
     },
     resolveCrossTreeTarget,
     graphTopology,
+    nodeDetail,
     draftGraphTopology,
+    draftNodeDetail,
     externalTargetTrees,
     externalTargetNodes,
     refused: () => [...refused],

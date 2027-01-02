@@ -15,6 +15,7 @@ export interface BubbleShapeProps {
   'data-node'?: string
   rim?: ReactNode
   ignoreLiveContext?: boolean
+  overview?: boolean
   children: ReactNode
 }
 
@@ -31,12 +32,21 @@ export function BubbleShape({
   'data-node': dataNode,
   rim,
   ignoreLiveContext = false,
+  overview = false,
   children,
 }: BubbleShapeProps) {
   const live = useContext(LiveBubbleShapeContext)
   const activeShape = ignoreLiveContext ? shape : live ? live.shape : shape
 
   if (!activeShape) {
+    if (overview) {
+      return (
+        <div className={className} lang={lang}>
+          {rim}
+          <div className={contentClassName}>{children}</div>
+        </div>
+      )
+    }
     return (
       <article className={className} lang={lang} data-node={dataNode}>
         {rim}
@@ -52,6 +62,32 @@ export function BubbleShape({
     '--bubble-safe-bottom': `${generated.safeInsetPct.bottom}%`,
     '--bubble-safe-left': `${generated.safeInsetPct.left}%`,
   } as CSSProperties
+
+  if (overview) {
+    return (
+      <div
+        className={cn(className, 'spatial-overview-bubble--shaped')}
+        lang={lang}
+        data-overview-bubble-shape={activeShape.style}
+        data-bubble-seed={String(activeShape.seed)}
+        style={insetStyle}
+      >
+        <svg
+          className="bubble-shape-svg"
+          viewBox={generated.viewBox}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path className="bubble-shape-path" d={generated.path} vectorEffect="non-scaling-stroke" />
+        </svg>
+        {rim}
+        <div className="bubble-shape-content" data-safe-box="">
+          <div className={contentClassName}>{children}</div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <article

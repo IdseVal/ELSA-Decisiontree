@@ -29,16 +29,25 @@ function upArrow(page: Page) {
 
 test('the up arrow stands above the Bubble, 6 pixels clear of its outline, and no Trail is drawn', async ({ page }) => {
   await walkToChild(page)
+  await page.waitForTimeout(480)
 
-  const arrow = await upArrow(page).boundingBox()
-  const bubble = await page.locator('.bubble:not([inert] *)').boundingBox()
-  const title = await page.getByRole('heading', { level: 1 }).boundingBox()
+  const { arrow, bubble, title } = await page.evaluate(() => {
+    const box = (selector: string) => {
+      const r = document.querySelector(selector)!.getBoundingClientRect()
+      return { x: r.x, y: r.y, width: r.width, height: r.height }
+    }
+    return {
+      arrow: box('.up-arrow:not([inert] *)'),
+      bubble: box('.bubble:not([inert] *)'),
+      title: box('h1'),
+    }
+  })
   // Centred across (1 pixel for sub-pixel rounding), its foot 6 pixels above the outline (#102).
-  expect(Math.abs(arrow!.x + arrow!.width / 2 - (bubble!.x + bubble!.width / 2))).toBeLessThanOrEqual(1)
-  expect(bubble!.y - (arrow!.y + arrow!.height)).toBeCloseTo(6, 0)
-  expect(arrow!.y + arrow!.height).toBeLessThanOrEqual(title!.y)
-  expect(arrow!.width).toBe(48)
-  expect(arrow!.height).toBe(48)
+  expect(Math.abs(arrow.x + arrow.width / 2 - (bubble.x + bubble.width / 2))).toBeLessThanOrEqual(1)
+  expect(bubble.y - (arrow.y + arrow.height)).toBeCloseTo(6, 0)
+  expect(arrow.y + arrow.height).toBeLessThanOrEqual(title.y)
+  expect(arrow.width).toBe(48)
+  expect(arrow.height).toBe(48)
   await expect(page.locator('[class*="trail"]')).toHaveCount(0)
 })
 

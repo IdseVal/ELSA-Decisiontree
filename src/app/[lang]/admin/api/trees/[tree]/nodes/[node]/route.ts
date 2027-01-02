@@ -5,6 +5,7 @@
  */
 import { json } from '../../../../../../../../admin/authenticated.ts'
 import { answered, caller, clientIdOf, limitedBody } from '../../../../../../../../admin/requests.ts'
+import { store } from '../../../../../../../../config.ts'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +15,19 @@ export async function GET(request: Request, { params }: Context): Promise<Respon
   const who = await caller(request)
   if (who instanceof Response) return who
   const { tree, node } = await params
-  return answered(async () => json(await who.drafts.node(who.account, tree, node)))
+  return answered(async () => {
+    const [base, detail] = await Promise.all([
+      who.drafts.node(who.account, tree, node),
+      (await store()).draftNodeDetail(who.account, tree, node),
+    ])
+    return json({
+      format: detail?.format ?? 'elsa-graph-node/1',
+      treeId: detail?.treeId ?? tree,
+      ...base,
+      asides: detail?.asides ?? {},
+      externalTargets: detail?.externalTargets ?? {},
+    })
+  })
 }
 
 export async function PATCH(request: Request, { params }: Context): Promise<Response> {

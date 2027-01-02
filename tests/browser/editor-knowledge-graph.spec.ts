@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIResponse, type Browser, type Page } from '@playwright/test'
+import { SPATIAL_WORLD_SCALE } from '../../src/tree/graph-layout.ts'
 import type { DraftNode, GraphTopology } from '../../src/tree/types.ts'
 import { ADMIN_EMAIL, ADMIN_ENV, ADMIN_PASSWORD, buildDataDir, login } from './admin.ts'
 import { BASE_PORT, serveStore, stopServers } from './serve.ts'
@@ -419,26 +420,24 @@ test('multi-lab collaboration logo picker: invite collaborator from 2nd Lab, pic
   await overview.context().close()
 })
 
-test('Editor Graph Canvas View: flushes pending autosave before toggle, drags node to persist coordinates across reload, and clicks node to edit its Bubble', async ({ browser }) => {
+test('Unified Editor Spatial Canvas: autosaves edits live, zooms out with zero top-bar toggle, drags node to persist coordinates across reload, and clicks node to zoom into editing', async ({ browser }) => {
   const { page, cookie } = await loggedIn(browser, ANNA)
   await page.goto(`${origin}/admin/trees/${AGRI_TREE}/start`)
+  await expect(page.locator('header [data-view-toggle]')).toHaveCount(0)
 
   const titleInput = page.locator('[data-field="start title.en"] textarea').filter({ visible: true })
   await titleInput.click()
   await titleInput.fill('Select Agrifood AI Domain')
-
   const patchFlushed = page.waitForResponse(
     (res) => res.request().method() === 'PATCH' && res.url().endsWith(`/trees/${AGRI_TREE}/nodes/start`),
   )
-  const graphLoaded = page.waitForResponse(
-    (res) => res.request().method() === 'GET' && res.url().endsWith(`/trees/${AGRI_TREE}/graph`),
-  )
-  await page.locator('[data-view-option="graph"]').click()
+  await titleInput.blur()
   expect((await patchFlushed).status()).toBe(200)
-  expect((await graphLoaded).status()).toBe(200)
 
+  await page.locator('[data-graph-control="fit-view"]').click()
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'overview')
+  await page.waitForTimeout(450)
   await expect(page.locator('[data-editor-graph-stage]')).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/admin/trees/${AGRI_TREE}/start\\?view=graph`))
 
   const startCanvasNode = page.locator('[data-graph-node="start"]')
   await expect(startCanvasNode).toContainText('Select Agrifood AI Domain')
@@ -472,20 +471,21 @@ test('Editor Graph Canvas View: flushes pending autosave before toggle, drags no
   expect(savedPos).toBeDefined()
   expect(Number.isFinite(savedPos!.x) && Number.isFinite(savedPos!.y)).toBe(true)
 
-  await page.reload()
-  await expect(page.locator('[data-editor-graph-stage]')).toBeVisible()
+  await page.goto(`${origin}/admin/trees/${AGRI_TREE}/start?view=graph`)
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'overview')
   const reloadedNode = page.locator(`.react-flow__node[data-id="${targetId}"]`)
   await expect(reloadedNode).toBeVisible()
   const reloadedTransform = await reloadedNode.evaluate((el) => (el as HTMLElement).style.transform)
   const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(reloadedTransform)
   expect(match).not.toBeNull()
-  expect(Math.abs(Number(match![1]) - savedPos!.x)).toBeLessThan(1)
-  expect(Math.abs(Number(match![2]) - savedPos!.y)).toBeLessThan(1)
+  expect(Math.abs(Number(match![1]) - savedPos!.x * SPATIAL_WORLD_SCALE)).toBeLessThan(2)
+  expect(Math.abs(Number(match![2]) - savedPos!.y * SPATIAL_WORLD_SCALE)).toBeLessThan(2)
   reportRows.push(`- canvas node ${targetId} dragged & persisted across reload: (${savedPos!.x}, ${savedPos!.y})`)
 
   const clickTargetId = createdLocalIds[1]!
   await page.locator(`.react-flow__node[data-id="${clickTargetId}"]`).click()
   await expect(page).toHaveURL(`${origin}/admin/trees/${AGRI_TREE}/${clickTargetId}`)
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'focused')
   await expect(page.locator(`[data-field="${clickTargetId} title.en"] textarea`)).toHaveValue(
     'Livestock welfare obligations',
   )

@@ -13,6 +13,7 @@
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Editor, SaveIndicator } from '../../src/editor/Editor.tsx'
 import { ImageControls, TURN_EVENT } from '../../src/editor/ImageControls.tsx'
@@ -253,6 +254,33 @@ describe('the picker and the attach Sheet (31.1, 31.2)', () => {
     expect(panel()).toBeNull()
     expect(status()).toContain('notSaved')
     expect(status()).toContain(said)
+  })
+
+  test('omits unhydrated file input during SSR while preserving visual picker geometry and renders input on client mount', () => {
+    const ssrHtml = renderToStaticMarkup(
+      <Editor
+        treeId="t"
+        lang="en"
+        languages={['en']}
+        words={words}
+        loginWords={loginWords}
+        adminHref="/admin"
+        nodes={{ start: node([]) }}
+        violations={[]}
+        tree={{ advisory: 0, published: false, servable: false }}
+      >
+        <ImageSlot nodeId="start" place="slot" images="/admin/api/trees/t/images/" words={pickerWords} />
+        <ImageSlot nodeId="start" place="strip" images="/admin/api/trees/t/images/" words={pickerWords} />
+      </Editor>,
+    )
+    expect(ssrHtml).toContain('editor-picker--slot')
+    expect(ssrHtml).toContain('editor-picker--strip')
+    expect(ssrHtml).not.toContain('type="file"')
+
+    mount(<ImageSlot nodeId="start" place="slot" images="/admin/api/trees/t/images/" words={pickerWords} />)
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')
+    expect(input).not.toBeNull()
+    expect(input!.getAttribute('aria-label')).toBe('addPicture')
   })
 })
 

@@ -3,11 +3,11 @@ import { chrome, chromeLang } from '../chrome.ts'
 import type { EditMode } from '../editor/mode.ts'
 import type { ThemeHref } from '../theme.ts'
 import type { Readable } from '../tree/loader.ts'
-import { canonicalHref, PUBLIC_LINKS, type PageAddress } from '../url.ts'
+import { canonicalHref, type PageAddress } from '../url.ts'
 import { Authors } from './Authors.tsx'
 import { LanguageSwitch } from './LanguageSwitch.tsx'
 import { Logo } from './Logo.tsx'
-import { ViewModeToggle, type ViewToggleWords } from './NodeViewShell.tsx'
+import { PreviewBackLink } from './PreviewBackLink.tsx'
 import { ShareButton, type ShareWords } from './ShareButton.tsx'
 import { SiteHeader } from './SiteHeader.tsx'
 import { ToEditor } from './ToEditor.tsx'
@@ -17,10 +17,8 @@ export function NodeChrome({
   address,
   authors,
   shareAndEditor,
-  showViewToggle = false,
   edit,
   themeHref,
-  viewToggle,
   previewBackHref,
   logout,
 }: {
@@ -28,22 +26,14 @@ export function NodeChrome({
   address: PageAddress
   authors: string[]
   shareAndEditor: boolean
-  showViewToggle?: boolean
   edit?: EditMode
   themeHref?: ThemeHref
-  viewToggle?: ReactNode
   previewBackHref?: string
   logout?: ReactNode
 }) {
   const lang = address.lang
   const ui = chrome(lang)
   const uiLang = chromeLang(lang)
-  const links = edit?.links ?? PUBLIC_LINKS
-  const toggle =
-    viewToggle ??
-    (showViewToggle ? (
-      <ViewModeToggle baseHref={links.node(address)} words={viewToggleWords(lang)} uiLang={uiLang} />
-    ) : null)
 
   return (
     <SiteHeader
@@ -62,9 +52,6 @@ export function NodeChrome({
       authors={<Authors names={authors} lang={lang} />}
       controls={
         <>
-          <div className="view-toggle-slot" data-view-toggle-slot="">
-            {toggle}
-          </div>
           <LanguageSwitch address={address} languages={tree.manifest.languages} edit={edit} />
           {shareAndEditor && (
             <>
@@ -73,14 +60,11 @@ export function NodeChrome({
             </>
           )}
           {previewBackHref && (
-            <a
-              className="admin-link preview-editor-link"
-              href={previewBackHref}
-              lang={uiLang}
-              data-editor-ui=""
-            >
-              {ui.backToEditor}
-            </a>
+            <PreviewBackLink
+              fallbackHref={previewBackHref}
+              label={ui.backToEditor}
+              uiLang={uiLang}
+            />
           )}
         </>
       }
@@ -92,9 +76,4 @@ export function NodeChrome({
 function shareWords(lang: string): ShareWords {
   const { share, copied, copyFailed } = chrome(lang)
   return { share, copied, copyFailed }
-}
-
-function viewToggleWords(lang: string): ViewToggleWords {
-  const { bubbleView, graphView, graphViewSwitch } = chrome(lang)
-  return { bubbleView, graphView, graphViewSwitch }
 }

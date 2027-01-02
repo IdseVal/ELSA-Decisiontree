@@ -476,8 +476,6 @@ export interface Chrome {
   startPageHint: string
   crossTreeUnavailable: string
   crossTreeRelationHint: (targetTreeTitle: string) => string
-  bubbleView: string
-  graphView: string
   fitGraph: string
   centerCurrentNode: string
   toggleMinimap: string
@@ -485,7 +483,6 @@ export interface Chrome {
   sideBubblesCount: (n: number) => string
   zoomIn: string
   zoomOut: string
-  graphViewSwitch: string
   graphLoading: string
   graphLoadError: string
   graphNoResults: string
@@ -841,8 +838,6 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     startPageHint: 'An editorial cover page shown at the tree’s link before the first step. Direct links to steps still open each step directly.',
     crossTreeUnavailable: 'External tree unavailable',
     crossTreeRelationHint: (targetTreeTitle) => `Opens another decision tree: ${targetTreeTitle}`,
-    bubbleView: 'Bubble view',
-    graphView: 'Graph view',
     fitGraph: 'Fit whole graph',
     centerCurrentNode: 'Center current step',
     toggleMinimap: 'Toggle minimap',
@@ -850,7 +845,6 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     sideBubblesCount: (n) => (n === 1 ? '1 side bubble' : `${n} side bubbles`),
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
-    graphViewSwitch: 'Reading view',
     graphLoading: 'Loading graph…',
     graphLoadError: 'Could not load graph view.',
     graphNoResults: 'No matching steps',
@@ -1200,8 +1194,6 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     startPageHint: 'Een redactionele omslagpagina op het hoofdadres van de boom vóór de eerste stap. Directe links naar stappen openen die stap nog steeds rechtstreeks.',
     crossTreeUnavailable: 'Externe boom niet beschikbaar',
     crossTreeRelationHint: (targetTreeTitle) => `Opent een andere beslisboom: ${targetTreeTitle}`,
-    bubbleView: 'Bubbelweergave',
-    graphView: 'Grafiekweergave',
     fitGraph: 'Hele grafiek tonen',
     centerCurrentNode: 'Huidige stap centreren',
     toggleMinimap: 'Minikaart tonen/verbergen',
@@ -1209,7 +1201,6 @@ const CHROME: Record<ChromeLanguage, Chrome> = {
     sideBubblesCount: (n) => (n === 1 ? '1 zijbubbel' : `${n} zijbubbels`),
     zoomIn: 'Inzoomen',
     zoomOut: 'Uitzoomen',
-    graphViewSwitch: 'Weergave',
     graphLoading: 'Grafiek laden…',
     graphLoadError: 'Kon de grafiekweergave niet laden.',
     graphNoResults: 'Geen overeenkomende stappen',

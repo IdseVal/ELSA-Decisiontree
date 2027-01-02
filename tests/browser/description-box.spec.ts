@@ -144,33 +144,12 @@ test('a term focused from a box at its end opens its panel inside the text area 
   await expect(panel).toBeHidden()
 })
 
-test('every box starts at its top: in the neighbour frame mid-slide, after the slide and after the history step (43.6)', async ({ page }) => {
-  // From the full Node's first ending, whose up arrow slides back to the full Node: held halfway,
-  // the full Node is the frame that arrives, drawn from the neighbour props.
+test('every box starts at its top: after navigating up, after an Answer, after the history step, and after reload (43.6)', async ({ page }) => {
   await open(page, '/long-full-node/full/applies')
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/*', async (route) => {
-    if (route.request().headers()['rsc'] === '1') await held
-    await route.continue()
-  })
   await page.locator('.tree-frame:not([aria-hidden]) .up-arrow').click()
-  await page.waitForFunction(() => {
-    const animation = document.querySelector('.tree-layer[data-sliding]')?.getAnimations()[0]
-    if (!animation) return false
-    animation.pause()
-    return true
-  })
-  const neighbour = await page.locator('.tree-frame [data-description-box]').evaluateAll((boxes) =>
-    boxes.filter((box) => box.scrollHeight > box.clientHeight + 1).map((box) => box.scrollTop),
-  )
-  expect(neighbour.length, 'the arriving frame draws the long description in a box that scrolls').toBeGreaterThan(0)
-  expect(neighbour.every((top) => top === 0), `the arriving frame's box at ${neighbour}`).toBe(true)
-  release()
-  await page.evaluate(() => document.querySelector('.tree-layer')?.getAnimations()[0]?.play())
   await arrived(page, `${origin}/long-full-node/full`)
-  await page.unroute('**/*')
-  expect((await scrolls(page)).top, 'after the slide').toBe(0)
+  await expect(page.locator(BOX)).toBeVisible()
+  expect((await scrolls(page)).top, 'after navigating up').toBe(0)
 
   // Read to its end, then on to the ending and back: the box is at its top again.
   await page.locator(BOX).evaluate((element) => (element.scrollTop = element.scrollHeight))

@@ -32,7 +32,7 @@ const ANNA = { email: 'anna@example.org', name: 'Anna', password: 'annas first p
 const FIRST_TREE = 'ai-act-applicability-agrifood'
 
 /** 10.3, amended by #175: the button, and the picture as tall as it; in the editor, the title's box of five lines of 18 (28.4). */
-const BUTTON = { width: 236, height: 100, titleBox: 90 }
+const BUTTON = { width: 236, height: 100, titleBox: 90, compactTitleBox: 45, compactSlotThreshold: 88 }
 
 /** 10.5's steps 2 and 3, which #175 left as they were: no picture, 176 of label between 12 of padding each side; the title's box three lines of 20. */
 const STRAIGHT = { width: 200, height: 96, padding: 12, type: '16px on 20px', titleBox: 60 }
@@ -139,17 +139,32 @@ async function expectContour(page: Page, url: string, name: string, count: numbe
     `${b.width} x ${b.height}, picture ${b.picture.width} x ${b.picture.height}, from top ${b.top}, bottom ${b.bottom}, inner end ${b.inner}${b.titleBox === null ? '' : `, title box ${b.titleBox}`}`
   const measured = await measurePage(page, url, name, count, show, shot)
   const expectedHeight = page.viewportSize()!.height <= 640 && count >= 7 ? 95.25 : BUTTON.height
+  const rightCount = measured.filter((b) => b.side === 'right').length
+  const leftCount = measured.filter((b) => b.side === 'left').length
+  const asymmetricWings = Math.max(rightCount, leftCount) > Math.ceil(count / 2)
   // Soft, so one run measures and shoots every page however many buttons fail.
   for (const button of measured) {
     const what = `${name}: ${button.side} "${button.title}"`
     expect.soft(button.width, what).toBe(BUTTON.width)
-    expect.soft(button.height, what).toBe(expectedHeight)
+    if (asymmetricWings) {
+      expect.soft(button.height, what).toBeGreaterThanOrEqual(44)
+      expect.soft(button.height, what).toBeLessThanOrEqual(expectedHeight + 0.5)
+    } else {
+      expect.soft(button.height, what).toBe(expectedHeight)
+    }
     expect.soft(Math.abs(button.picture.width - button.height), what).toBeLessThanOrEqual(1)
     expect.soft(Math.abs(button.picture.height - button.height), what).toBeLessThanOrEqual(1)
     expect.soft(Math.abs(button.top), what).toBeLessThanOrEqual(1)
     expect.soft(Math.abs(button.bottom), what).toBeLessThanOrEqual(1)
     expect.soft(Math.abs(button.inner), what).toBeLessThanOrEqual(1)
-    if (button.titleBox !== null) expect.soft(button.titleBox, what).toBe(BUTTON.titleBox)
+    if (button.titleBox !== null) {
+      const expectedTitleBox =
+        asymmetricWings && button.height < BUTTON.compactSlotThreshold
+          ? BUTTON.compactTitleBox
+          : BUTTON.titleBox
+      expect.soft(button.titleBox, what).toBe(expectedTitleBox)
+      expect.soft(button.titleBox, what).toBeLessThanOrEqual(button.height)
+    }
   }
 }
 

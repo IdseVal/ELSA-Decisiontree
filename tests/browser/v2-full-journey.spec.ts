@@ -528,8 +528,9 @@ test('3. Anonymous visitor completes full V2.1 journey: multi-facet Overview -> 
 
   await shoot(page, 'fourier-bubble-dark-desktop-1280x720')
 
-  await page.locator('[data-view-option="graph"]').click()
-  await expect(page).toHaveURL(`${origin}/${COLLAB_TREE}/start?view=graph`)
+  await expect(page.locator('header [data-view-toggle]')).toHaveCount(0)
+  await page.locator('[data-graph-control="fit-view"]').click()
+  await expect(page.locator('[data-spatial-canvas]')).toHaveAttribute('data-camera-mode', 'overview')
   await expect(page.locator('[data-graph-node="start"]')).toBeVisible()
   const portal = page.locator(`[data-graph-portal="${COMPANION_TREE}:start"]`)
   await expect(portal).toBeVisible()

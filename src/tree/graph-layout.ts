@@ -11,6 +11,12 @@ export const GRAPH_NODE_HEIGHT = 164
 export const GRAPH_PORTAL_WIDTH = 248
 export const GRAPH_PORTAL_HEIGHT = 120
 
+export const SPATIAL_WORLD_SCALE = 3.8
+export const SPATIAL_NODE_WIDTH = 760
+export const SPATIAL_NODE_HEIGHT = 520
+export const SPATIAL_PORTAL_WIDTH = 420
+export const SPATIAL_PORTAL_HEIGHT = 196
+
 const PORTAL_PREFIX = 'portal:'
 const CLEARANCE_MARGIN = 28
 

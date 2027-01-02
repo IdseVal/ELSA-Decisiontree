@@ -225,6 +225,13 @@ export type CrossTreeResolution =
       readonly reason: 'tree-not-found' | 'node-not-found'
     }
 
+export interface GraphTopologyOption {
+  readonly index: number
+  readonly target: NodeId
+  readonly title: LocalisedText
+  readonly mainImageFile?: string
+}
+
 export interface GraphTopologyNode {
   readonly id: NodeId
   readonly kind: 'step' | 'terminal' | 'draft-empty'
@@ -232,7 +239,18 @@ export interface GraphTopologyNode {
   readonly position?: CanvasPosition
   readonly terminalLabel?: LocalisedText
   readonly optionCount: number
+  readonly options: readonly GraphTopologyOption[]
   readonly hasMainImage: boolean
+  readonly mainImageFile?: string
+  readonly mainImageDescription?: LocalisedText
+}
+
+export interface NodeDetailPayload {
+  readonly format: 'elsa-graph-node/1'
+  readonly treeId: TreeId
+  readonly node: Node | DraftNode
+  readonly asides: Readonly<Record<NodeId, ExplanationNode>>
+  readonly externalTargets: Readonly<Record<string, CrossTreeResolution>>
 }
 
 export type GraphTopologyExternalTarget =

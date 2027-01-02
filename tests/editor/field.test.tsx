@@ -19,10 +19,11 @@
  * the `textarea` while it is focused.
  */
 import { act } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client'
+import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Editor } from '../../src/editor/Editor.tsx'
-import { AddSourceForm, Field } from '../../src/editor/Field.tsx'
+import { AddSourceForm, Field, Operation } from '../../src/editor/Field.tsx'
 import type { EditorWords } from '../../src/editor/mode.ts'
 import { countedLength } from '../../src/tree/measure.ts'
 import type { DraftNode, NodeId } from '../../src/tree/types.ts'
@@ -582,5 +583,84 @@ describe('[#141] marking a term (32.1, 32.2, 32.4)', () => {
     await act(() => vi.advanceTimersByTimeAsync(100))
     expect(sent.map((s) => s.body)).toEqual([{ path: 'description.en', value: 'A provider here.' }, { op: 'remove-explainer', id: 'provider' }])
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  test('defers interactive marked terms and disables field controls during SSR while preserving data-field geometry, then hydrates cleanly and opens the explainer Sheet on Enter', async () => {
+    const provider = { id: 'provider', term: { en: 'provider' }, text: { en: 'Someone.' } }
+    const draft = plainNode('A [provider](#provider) here.', [provider])
+    const tree = (
+      <Editor treeId="t" lang="en" languages={['en']} words={sheetWords as EditorWords} loginWords={loginWords} adminHref="/admin" nodes={{ start: draft }} violations={[]} tree={HIDDEN}>
+        <Field nodeId="start" path="title" lang="en" value="T" limit={{ characters: 80 }} words={fieldWords} />
+        <Field
+          nodeId="start"
+          path="description"
+          lang="en"
+          value={draft.description.en!}
+          limit={DESCRIPTION}
+          rich
+          explainers={draft.explainers}
+          termEvent="elsa-term"
+          markerWords={markerWords}
+          words={fieldWords}
+        />
+        <Field
+          nodeId="start"
+          path="sources[0].kind"
+          lang={null}
+          value="legal"
+          limit={null}
+          select={[{ value: 'legal', label: 'Legal' }]}
+          label="Source kind"
+          words={fieldWords}
+        />
+        <Operation nodeId="start" change={{ op: 'remove-source', index: 0 }} label="Remove" />
+      </Editor>
+    )
+
+    const ssrHtml = renderToStaticMarkup(tree)
+    expect(ssrHtml).toContain('data-field="start title.en"')
+    expect(ssrHtml).toContain('data-field="start description.en"')
+    expect(ssrHtml).toContain('editor-field--rich')
+    expect(ssrHtml).toContain('editor-rendered')
+    expect(ssrHtml).toContain('A provider here.')
+    expect(ssrHtml).not.toContain('class="term"')
+    expect(ssrHtml).toMatch(/class="editor-rendered"[^>]*tabindex="-1"/)
+    expect(ssrHtml).toMatch(/<select[^>]*disabled=""/)
+    expect(ssrHtml).toMatch(/<button[^>]*disabled=""[^>]*>Remove<\/button>/)
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const hydrateHost = document.createElement('div')
+    hydrateHost.innerHTML = renderToString(tree)
+    document.body.appendChild(hydrateHost)
+    let hydratedRoot: Root | null = null
+    try {
+      act(() => {
+        hydratedRoot = hydrateRoot(hydrateHost, tree)
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(hydrateHost.querySelector('[data-field="start title.en"] textarea')?.hasAttribute('disabled')).toBe(false)
+      expect(hydrateHost.querySelector('[data-field="start sources[0].kind"] select')?.hasAttribute('disabled')).toBe(false)
+      expect(hydrateHost.querySelector<HTMLButtonElement>('button.editor-operation')?.disabled).toBe(false)
+      const rendered = hydrateHost.querySelector<HTMLElement>('[data-field="start description.en"] .editor-rendered')!
+      expect(rendered.getAttribute('tabindex')).toBe('0')
+
+      const term = hydrateHost.querySelector<HTMLElement>('[data-field="start description.en"] .term')!
+      act(() => {
+        term.focus()
+      })
+      act(() => {
+        hydratedRoot!.render(tree)
+      })
+      expect(term.isConnected).toBe(true)
+      expect(document.activeElement).toBe(term)
+      act(() => {
+        term.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      })
+      expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('provider')
+    } finally {
+      if (hydratedRoot) act(() => hydratedRoot!.unmount())
+      hydrateHost.remove()
+      errorSpy.mockRestore()
+    }
   })
 })

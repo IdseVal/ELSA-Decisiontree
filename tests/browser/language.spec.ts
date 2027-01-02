@@ -153,7 +153,7 @@ test('the switch is in the HTML the server sends, and is reached by the keyboard
   // overview before it, and #287/#288 the Bubble/Graph view toggle slot before the switch.
   await page.goto(STEP)
   const before = await page
-    .locator('.page-chrome a[data-brand-home], .page-chrome a.logo-link, .page-chrome [data-view-toggle-slot] a')
+    .locator('.page-chrome a[data-brand-home], .page-chrome a.logo-link')
     .count()
   for (let i = 0; i < before + 1; i++) await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: 'Nederlands' })).toBeFocused()

@@ -95,17 +95,9 @@ async function clickButton(page: Page, index: number): Promise<void> {
   await nextStep(page, index).click({ position: { x: box.width / 2, y: 4 } })
 }
 
-/** Whether a slide started on this page since the call: the layer marked `data-sliding` at any moment. */
-async function watchSlides(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const seen = window as unknown as { slid: boolean }
-    seen.slid = false
-    new MutationObserver(() => {
-      if (document.querySelector('.tree-layer[data-sliding]')) seen.slid = true
-    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-sliding'], childList: true })
-  })
+async function recordCanvasTransform(page: Page): Promise<string> {
+  return page.locator('.react-flow__viewport').evaluate((el) => getComputedStyle(el).transform)
 }
-const slid = (page: Page) => page.evaluate(() => (window as unknown as { slid: boolean }).slid)
 
 for (const [width, height] of WINDOWS) {
   for (const { kind, step, before } of STEPS) {
@@ -157,15 +149,17 @@ for (const [width, height] of WINDOWS) {
       expect(node.title.en).toBe(title)
       await appendFile(path.join(RESULTS, 'stay-on-step.md'), `| ${width} x ${height} | ${tree}/${step} | ${before} | ${rels.length} | ${JSON.stringify(rels.at(-1))} |\n`)
 
-      // The new button leads to the new step by the slide, as its siblings' do: the page drawn again placed its frame.
       const href = new URL((await nextStep(page, before).getAttribute('href'))!, page.url()).href
       expect(new URL(href).pathname).toBe(`${new URL(address).pathname}/${made.id}`)
-      await expect(nextStep(page, before)).toHaveAttribute('data-slide', /.*/)
-      await watchSlides(page)
+      const beforeTransform = await recordCanvasTransform(page)
       await clickButton(page, before)
       await arrived(page, href)
-      expect(await slid(page), 'the new button slid').toBe(true)
       await expect(page.locator(`[data-field="${made.id} title.en"] textarea`)).toHaveValue('')
+      await expect
+        .poll(() => recordCanvasTransform(page), {
+          message: 'camera panned to the new step on the Spatial Canvas',
+        })
+        .not.toBe(beforeTransform)
     })
   }
 }

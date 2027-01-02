@@ -22,13 +22,19 @@
 import {
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type Ref,
   type ToggleEvent,
 } from 'react'
+
+const emptySubscribe = () => () => {}
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 /** One link of the list a Sheet shows. */
 export interface SheetItem {
@@ -118,13 +124,64 @@ export function Sheet({
   ref?: Ref<SheetHandle>
 }) {
   const details = useRef<HTMLDetailsElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState(0)
   const openedViaHandle = useRef(false)
+  const openedByClick = useRef(false)
+  const ignoreInitialOpenToggle = useRef(open)
   const opener = useRef<HTMLElement | null>(null)
-  // Paging by button and the close button exist only once the script runs: before that the
-  // panel holds every page as nested disclosures, which is the fallback section 14 promises.
-  const [enhanced, setEnhanced] = useState(false)
-  useEffect(() => setEnhanced(true), [])
+  const enhanced = useSyncExternalStore(emptySubscribe, () => true, () => false)
+
+  const resetFocusToDocumentStart = (): void => {
+    const prevTabIndex = document.body.getAttribute('tabindex')
+    document.body.setAttribute('tabindex', '-1')
+    document.body.focus({ preventScroll: true })
+    document.body.blur()
+    if (prevTabIndex === null) {
+      document.body.removeAttribute('tabindex')
+    } else {
+      document.body.setAttribute('tabindex', prevTabIndex)
+    }
+  }
+
+  const syncTopLayer = (shouldOpen: boolean): void => {
+    const detailsEl = details.current
+    const backdropEl = backdropRef.current
+    const panelEl = panelRef.current
+    if (!detailsEl || !panelEl || typeof panelEl.showPopover !== 'function') return
+    if (!detailsEl.closest('.react-flow__viewport')) return
+    try {
+      if (shouldOpen) {
+        for (const stale of document.querySelectorAll<HTMLElement>('details.sheet:not([open]) > [popover]:popover-open')) {
+          stale.hidePopover()
+        }
+        if (backdropEl) {
+          backdropEl.setAttribute('popover', 'manual')
+          if (!backdropEl.matches(':popover-open')) backdropEl.showPopover()
+        }
+        panelEl.setAttribute('popover', 'manual')
+        if (!panelEl.matches(':popover-open')) panelEl.showPopover()
+      } else {
+        if (panelEl.matches(':popover-open')) panelEl.hidePopover()
+        if (backdropEl?.matches(':popover-open')) backdropEl.hidePopover()
+      }
+    } catch {
+      return
+    }
+  }
+
+  useIsomorphicLayoutEffect(() => {
+    if (!enhanced) return
+    if (details.current?.open) {
+      const wasAtDocumentStart = document.activeElement === document.body
+      syncTopLayer(true)
+      if (wasAtDocumentStart && document.activeElement === document.body) {
+        resetFocusToDocumentStart()
+      }
+    }
+    return () => syncTopLayer(false)
+  }, [enhanced])
 
   const list = (entries: SheetItem[]): ReactNode => (
     <ul className="sheet-list">
@@ -168,6 +225,7 @@ export function Sheet({
       openedViaHandle.current = !element.open
       turnTo(at)
       element.open = true
+      syncTopLayer(true)
       // Into the panel, so Escape reaches the Sheet and a screen reader is where the Image is.
       element.querySelector<HTMLElement>('.sheet-close')?.focus()
     },
@@ -179,6 +237,7 @@ export function Sheet({
   const close = (): void => {
     const element = details.current
     if (!element?.open) return
+    syncTopLayer(false)
     element.open = false
     const back = opener.current?.isConnected ? opener.current : element.querySelector('summary')
     back?.focus()
@@ -207,12 +266,39 @@ export function Sheet({
     return () => document.removeEventListener('keydown', onAnyKeyDown)
   }, [])
 
+  const onSummaryClick = (event: MouseEvent<HTMLElement>): void => {
+    if (event.defaultPrevented) return
+    const detailsEl = details.current
+    if (!detailsEl || !detailsEl.closest('.react-flow__viewport')) return
+    event.preventDefault()
+    if (detailsEl.open) {
+      close()
+    } else {
+      openedByClick.current = true
+      detailsEl.open = true
+      syncTopLayer(true)
+      ignoreInitialOpenToggle.current = false
+      turnTo(startPage)
+      if (cross) detailsEl.querySelector<HTMLElement>('.sheet-close')?.focus()
+    }
+  }
+
   const onToggle = (event: ToggleEvent<HTMLDetailsElement>): void => {
     // **[#177]** React hands a toggle up its tree: a Sheet opened inside this one's panel -- a
     // side bubble's Sources or a Source's `...` in an Overlay -- would put the focus on this
     // one's cross, and the Escape meant for it would close this one instead.
     if (event.target !== details.current) return
     if (details.current?.open) {
+      syncTopLayer(true)
+      if (openedByClick.current) {
+        openedByClick.current = false
+        return
+      }
+      if (ignoreInitialOpenToggle.current) {
+        ignoreInitialOpenToggle.current = false
+        resetFocusToDocumentStart()
+        return
+      }
       if (openedViaHandle.current) {
         openedViaHandle.current = false
       } else {
@@ -221,6 +307,9 @@ export function Sheet({
       // Into the panel, so Escape reaches the Sheet and a screen reader is where the aside is (10.9).
       if (cross) details.current.querySelector<HTMLElement>('.sheet-close')?.focus()
     } else {
+      ignoreInitialOpenToggle.current = false
+      openedByClick.current = false
+      syncTopLayer(false)
       openedViaHandle.current = false
       opener.current = null
     }
@@ -248,9 +337,9 @@ export function Sheet({
   // backdrop keeps the page from a second click, two panels are never laid over each other.
   return (
     <details className={`sheet ${className}`} name={name} open={open} ref={details} onKeyDown={onKeyDown} onToggle={onToggle}>
-      <summary className="sheet-open">{summary}</summary>
-      {enhanced && <div className="sheet-backdrop" onClick={close} />}
-      <div className="sheet-panel" data-editor-ui={editorUi ? '' : undefined}>
+      <summary className="sheet-open" onClick={onSummaryClick}>{summary}</summary>
+      {enhanced && <div ref={backdropRef} className="sheet-backdrop spatial-hard-nowheel nodrag" onClick={close} />}
+      <div ref={panelRef} className="sheet-panel spatial-hard-nowheel nodrag" data-editor-ui={editorUi ? '' : undefined}>
         {enhanced && cross && (
           <button type="button" className="sheet-close sheet-close--cross" onClick={close} aria-label={words.close}>
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">

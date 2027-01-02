@@ -10,14 +10,17 @@ import type {
   CrossTreeResolution,
   DraftNode,
   Explainer,
+  ExplanationNode,
   GraphTopology,
   GraphTopologyEdge,
   GraphTopologyNode,
+  GraphTopologyOption,
   Image,
   LanguageTag,
   LocalisedText,
   Manifest,
   Node,
+  NodeDetailPayload,
   NodeId,
   NodeKind,
   Option,
@@ -191,14 +194,31 @@ export function projectGraphTopology(
 
   for (const node of index.values()) {
     if (node.kind === 'explanation') continue
+    const options: GraphTopologyOption[] = node.options.map((option, optIndex) => {
+      const targetMainImage = index.get(option.target)?.images[0]?.file
+      return {
+        index: optIndex,
+        target: option.target,
+        title: option.title,
+        ...(targetMainImage ? { mainImageFile: targetMainImage } : {}),
+      }
+    })
+    const mainImage = node.images[0]
     nodes.push({
       id: node.id,
       kind: node.kind,
       title: node.title,
       ...(node.position ? { position: node.position } : {}),
       ...(node.kind === 'terminal' ? { terminalLabel: node.terminal.label } : {}),
-      optionCount: node.options.length,
-      hasMainImage: node.images.length > 0,
+      optionCount: options.length,
+      options,
+      hasMainImage: mainImage !== undefined,
+      ...(mainImage
+        ? {
+            mainImageFile: mainImage.file,
+            mainImageDescription: mainImage.description,
+          }
+        : {}),
     })
 
     if (node.kind !== 'step') continue
@@ -255,6 +275,47 @@ export function projectGraphTopology(
     ...(source.manifest.theme?.bubbleShape ? { bubbleShape: source.manifest.theme.bubbleShape } : {}),
     nodes,
     edges,
+  }
+}
+
+export async function projectNodeDetail(
+  source: Readable<DraftNode>,
+  nodeId: string,
+  resolveExternal: (ref: { treeId: TreeId; nodeId: NodeId }) => CrossTreeResolution,
+  options: { allowExplanation?: boolean } = {},
+): Promise<NodeDetailPayload | null> {
+  const node = await source.getNode(nodeId)
+  if (!node) return null
+  if (!options.allowExplanation && node.kind === 'explanation') return null
+
+  const asides: Record<NodeId, ExplanationNode> = {}
+  for (const option of node.options) {
+    if (option.target in asides) continue
+    const aside = await source.getNode(option.target)
+    if (aside && aside.kind === 'explanation') {
+      asides[aside.id] = aside
+    }
+  }
+
+  const externalTargets: Record<string, CrossTreeResolution> = {}
+  if (node.kind === 'step') {
+    for (const relation of node.relations) {
+      if (relation.target.kind !== 'external') continue
+      const key = relation.target.ref
+      if (key in externalTargets) continue
+      externalTargets[key] = resolveExternal({
+        treeId: relation.target.treeId,
+        nodeId: relation.target.nodeId,
+      })
+    }
+  }
+
+  return {
+    format: 'elsa-graph-node/1',
+    treeId: source.id,
+    node,
+    asides,
+    externalTargets,
   }
 }
 

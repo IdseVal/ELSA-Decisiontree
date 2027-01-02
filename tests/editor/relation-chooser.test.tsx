@@ -152,7 +152,7 @@ describe('RelationChooserSheet (3-tab New / Existing / External target chooser)'
             root: 'start',
             hasStartPage: false,
             title: { en: 'My Tree' },
-            nodes: localNodes.map((n) => ({ ...n, optionCount: 0, hasMainImage: false })),
+            nodes: localNodes.map((n) => ({ ...n, optionCount: 0, options: [], hasMainImage: false })),
             edges: [],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },

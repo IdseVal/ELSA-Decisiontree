@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, hydrateRoot } from 'react-dom/client'
+import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { EditorSpatialProvider, EditorSpatialStage } from '../../src/admin/EditorSpatialCanvas.tsx'
 import { editorWords } from '../../src/admin/slots.tsx'
 import { chrome } from '../../src/chrome.ts'
 import { Editor, useEditor } from '../../src/editor/Editor.tsx'
-import { EditorViewMain, EditorViewProvider, EditorViewToggle } from '../../src/editor/EditorViewShell.tsx'
-import type { DraftNode, GraphTopology, LanguageTag, NodeId, TreeId } from '../../src/tree/types.ts'
+import type { DraftNode, GraphTopology, LanguageTag, NodeDetailPayload, NodeId, TreeId } from '../../src/tree/types.ts'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
@@ -14,15 +15,19 @@ vi.mock('next/navigation', () => ({
 
 const latestCanvasProps: { current: Record<string, unknown> | null } = { current: null }
 
-vi.mock('../../src/components/GraphCanvas.tsx', () => ({
-  GraphCanvas: (props: Record<string, unknown>) => {
+vi.mock('../../src/components/SpatialTreeCanvas.tsx', () => ({
+  SpatialTreeCanvas: (props: Record<string, unknown>) => {
     latestCanvasProps.current = props
     return (
       <div
-        data-mock-graph-canvas=""
+        data-spatial-canvas=""
+        data-mock-spatial-canvas=""
         data-editable={String(props.editable)}
         data-active-node={String(props.activeNodeId)}
       >
+        <span className="term" tabIndex={0} aria-describedby="e-provider">
+          provider
+        </span>
         <button
           type="button"
           data-mock-drag=""
@@ -37,10 +42,10 @@ vi.mock('../../src/components/GraphCanvas.tsx', () => ({
         </button>
         <button
           type="button"
-          data-mock-select-active=""
-          onClick={() => (props.onNodeSelect as (id: string) => void)('start')}
+          data-mock-select-step2=""
+          onClick={() => (props.onActiveNodeChange as (id: string, viaRelation?: boolean) => void)('step-2', false)}
         >
-          Select start
+          Select step-2
         </button>
       </div>
     )
@@ -71,6 +76,19 @@ const startNode: DraftNode = {
   relations: [{ label: { en: 'Next' }, target: { kind: 'local', nodeId: 'step-2' as NodeId } }],
 }
 
+const step2Node: DraftNode = {
+  id: 'step-2' as NodeId,
+  kind: 'terminal',
+  title: { en: 'Step two' },
+  description: { en: 'Second text' },
+  metadata: { version: '1' },
+  sources: [],
+  images: [],
+  options: [],
+  explainers: [],
+  terminal: { label: { en: 'Finished' } },
+}
+
 const sampleTopology: GraphTopology = {
   format: 'elsa-graph-topology/1',
   treeId: 'demo' as TreeId,
@@ -80,8 +98,8 @@ const sampleTopology: GraphTopology = {
   hasStartPage: false,
   title: { en: 'Demo graph' },
   nodes: [
-    { id: 'start' as NodeId, kind: 'step', title: { en: 'Root step' }, optionCount: 0, hasMainImage: false },
-    { id: 'step-2' as NodeId, kind: 'terminal', title: { en: 'Step two' }, optionCount: 0, hasMainImage: false },
+    { id: 'start' as NodeId, kind: 'step', title: { en: 'Root step' }, optionCount: 0, options: [], hasMainImage: false },
+    { id: 'step-2' as NodeId, kind: 'terminal', title: { en: 'Step two' }, optionCount: 0, options: [], hasMainImage: false },
   ],
   edges: [
     {
@@ -94,20 +112,28 @@ const sampleTopology: GraphTopology = {
   ],
 }
 
+const initialPayload: NodeDetailPayload = {
+  format: 'elsa-graph-node/1',
+  treeId: 'demo' as TreeId,
+  node: startNode,
+  asides: {},
+  externalTargets: {},
+}
+
 function PendingEditTrigger() {
   const api = useEditor()
   return (
     <button
       type="button"
       data-type-unsaved=""
-      onClick={() => api.write('start', 'title.en', 'Unsaved title before canvas')}
+      onClick={() => api.write('start', 'title.en', 'Unsaved title before zoom')}
     >
       Type unsaved
     </button>
   )
 }
 
-describe('EditorViewShell (Bubble/Graph toggle, autosave flush, and editable canvas position commits)', () => {
+describe('EditorSpatialStage (Unified Editor Spatial Canvas, autosave flush, and position commits)', () => {
   let container: HTMLDivElement
   let root: ReturnType<typeof createRoot>
   let requestLog: Array<{ method: string; url: string; body?: unknown }>
@@ -128,11 +154,19 @@ describe('EditorViewShell (Bubble/Graph toggle, autosave flush, and editable can
         const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
         requestLog.push({ method, url, body })
 
-        if (url === '/admin/api/trees/demo/graph') {
-          return new Response(JSON.stringify(sampleTopology), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          })
+        if (url === '/admin/api/trees/demo/nodes/step-2' && method === 'GET') {
+          return new Response(
+            JSON.stringify({
+              format: 'elsa-graph-node/1',
+              treeId: 'demo',
+              node: step2Node,
+              asides: {},
+              externalTargets: {},
+              violations: [],
+              titles: {},
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          )
         }
         if (method === 'PATCH') {
           return new Response(
@@ -156,8 +190,16 @@ describe('EditorViewShell (Bubble/Graph toggle, autosave flush, and editable can
     vi.unstubAllGlobals()
   })
 
-  test('flushes pending autosaves BEFORE switching to Graph Canvas, commits dragged node position through queue, and returns to Bubble on active node select', async () => {
-    act(() => {
+  test('renders unified editable Spatial Canvas with zero mode toggle, flushes autosave before node switch, and persists dragged positions', async () => {
+    const initialAddress = {
+      treeId: 'demo',
+      trail: [],
+      nodeId: 'start',
+      lang: 'en',
+      defaultLang: 'en',
+    }
+
+    await act(async () => {
       root.render(
         <Editor
           treeId="demo"
@@ -170,65 +212,47 @@ describe('EditorViewShell (Bubble/Graph toggle, autosave flush, and editable can
           violations={[]}
           tree={{ advisory: 0, published: false, servable: false }}
         >
-          <EditorViewProvider
-            treeId={'demo' as TreeId}
-            nodeId={'start' as NodeId}
-            lang="en"
-            defaultLang="en"
-            uiLang={undefined}
-            initialView="bubble"
-            words={{
-              graphLoading: ui.graphLoading,
-              graphLoadError: ui.graphLoadError,
-              retry: ui.retry,
-            }}
-          >
-            <EditorViewToggle
-              baseHref="/admin/trees/demo/start"
-              words={{
-                bubbleView: ui.bubbleView,
-                graphView: ui.graphView,
-                graphViewSwitch: ui.graphViewSwitch,
-              }}
-              uiLang={undefined}
-            />
-            <EditorViewMain>
-              <div data-bubble-content="">
-                <PendingEditTrigger />
-              </div>
-            </EditorViewMain>
-          </EditorViewProvider>
+          <EditorSpatialProvider initialAddress={initialAddress} initialCameraMode="focused">
+            <PendingEditTrigger />
+            <EditorSpatialStage
+              initialTopology={sampleTopology}
+              initialNodePayload={initialPayload}
+              initialAddress={initialAddress}
+              initialCameraMode="focused"
+              initialSharedTargets={[]}
+            >
+              <div>SSR Fallback</div>
+            </EditorSpatialStage>
+          </EditorSpatialProvider>
         </Editor>,
       )
     })
+
+    expect(container.querySelector('[data-view-toggle]')).toBeNull()
+    expect(container.querySelector('[data-mock-spatial-canvas]')?.getAttribute('data-editable')).toBe('true')
+    expect(container.querySelector('[data-mock-spatial-canvas]')?.getAttribute('data-active-node')).toBe('start')
 
     act(() => {
       container.querySelector<HTMLButtonElement>('[data-type-unsaved]')!.click()
     })
     expect(requestLog).toHaveLength(0)
 
-    const graphToggle = container.querySelector<HTMLAnchorElement>('[data-view-option="graph"]')!
     await act(async () => {
-      graphToggle.click()
+      container.querySelector<HTMLButtonElement>('[data-mock-select-step2]')!.click()
+      await new Promise((r) => setTimeout(r, 25))
     })
-    for (let i = 0; i < 40 && !container.querySelector('[data-mock-graph-canvas]'); i += 1) {
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 25))
-      })
-    }
 
-    expect(requestLog.length).toBeGreaterThanOrEqual(2)
     expect(requestLog[0]).toEqual({
       method: 'PATCH',
       url: '/admin/api/trees/demo/nodes/start',
-      body: { path: 'title.en', value: 'Unsaved title before canvas' },
+      body: { path: 'title.en', value: 'Unsaved title before zoom' },
     })
     expect(requestLog[1]).toMatchObject({
       method: 'GET',
-      url: '/admin/api/trees/demo/graph',
+      url: '/admin/api/trees/demo/nodes/step-2',
     })
-    expect(window.location.search).toBe('?view=graph')
-    expect(container.querySelector('[data-mock-graph-canvas]')?.getAttribute('data-editable')).toBe('true')
+    expect(window.location.pathname).toBe('/admin/trees/demo/step-2')
+    expect(container.querySelector('[data-mock-spatial-canvas]')?.getAttribute('data-active-node')).toBe('step-2')
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[data-mock-drag]')!.click()
@@ -240,12 +264,129 @@ describe('EditorViewShell (Bubble/Graph toggle, autosave flush, and editable can
       url: '/admin/api/trees/demo/nodes/step-2',
       body: { path: 'position', value: { x: 320, y: 180 } },
     })
+  })
 
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('[data-mock-select-active]')!.click()
-      await new Promise((r) => setTimeout(r, 20))
-    })
-    expect(window.location.search).toBe('')
-    expect(container.querySelector('[data-bubble-content]')).not.toBeNull()
+  test('renders SSR TreeView fallback before hydration and passes measured initialViewport to SpatialTreeCanvas on mount', async () => {
+    const initialAddress = {
+      treeId: 'demo',
+      trail: [],
+      nodeId: 'start',
+      lang: 'en',
+      defaultLang: 'en',
+    }
+    const element = (
+      <Editor
+        treeId="demo"
+        lang="en"
+        languages={['en']}
+        words={editorWords(ui)}
+        loginWords={loginWords}
+        adminHref="/admin"
+        nodes={{ start: startNode }}
+        violations={[]}
+        tree={{ advisory: 0, published: false, servable: false }}
+      >
+        <EditorSpatialProvider initialAddress={initialAddress} initialCameraMode="focused">
+          <EditorSpatialStage
+            initialTopology={sampleTopology}
+            initialNodePayload={initialPayload}
+            initialAddress={initialAddress}
+            initialCameraMode="focused"
+            initialSharedTargets={[]}
+          >
+            <div data-ssr-tree-fallback="">SSR Fallback</div>
+          </EditorSpatialStage>
+        </EditorSpatialProvider>
+      </Editor>
+    )
+
+    const ssrHtml = renderToStaticMarkup(element)
+    expect(ssrHtml).toContain('data-ssr-tree-fallback')
+    expect(ssrHtml).not.toContain('data-mock-spatial-canvas')
+
+    const main = document.createElement('main')
+    main.getBoundingClientRect = () =>
+      ({ width: 768, height: 920, top: 76, left: 0, right: 768, bottom: 996, x: 0, y: 76, toJSON: () => ({}) }) as DOMRect
+    document.body.appendChild(main)
+    Object.defineProperty(window, 'innerHeight', { value: 1024, configurable: true })
+
+    try {
+      await act(async () => {
+        root.render(element)
+      })
+      expect(latestCanvasProps.current?.initialViewport).toEqual({
+        width: 768,
+        height: 920,
+        windowHeight: 1024,
+      })
+    } finally {
+      main.remove()
+    }
+  })
+
+  test('preserves focus on an interactive element across SSR TreeView fallback to SpatialTreeCanvas hydration', async () => {
+    const initialAddress = {
+      treeId: 'demo',
+      trail: [],
+      nodeId: 'start',
+      lang: 'en',
+      defaultLang: 'en',
+    }
+    const element = (
+      <Editor
+        treeId="demo"
+        lang="en"
+        languages={['en']}
+        words={editorWords(ui)}
+        loginWords={loginWords}
+        adminHref="/admin"
+        nodes={{ start: startNode }}
+        violations={[]}
+        tree={{ advisory: 0, published: false, servable: false }}
+      >
+        <EditorSpatialProvider initialAddress={initialAddress} initialCameraMode="focused">
+          <EditorSpatialStage
+            initialTopology={sampleTopology}
+            initialNodePayload={initialPayload}
+            initialAddress={initialAddress}
+            initialCameraMode="focused"
+            initialSharedTargets={[]}
+          >
+            <div className="tree-frame">
+              <article className="bubble" data-node="start">
+                <span className="term" tabIndex={0} aria-describedby="e-provider">
+                  provider
+                </span>
+              </article>
+            </div>
+          </EditorSpatialStage>
+        </EditorSpatialProvider>
+      </Editor>
+    )
+
+    const main = document.createElement('main')
+    main.getBoundingClientRect = () =>
+      ({ width: 1280, height: 548, top: 64, left: 0, right: 1280, bottom: 612, x: 0, y: 64, toJSON: () => ({}) }) as DOMRect
+    const host = document.createElement('div')
+    main.appendChild(host)
+    document.body.appendChild(main)
+    host.innerHTML = renderToString(element)
+    const ssrTerm = host.querySelector<HTMLElement>('.term')!
+    ssrTerm.focus()
+    expect(document.activeElement).toBe(ssrTerm)
+
+    let hydratedRoot: ReturnType<typeof hydrateRoot> | null = null
+    try {
+      await act(async () => {
+        hydratedRoot = hydrateRoot(host, element)
+      })
+      const canvasTerm = host.querySelector<HTMLElement>('[data-spatial-canvas] .term')
+      expect(canvasTerm).not.toBeNull()
+      expect(canvasTerm).not.toBe(ssrTerm)
+      expect(document.activeElement).toBe(canvasTerm)
+    } finally {
+      if (hydratedRoot) act(() => hydratedRoot!.unmount())
+      main.remove()
+    }
   })
 })

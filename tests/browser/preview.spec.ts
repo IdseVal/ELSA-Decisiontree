@@ -20,7 +20,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, test, type APIResponse, type Browser, type BrowserContextOptions, type Page, type Request } from '@playwright/test'
+import { expect, test, type APIResponse, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
 import { chrome } from '../../src/chrome.ts'
 import type { DraftNode } from '../../src/tree/types.ts'
 import { ADMIN_ENV, ADMIN_EMAIL, ADMIN_PASSWORD, buildDataDir, login } from './admin.ts'
@@ -266,11 +266,6 @@ test.describe('40.1: the address, and what it answers', () => {
   })
 })
 
-/** A request for a Node page: the document itself, or the payload a client navigation fetches (transition.spec.ts). */
-function isPagePayload(request: Request): boolean {
-  return request.resourceType() === 'document' || request.headers()['rsc'] === '1'
-}
-
 /** Every Node a response carries, by the `data-node` each Bubble writes, in markup and payload alike (transition.spec.ts). */
 function nodesIn(body: string): string[] {
   return [...new Set([...body.matchAll(/data-node\\?"?[=:]\\?"([^"\\]+)/g)].map((m) => m[1]!))].sort()
@@ -307,29 +302,31 @@ test.describe('40.2: what it draws', () => {
     for (const file of files) expect(file).toMatch(/^\/admin\/api\/trees\/(hidden-draft\/images|example-hidden\/(images|theme))\//)
   })
 
-  test('an Answer slides to the target’s preview, one payload per navigation, and the up arrow slides back; a response carries at most **[#221]** thirty-one Nodes (41.5)', async ({ browser }) => {
+  test('an Answer pans to the target’s preview via single node detail fetch, and the up arrow pans back; a response carries at most **[#221]** thirty-one Nodes (41.5)', async ({ browser }) => {
     const { page, cookie } = await loggedIn(browser, ANNA)
-    const payloads: string[] = []
-    page.on('request', (request) => isPagePayload(request) && payloads.push(request.resourceType()))
+    const nodeFetches: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/admin/api/trees/hidden-draft/nodes/')) {
+        nodeFetches.push(new URL(request.url()).pathname)
+      }
+    })
     await page.goto(`${origin}${preview('hidden-draft', [top, 'full'])}`)
     const yes = page.locator('.tree-frame:not([aria-hidden]) .answers > .answer--next:nth-child(1)')
-    await expect(yes).toHaveAttribute('data-slide', '')
     await expect(yes).toHaveAttribute('href', preview('hidden-draft', [top, 'full', 'applies']))
     await page.waitForLoadState('networkidle')
-    payloads.length = 0
+    nodeFetches.length = 0
     await yes.click()
     await expect(page).toHaveURL(`${origin}${preview('hidden-draft', [top, 'full', 'applies'])}`)
     await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble[data-node="applies"]')).toBeVisible()
     await page.waitForLoadState('networkidle')
-    expect(payloads, 'one payload for the Answer').toEqual(['fetch'])
+    expect(nodeFetches, 'one node detail payload for the Answer').toEqual(['/admin/api/trees/hidden-draft/nodes/applies'])
     const up = page.locator('.tree-frame:not([aria-hidden]) .up-arrow')
-    await expect(up).toHaveAttribute('data-slide', '')
-    payloads.length = 0
+    nodeFetches.length = 0
     await up.click()
     await expect(page).toHaveURL(`${origin}${preview('hidden-draft', [top, 'full'])}`)
     await expect(page.locator('.tree-frame:not([aria-hidden]) .bubble[data-node="full"]')).toBeVisible()
     await page.waitForLoadState('networkidle')
-    expect(payloads, 'one payload for the up arrow').toEqual(['fetch'])
+    expect(nodeFetches, 'cached parent served with zero redundant refetch').toEqual([])
 
     for (const ids of [[top, 'full'], [top, 'full', 'opt-one'], [top, 'full', 'opt-one', 'opt-two'], [top]]) {
       const body = await (await page.request.get(`${origin}${preview('hidden-draft', ids)}`, { headers: { Cookie: cookie } })).text()

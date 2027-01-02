@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIResponse, type Browser, type Page } from '@playwright/test'
+import { SPATIAL_WORLD_SCALE } from '../../src/tree/graph-layout.ts'
 import type { DraftNode, GraphTopology } from '../../src/tree/types.ts'
 import { ADMIN_EMAIL, ADMIN_ENV, ADMIN_PASSWORD, buildDataDir, login } from './admin.ts'
 import { BASE_PORT, serveStore, stopServers } from './serve.ts'
@@ -372,14 +373,16 @@ test('live canvas node drag syncs coordinates between two sessions without reloa
   expect(savedPos).toBeDefined()
 
   // Bram's canvas node moves live to Anna's committed coordinates with ZERO reload!
+  const expectedWorldX = Math.round(savedPos!.x * SPATIAL_WORLD_SCALE)
+  const expectedWorldY = Math.round(savedPos!.y * SPATIAL_WORLD_SCALE)
   await expect
     .poll(async () => {
       const transform = await bramFlowNode.evaluate((el) => (el as HTMLElement).style.transform)
       const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(transform)
       if (!match) return { dx: Infinity, dy: Infinity }
       return {
-        dx: Math.abs(Number(match[1]) - savedPos!.x),
-        dy: Math.abs(Number(match[2]) - savedPos!.y),
+        dx: Math.abs(Number(match[1]) - expectedWorldX),
+        dy: Math.abs(Number(match[2]) - expectedWorldY),
       }
     })
     .toEqual({ dx: expect.any(Number), dy: expect.any(Number) })
@@ -389,7 +392,10 @@ test('live canvas node drag syncs coordinates between two sessions without reloa
       const transform = await bramFlowNode.evaluate((el) => (el as HTMLElement).style.transform)
       const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(transform)
       if (!match) return false
-      return Math.abs(Number(match[1]) - savedPos!.x) < 1 && Math.abs(Number(match[2]) - savedPos!.y) < 1
+      return (
+        Math.abs(Number(match[1]) - expectedWorldX) <= 1 &&
+        Math.abs(Number(match[2]) - expectedWorldY) <= 1
+      )
     })
     .toBe(true)
 

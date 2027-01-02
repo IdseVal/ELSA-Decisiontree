@@ -13,6 +13,7 @@ import type {
   GraphTopology,
   LocalisedText,
   Manifest,
+  NodeDetailPayload,
   StartPageImage,
   Theme,
   Violation,
@@ -222,9 +223,18 @@ export const externalTargetCalls = {
     >,
 }
 
+export interface DraftNodeDetailAnswer extends NodeDetailPayload {
+  readonly violations: Violation[]
+  readonly titles: Record<string, LocalisedText>
+}
+
 export const graphCalls = {
   draftTopology: (treeId: string) =>
     request('GET', `${treeUrl(treeId)}/graph`) as Promise<Typed<GraphTopology>>,
+  draftNode: (treeId: string, nodeId: string) =>
+    request('GET', `${treeUrl(treeId)}/nodes/${encodeURIComponent(nodeId)}`) as Promise<
+      Typed<DraftNodeDetailAnswer>
+    >,
 }
 
 export interface PresenceRequest {

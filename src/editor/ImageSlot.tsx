@@ -10,13 +10,14 @@
  *
  * Imports of `src/`: types (34.4).
  */
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { useRef, useState, useSyncExternalStore, type ChangeEvent, type DragEvent } from 'react'
 import { AttachSheet, type AttachWords } from './AttachSheet.tsx'
 import { useEditor } from './Editor.tsx'
 import { uploadImage, type Refusal, type Uploaded } from './writes.ts'
 
 /** The four raster types the upload route takes (22.6); the route sniffs the bytes all the same. */
 const ACCEPT = 'image/png, image/jpeg, image/gif, image/webp'
+const emptySubscribe = () => () => {}
 
 /** The chrome words a picker says; strings, because a client component takes no module. */
 export interface PickerWords extends AttachWords {
@@ -49,6 +50,7 @@ export function ImageSlot({
   words: PickerWords
 }) {
   const api = useEditor()
+  const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const input = useRef<HTMLInputElement>(null)
   const [uploaded, setUploaded] = useState<Uploaded | null>(null)
   const [busy, setBusy] = useState(false)
@@ -101,7 +103,9 @@ export function ImageSlot({
         onDragLeave={() => setOver(false)}
         onDrop={onDrop}
       >
-        <input ref={input} className="editor-picker-input" type="file" accept={ACCEPT} aria-label={name} disabled={api.readOnly} onChange={onChange} />
+        {hydrated && (
+          <input ref={input} className="editor-picker-input" type="file" accept={ACCEPT} aria-label={name} disabled={api.readOnly} onChange={onChange} />
+        )}
         {place === 'slot' ? (
           <span className="editor-picker-pill-text" aria-hidden="true">
             <span className="editor-picker-plus">+</span> {name}

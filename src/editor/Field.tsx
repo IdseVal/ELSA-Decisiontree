@@ -43,7 +43,7 @@
  * Imports of `src/`: `tree/measure.ts`, `tree/grammar.ts`, `markdown.ts` and
  * `components/Explainer.tsx`, and types (34.4).
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Explainer as ExplainerText } from '../components/Explainer.tsx'
 import { richTextToHtml } from '../markdown.ts'
@@ -60,6 +60,8 @@ import type { Change } from './writes.ts'
 
 /** The rim is 60 pixels wide, the outline included (10.1); the pill and the tags fit in it. */
 const RIM_WIDTH = 60
+const emptySubscribe = () => () => {}
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 /** The chrome words a field says; strings, because a client component takes no module. */
 export interface FieldWords {
@@ -148,6 +150,7 @@ export function Field({
   words: FieldWords
 }) {
   const api = useEditor()
+  const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const keyPath = lang === null ? path : `${path}.${lang}`
   const key = keyOf(nodeId, keyPath)
   const [text, setText] = useState(value)
@@ -190,7 +193,7 @@ export function Field({
 
   // A marked term asks for its Sheet with a DOM event from inside the rendered text (32.3).
   const { openExplainer } = api
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const element = root.current
     if (!termEvent || !element) return
     const onTerm = (event: Event): void => {
@@ -203,14 +206,14 @@ export function Field({
 
   // The field an operation created takes the focus once the page has re-rendered (28.1).
   useEffect(() => {
-    if (api.focusKey === key) area.current?.focus()
-  }, [api.focusKey, key])
+    if (hydrated && api.focusKey === key) area.current?.focus()
+  }, [hydrated, api.focusKey, key])
 
   const missingOthers =
     lang === null ? [] : others.filter((other) => (valueAt(api.nodes[nodeId], path, other.lang) ?? '').trim() === '')
 
   // The rim follows the field: on focus, on every keystroke (a wrapped title grows) and on resize.
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!focused || limit === null) {
       setRim(null)
       return
@@ -304,7 +307,7 @@ export function Field({
           className="editor-select"
           value={text}
           aria-label={label}
-          disabled={api.readOnly}
+          disabled={api.readOnly || !hydrated}
           onFocus={onFocus}
           onBlur={onBlur}
           onChange={(event: ChangeEvent<HTMLSelectElement>) => {
@@ -372,7 +375,7 @@ export function Field({
               value={text}
               rows={1}
               placeholder={placeholder}
-              disabled={api.readOnly}
+              disabled={api.readOnly || !hydrated}
               autoFocus={rich}
               spellCheck
               lang={lang ?? undefined}
@@ -392,7 +395,7 @@ export function Field({
             className="editor-rendered"
             data-description-box=""
             data-scroll-body="true"
-            tabIndex={api.readOnly ? -1 : 0}
+            tabIndex={api.readOnly || !hydrated ? -1 : 0}
             // A term inside takes the focus for its panel (10.8); only the region itself opens the source.
             onFocus={(event) => {
               if (event.target === event.currentTarget) setFocused(true)
@@ -404,6 +407,13 @@ export function Field({
           >
             {text.trim() === '' ? (
               <span className="prose editor-placeholder">{placeholder}</span>
+            ) : !hydrated ? (
+              <div
+                className="prose"
+                dangerouslySetInnerHTML={{
+                  __html: richTextToHtml(text, { explainers: [], lang: lang ?? '', idPrefix: '', served: true }),
+                }}
+              />
             ) : dirty || rendered === undefined ? (
               <ExplainerText html={richTextToHtml(text, { explainers: nodeExplainers, lang: lang ?? '', idPrefix: '' })} termEvent={termEvent} />
             ) : (
@@ -584,11 +594,12 @@ export function Operation({
   focusPath?: string
 }) {
   const api = useEditor()
+  const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
   return (
     <button
       type="button"
       className={className}
-      disabled={api.readOnly}
+      disabled={api.readOnly || !hydrated}
       onClick={() => api.operate(nodeId, change, focusPath === undefined ? undefined : keyOf(nodeId, focusPath))}
     >
       {label}
