@@ -2483,6 +2483,12 @@ fieldset:disabled .admin-submit {
   margin-left: auto;
 }
 
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .node-chrome:not(.start-page-chrome) .tree-title {
+    max-width: 17rem;
+  }
+}
+
 @media (max-width: 1439px) {
   header.editor-chrome {
     padding-inline: 12px;
@@ -2603,7 +2609,7 @@ fieldset:disabled .admin-submit {
   }
 
   header.editor-chrome .page-brand {
-    flex: 1 1 55%;
+    flex: 1 1 65%;
     min-width: 0;
   }
 
@@ -2617,12 +2623,29 @@ fieldset:disabled .admin-submit {
   }
 
   header.editor-chrome .admin-nav {
-    flex: 1 1 auto;
+    order: 2;
+    flex: 0 1 auto;
     flex-wrap: wrap;
     gap: 4px;
   }
 
+  header.editor-chrome .editor-presence-bar {
+    order: 3;
+  }
+
+  header.editor-chrome .editor-status {
+    order: 3;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  header.editor-chrome .editor-status:not(.editor-status--danger) {
+    flex: 1 1 0;
+    max-width: none;
+  }
+
   header.editor-chrome .logout-button {
+    order: 4;
     margin-left: auto;
     padding: 3px 9px;
     font-size: 11px;
@@ -2805,7 +2828,7 @@ fieldset:disabled .admin-submit {
 
 @media (max-width: 479px) {
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) {
-    padding-inline: 4px;
+    padding-inline: 6px;
     gap: 8px;
   }
 
@@ -2814,34 +2837,34 @@ fieldset:disabled .admin-submit {
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-home {
-    font-size: 9px;
-    line-height: 14px;
+    font-size: 10.5px;
+    line-height: 15px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .brand-divider {
-    height: 12px;
+    height: 14px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .logo {
-    max-width: min(3rem, 10.5vw);
-    height: 18px;
+    max-width: min(4rem, 15vw);
+    height: 20px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .tree-title {
-    font-size: 9.5px;
+    font-size: 10px;
     line-height: 13px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .page-controls {
-    gap: 2px;
+    gap: 3px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .language,
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share,
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .to-editor {
-    padding: 2px 3px;
-    font-size: 9px;
-    line-height: 14px;
+    padding: 2px 4px;
+    font-size: 10px;
+    line-height: 15px;
   }
 
   header.node-chrome:not(.start-page-chrome):not(.preview-chrome) .share-icon {

@@ -1757,10 +1757,10 @@ const SpatialRelationEdge = memo(function SpatialRelationEdge({
   }
 
   const pillClassName = cn(
-    'spatial-edge-pill inline-flex max-w-[240px] items-center gap-1.5 overflow-hidden rounded-full border px-3.5 py-1.5 font-elsa-body text-sm leading-tight font-medium shadow-elsa-soft transition-transform duration-150 ease-elsa-tactile',
+    'spatial-edge-pill inline-flex max-w-[240px] items-center gap-1.5 overflow-hidden rounded-full border px-3.5 py-1.5 font-elsa-body text-sm leading-tight font-medium shadow-elsa-soft transition-[border-color,box-shadow,background-color] duration-150 ease-elsa-tactile',
     externalUnavailable
       ? 'cursor-not-allowed border-dashed border-elsa-rule bg-elsa-surface/80 text-elsa-text-muted opacity-80'
-      : 'cursor-pointer hover:scale-[1.03] active:scale-[0.98]',
+      : 'cursor-pointer hover:border-elsa-accent-secondary hover:shadow-elsa-float',
     externalAvailable && targetThemeColours
       ? 'elsa-graph-edge-pill--themed'
       : isExternal
