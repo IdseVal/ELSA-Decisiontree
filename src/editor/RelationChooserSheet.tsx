@@ -9,7 +9,6 @@ import { GitMerge } from '@phosphor-icons/react/dist/ssr/GitMerge'
 import { GlobeHemisphereWest } from '@phosphor-icons/react/dist/ssr/GlobeHemisphereWest'
 import { LinkBreak } from '@phosphor-icons/react/dist/ssr/LinkBreak'
 import { MagnifyingGlass } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
-import { Plus } from '@phosphor-icons/react/dist/ssr/Plus'
 import { PlusCircle } from '@phosphor-icons/react/dist/ssr/PlusCircle'
 import { User } from '@phosphor-icons/react/dist/ssr/User'
 import { WarningCircle } from '@phosphor-icons/react/dist/ssr/WarningCircle'
@@ -399,7 +398,7 @@ export function RelationChooserSheet({
         disabled={api.readOnly}
         onClick={() => setOpen(true)}
       >
-        <Plus size={18} weight="light" aria-hidden="true" />
+        +
       </button>
 
       <Dialog open={open} onOpenChange={handleOpenChange}>

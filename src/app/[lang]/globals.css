@@ -939,17 +939,6 @@ a.main-image:hover {
     0 0 0 4px var(--bezel-shell),
     0 0 0 5px var(--bezel-ring),
     var(--elevation-float);
-  animation: elsa-fade-in 160ms var(--ease-elsa);
-}
-
-@keyframes elsa-fade-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
 }
 
 /* --- [#174] the information hint (31.2, 31.3) -------------------------------------- */
@@ -1059,7 +1048,7 @@ a.main-image:hover {
   width: fit-content;
   max-width: calc(50% - var(--up-size) / 2);
   margin: 0 auto;
-  padding: 1px 14px;
+  padding: 0 14px;
   border: 1px solid color-mix(in srgb, var(--elsa-accent) 45%, var(--rule));
   border-radius: 999px;
   background: var(--wash);
@@ -1591,19 +1580,6 @@ a.main-image:hover {
     0 0 0 6px var(--bezel-ring),
     var(--elevation-float);
   overflow: hidden;
-  animation: elsa-sheet-enter 200ms var(--ease-elsa);
-}
-
-@keyframes elsa-sheet-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.99);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 .sources-sheet[open]:not(:has(> .sheet-backdrop)) {
