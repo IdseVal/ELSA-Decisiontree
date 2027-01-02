@@ -15,6 +15,7 @@
  *
  * Imports of `src/`: types and the grammar, and nothing else (34.4).
  */
+import { X } from '@phosphor-icons/react/dist/ssr/X'
 import { useEffect, useState, type FormEvent } from 'react'
 import { tagKey } from '../tree/grammar.ts'
 import type { LocalisedText } from '../tree/types.ts'
@@ -135,12 +136,12 @@ export function TagsField({
               />
               <button
                 type="button"
-                className="new-tree-remove"
+                className="new-tree-remove inline-flex items-center justify-center"
                 aria-label={`${words.removeTag} ${tag[lang] || tag[defaultLanguage] || ''}`.trim()}
                 disabled={disabled}
                 onClick={() => void save(tags.filter((_, i) => i !== index))}
               >
-                ×
+                <X size={13} weight="light" aria-hidden="true" />
               </button>
             </li>
           ))}

@@ -1,7 +1,11 @@
 'use client'
 
+import { Buildings } from '@phosphor-icons/react/dist/ssr/Buildings'
+import { Plus } from '@phosphor-icons/react/dist/ssr/Plus'
+import { WarningCircle } from '@phosphor-icons/react/dist/ssr/WarningCircle'
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Sheet } from '../components/Sheet.tsx'
+import { Badge, Button, Input } from '../components/ui/index.ts'
 import { Field } from './AccountForms.tsx'
 import { useHydrated } from './hydrated.ts'
 import { labRefusalOf, type LabRefusal, type LabWords } from './lab-words.ts'
@@ -24,16 +28,30 @@ export function LabsList({ labs, words }: { labs: LabRow[]; words: LabWords }) {
     <>
       <div className="admin-toolbar">
         <Sheet
-          summary={words.newLab}
+          summary={
+            <span className="inline-flex items-center gap-1.5">
+              <Plus size={15} weight="light" aria-hidden="true" />
+              <span>{words.newLab}</span>
+            </span>
+          }
           pages={[<NewLab key="new" words={words} />]}
           words={sheetWords}
           uiLang={undefined}
-          className="account-sheet"
+          className="account-sheet account-sheet--primary"
+          editorUi
         />
       </div>
-      <div className="admin-list" data-scroll-box="" tabIndex={0}>
+      <div className="admin-list" data-surface-bezel="card" data-scroll-box="" tabIndex={0}>
         {labs.length === 0 ? (
-          <p className="admin-note lab-empty">{words.noLabs}</p>
+          <div className="lab-empty flex flex-col items-center justify-center gap-2 py-10 text-center">
+            <span
+              aria-hidden="true"
+              className="inline-flex size-10 items-center justify-center rounded-full border border-elsa-rule-soft bg-elsa-bg text-elsa-text-muted"
+            >
+              <Buildings size={20} weight="light" aria-hidden="true" />
+            </span>
+            <p className="admin-note">{words.noLabs}</p>
+          </div>
         ) : (
           <ul>
             {labs.map((lab) => (
@@ -42,12 +60,16 @@ export function LabsList({ labs, words }: { labs: LabRow[]; words: LabWords }) {
                   {lab.imageHref ? (
                     <img className="lab-thumb" src={lab.imageHref} alt={lab.name} />
                   ) : (
-                    <span className="lab-thumb lab-thumb--empty" aria-hidden="true" />
+                    <span className="lab-thumb lab-thumb--empty inline-flex items-center justify-center text-elsa-text-muted" aria-hidden="true">
+                      <Buildings size={16} weight="light" aria-hidden="true" />
+                    </span>
                   )}
                   <span className="admin-row-name">{lab.name}</span>
                 </span>
-                <span className="admin-row-state">{lab.active ? words.active : words.archived}</span>
-                <span className="lab-counts" data-accounts={lab.accountCount} data-trees={lab.treeCount}>
+                <Badge variant={lab.active ? 'secondary' : 'outline'} className="admin-row-state">
+                  {lab.active ? words.active : words.archived}
+                </Badge>
+                <span className="lab-counts tabular-nums" data-accounts={lab.accountCount} data-trees={lab.treeCount}>
                   {lab.accountCount} / {lab.treeCount}
                 </span>
                 <span className="admin-row-actions">
@@ -58,6 +80,7 @@ export function LabsList({ labs, words }: { labs: LabRow[]; words: LabWords }) {
                     uiLang={undefined}
                     className="account-sheet"
                     idPrefix={`${lab.id}-logo-`}
+                    editorUi
                   />
                   {lab.image && <RemoveLogoButton lab={lab} words={words} />}
                   <Sheet
@@ -67,6 +90,7 @@ export function LabsList({ labs, words }: { labs: LabRow[]; words: LabWords }) {
                     uiLang={undefined}
                     className="account-sheet"
                     idPrefix={`${lab.id}-rename-`}
+                    editorUi
                   />
                   <ArchiveToggle lab={lab} words={words} />
                   {lab.accountCount === 0 && lab.treeCount === 0 ? (
@@ -77,9 +101,10 @@ export function LabsList({ labs, words }: { labs: LabRow[]; words: LabWords }) {
                       uiLang={undefined}
                       className="account-sheet"
                       idPrefix={`${lab.id}-delete-`}
+                      editorUi
                     />
                   ) : (
-                    <button type="button" className="admin-link admin-link--disabled" disabled title={words.labInUse}>
+                    <button type="button" className="admin-link admin-action-pill admin-link--disabled" disabled title={words.labInUse}>
                       {words.deleteLab}
                     </button>
                   )}
@@ -144,18 +169,19 @@ function NewLab({ words }: { words: LabWords }) {
   }
 
   return (
-    <form className="admin-form" method="post" onSubmit={submit} noValidate>
+    <form className="admin-form admin-sheet-form" method="post" onSubmit={submit} noValidate>
+      <h2 className="admin-sheet-title">{words.newLab}</h2>
       <fieldset disabled={!enhanced || busy}>
         <Field label={words.labName} error={refusal?.field === 'name' ? refusal.text : undefined}>
-          <input name="name" required maxLength={80} autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} />
+          <Input name="name" required maxLength={80} autoComplete="off" className="bg-elsa-bg" value={name} onChange={(event) => setName(event.target.value)} />
         </Field>
         <Field label={words.labLogo} error={refusal && refusal.field !== 'name' ? refusal.text : undefined}>
-          <input name="file" type="file" accept="image/png,image/jpeg,image/webp" onChange={onFileChange} />
+          <input name="file" type="file" accept="image/png,image/jpeg,image/webp" className="admin-file-input" onChange={onFileChange} />
         </Field>
         {previewUrl && <img className="lab-preview" src={previewUrl} alt={name || words.labLogo} />}
-        <button type="submit" className="admin-submit">
+        <Button type="submit" variant="primary" size="md" className="admin-submit mt-1 w-full font-elsa-heading font-semibold">
           {words.create}
-        </button>
+        </Button>
       </fieldset>
     </form>
   )
@@ -183,17 +209,18 @@ function UploadLabLogo({ lab, words }: { lab: LabRow; words: LabWords }) {
   }
 
   return (
-    <form className="admin-form" method="post" onSubmit={submit} noValidate>
+    <form className="admin-form admin-sheet-form" method="post" onSubmit={submit} noValidate>
+      <h2 className="admin-sheet-title">{lab.image ? words.replaceLabLogo : words.uploadLabLogo}</h2>
       <fieldset disabled={!enhanced || busy}>
         <Field label={`${words.labLogo} (${lab.name})`} error={refusal?.text}>
-          <input name="file" type="file" accept="image/png,image/jpeg,image/webp" required onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+          <input name="file" type="file" accept="image/png,image/jpeg,image/webp" required className="admin-file-input" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
         </Field>
         {(previewUrl ?? lab.imageHref) && (
           <img className="lab-preview" src={(previewUrl ?? lab.imageHref)!} alt={lab.name} />
         )}
-        <button type="submit" className="admin-submit" disabled={!file}>
+        <Button type="submit" variant="primary" size="md" className="admin-submit mt-1 w-full font-elsa-heading font-semibold" disabled={!file}>
           {lab.image ? words.replaceLabLogo : words.uploadLabLogo}
-        </button>
+        </Button>
       </fieldset>
     </form>
   )
@@ -207,7 +234,7 @@ function RemoveLogoButton({ lab, words }: { lab: LabRow; words: LabWords }) {
     else window.location.reload()
   }
   return (
-    <button type="button" className="admin-link" onClick={remove} title={failed ? words.requestFailed : undefined}>
+    <button type="button" className="admin-link admin-action-pill" onClick={remove} title={failed ? words.requestFailed : undefined}>
       {words.removeLabLogo}
     </button>
   )
@@ -227,14 +254,15 @@ function RenameLab({ lab, words }: { lab: LabRow; words: LabWords }) {
   }
 
   return (
-    <form className="admin-form" method="post" onSubmit={submit} noValidate>
+    <form className="admin-form admin-sheet-form" method="post" onSubmit={submit} noValidate>
+      <h2 className="admin-sheet-title">{words.renameLab}</h2>
       <fieldset disabled={!enhanced}>
         <Field label={words.labName} error={refusal?.text}>
-          <input name="name" required maxLength={80} autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} />
+          <Input name="name" required maxLength={80} autoComplete="off" className="bg-elsa-bg" value={name} onChange={(event) => setName(event.target.value)} />
         </Field>
-        <button type="submit" className="admin-submit">
+        <Button type="submit" variant="primary" size="md" className="admin-submit mt-1 w-full font-elsa-heading font-semibold">
           {words.save}
-        </button>
+        </Button>
       </fieldset>
     </form>
   )
@@ -248,7 +276,7 @@ function ArchiveToggle({ lab, words }: { lab: LabRow; words: LabWords }) {
     else window.location.reload()
   }
   return (
-    <button type="button" className="admin-link" onClick={toggle} title={failed ? words.requestFailed : undefined}>
+    <button type="button" className="admin-link admin-action-pill" onClick={toggle} title={failed ? words.requestFailed : undefined}>
       {lab.active ? words.archiveLab : words.reactivateLab}
     </button>
   )
@@ -266,17 +294,21 @@ function DeleteLabConfirm({ lab, words }: { lab: LabRow; words: LabWords }) {
   }
 
   return (
-    <form className="admin-form" method="post" onSubmit={confirmDelete}>
+    <form className="admin-form admin-sheet-form" method="post" onSubmit={confirmDelete}>
+      <h2 className="admin-sheet-title">{words.deleteLab}</h2>
       <fieldset disabled={!enhanced}>
-        <p className="admin-note">{lab.confirmDelete}</p>
+        <p className="admin-note rounded-xl border border-elsa-danger/25 bg-elsa-wash-danger px-3.5 py-2.5 text-elsa-danger-read">
+          {lab.confirmDelete}
+        </p>
         {refusal && (
-          <p className="admin-error" role="alert">
+          <p className="admin-error flex items-start gap-1.5 rounded-lg border border-elsa-danger/25 bg-elsa-wash-danger px-2.5 py-1.5 text-elsa-danger-read" role="alert">
+            <WarningCircle size={14} weight="light" aria-hidden="true" className="mt-0.5 shrink-0" />
             {refusal.text}
           </p>
         )}
-        <button type="submit" className="admin-submit admin-submit--danger">
+        <Button type="submit" variant="danger" size="md" className="admin-submit admin-submit--danger mt-1 w-full font-elsa-heading font-semibold">
           {words.deleteLab}
-        </button>
+        </Button>
       </fieldset>
     </form>
   )

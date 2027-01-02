@@ -1,44 +1,22 @@
 'use client'
 
-/**
- * The top panel (docs/specs/application.md 33; ADR-133-top-panel): the button that opens it and
- * the body of the Sheet it opens down the right edge -- Publish, the collaborators, this Tree,
- * and the administrator's two actions. **[#176]** The button floats under the chrome bar at the
- * top right and says what it opens, `settings`, with the Tree's state as a tag after it; the
- * to-do list left the Publish section for a bubble of its own (`Todo.tsx`,
- * ADR-176-floating-settings-and-to-do). **[#279]** Publish asks nothing of that list: the switch
- * publishes the draft as it is (19.3), so the section has no refusal to show.
- *
- * The page draws both inside a `Sheet` (10.5: Escape, the cross, a click outside, one Sheet
- * at a time); this module draws what is in it. The state comes from the page's load and every
- * write response through the `Editor` (22.3), and the panel's own answers go back there, so
- * the button follows a publish at once. The accounts are re-read when the panel opens (33.4);
- * nothing polls.
- *
- * **[#147]** "This Tree" holds the Tree's languages as the new-Tree form's tags: adding one,
- * removing one after asking once, making one the default. Each is a write across the whole
- * draft, so the page is drawn again after it -- at a new address when the language it was
- * shown in has gone or become the default.
- *
- * **[#273]** "This Tree" holds the Tree's tags after its languages (`TagsField`), passed in as the
- * Theme panel is.
- *
- * **[#251]** The creator's `deleteTree` stands in "This Tree", the administrator's in its own
- * section: one button and question, `DeleteTree`, drawn in either place (ADR-251-creator-deletes).
- *
- * The panel hides what a role may not do (21.2); the server decides (21.3), and a refusal
- * is shown, not routed around. Imports of `src/`: types, and nothing else (34.4).
- */
+import { BookOpenText } from '@phosphor-icons/react/dist/ssr/BookOpenText'
+import { Globe } from '@phosphor-icons/react/dist/ssr/Globe'
+import { ShieldCheck } from '@phosphor-icons/react/dist/ssr/ShieldCheck'
+import { SlidersHorizontal } from '@phosphor-icons/react/dist/ssr/SlidersHorizontal'
+import { UsersThree } from '@phosphor-icons/react/dist/ssr/UsersThree'
+import { WarningCircle } from '@phosphor-icons/react/dist/ssr/WarningCircle'
+import { X } from '@phosphor-icons/react/dist/ssr/X'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Chrome } from '../chrome.ts'
+import { Button, SurfaceBezel, Switch } from '../components/ui/index.ts'
 import type { PanelLogoState } from '../store/panel-logo.ts'
 import { useEditor, type TreeState } from './Editor.tsx'
 import { LanguageTags, type LanguageTagWords } from './LanguageTags.tsx'
 import { PanelLogoSection, type PanelLogoWords } from './PanelLogoSection.tsx'
 import { panelCalls, panelLogoCalls, startPageCalls, type AccountAnswer, type EntryAnswer } from './writes.ts'
 
-/** The chrome strings the panel says, as strings. */
 export type PanelWords = Pick<
   Chrome,
   | 'settings'
@@ -71,10 +49,8 @@ export type PanelWords = Pick<
 > &
   LanguageTagWords
 
-/** The caller's role on this Tree (21.1): the administrator's wins over any other it has. */
 export type PanelRole = 'creator' | 'collaborator' | 'administrator'
 
-/** The Tree's three states (33.1), each its dot's colour; **[#279]** a public copy is never behind (19.4). */
 type Shown = 'hidden' | 'published' | 'notServable'
 
 export function shownOf(tree: TreeState): Shown {
@@ -82,11 +58,6 @@ export function shownOf(tree: TreeState): Shown {
   return tree.servable ? 'published' : 'notServable'
 }
 
-/**
- * The button (33.1, amended by #176): a gear and what it opens, `settings`, then the Tree's state
- * as a tag -- a dot and a word, as a tile's mark (26.4). Its name says both, the same at
- * every width: below 1000 pixels the words give way to the gear and the dot.
- */
 export function PanelButton({ words }: { words: Pick<PanelWords, 'settings' | 'published' | 'hidden' | 'notServable'> }) {
   const { tree } = useEditor()
   const shown = shownOf(tree)
@@ -94,10 +65,7 @@ export function PanelButton({ words }: { words: Pick<PanelWords, 'settings' | 'p
   const name = `${words.settings}: ${state}`
   return (
     <span className="float-control" role="img" aria-label={name}>
-      <svg className="float-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M6.4 2.7L6.9 0.9L9.1 0.9L9.6 2.7L10.6 3.1L12.2 2.2L13.8 3.8L12.9 5.4L13.3 6.4L15.1 6.9L15.1 9.1L13.3 9.6L12.9 10.6L13.8 12.2L12.2 13.8L10.6 12.9L9.6 13.3L9.1 15.1L6.9 15.1L6.4 13.3L5.4 12.9L3.8 13.8L2.2 12.2L3.1 10.6L2.7 9.6L0.9 9.1L0.9 6.9L2.7 6.4L3.1 5.4L2.2 3.8L3.8 2.2L5.4 3.1Z" />
-        <circle cx="8" cy="8" r="2.4" />
-      </svg>
+      <SlidersHorizontal size={15} weight="light" className="float-icon" aria-hidden="true" />
       <span className="float-words">{words.settings}</span>
       <span className={`panel-state panel-state--${shown}`} data-state={shown}>
         <span className="panel-state-dot" />
@@ -144,7 +112,6 @@ export function Panel({
   treeId: string
   words: PanelWords
   role: PanelRole
-  /** Never offered for an invitation: the administrator has every right already (21.4). */
   administratorId: string
   meta: EntryAnswer['meta']
   publishedAt: string | null
@@ -153,16 +120,11 @@ export function Panel({
   labNames?: Record<string, string | null>
   publicHref: string
   languages: readonly string[]
-  /** **[#147]** The language the page is shown in: kept on the address after a language write while it is declared. */
   lang: string
-  /** **[#147]** The written texts per declared language at load, which removing one names (33.5). */
   written: Record<string, number>
-  /** `/admin` in the chrome language: where a deleted Tree's editor goes. */
   overviewHref: string
   panelLogo?: PanelLogoConfig
-  /** **[#144]** The Theme panel, at the end of "This Tree" (33.5, 33.8). */
   theme?: ReactNode
-  /** **[#273]** The tags field, after the languages in "This Tree" (33.5). */
   tags?: ReactNode
   startPage?: StartPagePanelConfig
 }) {
@@ -184,7 +146,6 @@ export function Panel({
   const manages = role !== 'collaborator'
   const effectivePublicHref = hasStartPage && startPage ? startPage.publicStartHref : publicHref
 
-  // The entry and the accounts are re-read each time the Sheet around the panel opens (33.3, 33.4).
   useEffect(() => {
     const sheet = body.current?.closest('details')
     if (!sheet) return
@@ -220,7 +181,6 @@ export function Panel({
   const invitable = accounts.filter((account) => account.id !== meta.creator && account.id !== administratorId && !meta.collaborators.includes(account.id))
   const heirs = accounts.filter((account) => account.id !== meta.creator)
 
-  /** Runs one request with the controls disabled, clearing the last error first. */
   const run = async (work: () => Promise<void>): Promise<void> => {
     setBusy(true)
     setError(null)
@@ -236,7 +196,6 @@ export function Panel({
       const answer = await panelCalls.publish(treeId, true)
       if (answer.status === 200 && answer.body && 'published' in answer.body) {
         setPublishedAt(answer.body.publishedAt)
-        // **[#279]** The to-do count stays what it was: Publish asked nothing of it (19.3).
         setTree({ published: true, servable: true })
       } else setError({ where: 'publish', text: words.requestFailed })
     })
@@ -265,12 +224,6 @@ export function Panel({
       } else setError({ where, text: answer.status === 422 ? refused : words.requestFailed })
     })
 
-  /**
-   * **[#147]** One language write (33.5). The page is drawn again after it: the rim's tags and
-   * the explainer Sheet follow the declared languages, and the counts are re-read. A page shown
-   * in a language that has gone, or that is the default now, moves to the address of the
-   * language it shows (4.1: the default's address has no `lang`).
-   */
   const changeLanguages = (op: Parameters<typeof panelCalls.language>[1], tag: string): Promise<void> =>
     run(async () => {
       setRemoving(null)
@@ -326,18 +279,17 @@ export function Panel({
     event.preventDefault()
     const form = event.currentTarget
     const accountId = new FormData(form).get('account')
-    // Back to the placeholder: the account just chosen has left the list, or holds the Tree now.
     if (typeof accountId === 'string' && accountId !== '') void act(accountId).then(() => form.reset())
   }
 
   const errorAt = (where: NonNullable<typeof error>['where']) =>
     error?.where === where ? (
-      <p className="admin-error" role="alert">
+      <p className="admin-error flex items-start gap-1.5 rounded-xl border border-elsa-danger/30 bg-elsa-wash-danger px-3 py-2 text-elsa-danger-read" role="alert">
+        <WarningCircle size={14} weight="light" aria-hidden="true" className="mt-0.5 shrink-0" />
         {error.text}
       </p>
     ) : null
 
-  // **[#251]** The creator's in "This Tree", the administrator's in its section; a page has one role, so never both.
   const deleteControl = (
     <DeleteTree
       words={words}
@@ -351,8 +303,6 @@ export function Panel({
     />
   )
 
-  // **[#181]** The heading above the scroll box, not in it: nothing the body scrolls, or the focus
-  // scrolls to, passes under the heading or the cross in it (33.2, amended).
   return (
     <>
       <h2 id="panel-heading" className="panel-heading">
@@ -360,183 +310,194 @@ export function Panel({
       </h2>
       <div className="panel-body" ref={body} data-scroll-box="" tabIndex={0} aria-labelledby="panel-heading">
         <section className="panel-section" aria-labelledby="panel-publish">
-          <h3 id="panel-publish">{words.publish}</h3>
-          {asking === 'unpublish' ? (
-            <div className="panel-ask">
-              <p>{words.confirmUnpublish}</p>
-              <div className="panel-actions">
-                <button type="button" className="admin-submit" disabled={busy} onClick={unpublish}>
-                  {words.confirm}
-                </button>
-                <button type="button" className="admin-link" onClick={() => setAsking(null)}>
-                  {words.cancel}
-                </button>
+          <h3 id="panel-publish" className="panel-section-title">
+            <Globe size={13} weight="light" aria-hidden="true" />
+            <span>{words.publish}</span>
+          </h3>
+          <SurfaceBezel variant="panel" className="w-full" innerClassName="space-y-3 p-3.5">
+            {asking === 'unpublish' ? (
+              <div className="panel-ask">
+                <p>{words.confirmUnpublish}</p>
+                <div className="panel-actions">
+                  <Button type="button" variant="primary" size="sm" className="admin-submit" disabled={busy} onClick={unpublish}>
+                    {words.confirm}
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setAsking(null)}>
+                    {words.cancel}
+                  </Button>
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="panel-switch-row">
-              <button
-                type="button"
-                role="switch"
-                className="panel-switch"
-                aria-checked={tree.published}
-                aria-label={words.publish}
-                disabled={!manages || busy}
-                onClick={() => (tree.published ? setAsking('unpublish') : void publish())}
-              >
-                <span className="panel-switch-knob" aria-hidden="true" />
-              </button>
-              <span>{tree.published ? words.published : words.hidden}</span>
-            </div>
-          )}
-          {errorAt('publish')}
-          {tree.published && (
-            <dl className="panel-facts">
-              {publishedAt && (
-                <>
-                  <dt>{words.publishedAt}</dt>
-                  <dd>
-                    <time dateTime={publishedAt}>{new Date(publishedAt).toLocaleString()}</time>
-                  </dd>
-                </>
-              )}
-              <dt>{words.publicLink}</dt>
-              <dd>
-                <a href={effectivePublicHref} target="_blank" rel="noopener noreferrer" data-public-link="">
-                  {effectivePublicHref}
-                </a>
-              </dd>
-            </dl>
-          )}
+            ) : (
+              <div className="panel-switch-row justify-between">
+                <span className="font-medium text-elsa-text">{tree.published ? words.published : words.hidden}</span>
+                <Switch
+                  checked={tree.published}
+                  aria-label={words.publish}
+                  disabled={!manages || busy}
+                  onCheckedChange={() => (tree.published ? setAsking('unpublish') : void publish())}
+                />
+              </div>
+            )}
+            {errorAt('publish')}
+            {tree.published && (
+              <dl className="panel-facts">
+                {publishedAt && (
+                  <>
+                    <dt>{words.publishedAt}</dt>
+                    <dd>
+                      <time dateTime={publishedAt}>{new Date(publishedAt).toLocaleString()}</time>
+                    </dd>
+                  </>
+                )}
+                <dt>{words.publicLink}</dt>
+                <dd>
+                  <a href={effectivePublicHref} target="_blank" rel="noopener noreferrer" data-public-link="">
+                    {effectivePublicHref}
+                  </a>
+                </dd>
+              </dl>
+            )}
+          </SurfaceBezel>
         </section>
 
         {startPage && (
           <section className="panel-section" aria-labelledby="panel-start-page">
-            <h3 id="panel-start-page">{startPage.words.startPage}</h3>
-            <div className="panel-switch-row">
-              <button
-                type="button"
-                role="switch"
-                className="panel-switch"
-                aria-checked={hasStartPage}
-                aria-label={startPage.words.startPage}
-                title={hasStartPage ? startPage.words.disableStartPage : startPage.words.enableStartPage}
-                disabled={busy}
-                onClick={() => void toggleStartPage()}
-              >
-                <span className="panel-switch-knob" aria-hidden="true" />
-              </button>
-              <span>{hasStartPage ? startPage.words.disableStartPage : startPage.words.enableStartPage}</span>
-            </div>
-            <p className="admin-row-login">{startPage.words.startPageHint}</p>
-            {hasStartPage && !startPage.onStartPagePage && (
-              <div className="panel-actions">
-                <a
-                  href={startPage.editHref}
-                  className="admin-submit"
-                  data-edit-start-page=""
-                  onClick={(event) => {
-                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                    event.preventDefault()
-                    void settle().then(() => window.location.assign(startPage.editHref))
-                  }}
-                >
-                  {startPage.words.editStartPage}
-                </a>
+            <h3 id="panel-start-page" className="panel-section-title">
+              <BookOpenText size={13} weight="light" aria-hidden="true" />
+              <span>{startPage.words.startPage}</span>
+            </h3>
+            <SurfaceBezel variant="panel" className="w-full" innerClassName="space-y-3 p-3.5">
+              <div className="panel-switch-row justify-between">
+                <span className="font-medium text-elsa-text">
+                  {hasStartPage ? startPage.words.disableStartPage : startPage.words.enableStartPage}
+                </span>
+                <Switch
+                  checked={hasStartPage}
+                  aria-label={startPage.words.startPage}
+                  title={hasStartPage ? startPage.words.disableStartPage : startPage.words.enableStartPage}
+                  disabled={busy}
+                  onCheckedChange={() => void toggleStartPage()}
+                />
               </div>
-            )}
-            {errorAt('startPage')}
+              <p className="admin-row-login text-xs leading-relaxed">{startPage.words.startPageHint}</p>
+              {hasStartPage && !startPage.onStartPagePage && (
+                <div className="panel-actions">
+                  <Button asChild variant="primary" size="sm" className="admin-submit">
+                    <a
+                      href={startPage.editHref}
+                      data-edit-start-page=""
+                      onClick={(event) => {
+                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                        event.preventDefault()
+                        void settle().then(() => window.location.assign(startPage.editHref))
+                      }}
+                    >
+                      {startPage.words.editStartPage}
+                    </a>
+                  </Button>
+                </div>
+              )}
+              {errorAt('startPage')}
+            </SurfaceBezel>
           </section>
         )}
 
         <section className="panel-section" aria-labelledby="panel-collaborators">
-          <h3 id="panel-collaborators">{words.collaborators}</h3>
-          <ul className="panel-people">
-            <li data-account={meta.creator}>
-              <span className="panel-name">{nameOf(meta.creator)}</span>
-              {labOf(meta.creator) && <span className="panel-lab"> · {labOf(meta.creator)}</span>}{' '}
-              <span className="admin-row-login">({words.creator})</span>
-            </li>
-            {meta.collaborators.map((id) => (
-              <li key={id} data-account={id}>
-                <span className="panel-name">{nameOf(id)}</span>
-                {labOf(id) && <span className="panel-lab"> · {labOf(id)}</span>}
-                {manages && (
-                  <button
-                    type="button"
-                    className="panel-remove"
-                    aria-label={`${words.removeCollaborator} ${nameOf(id)}`}
-                    disabled={busy}
-                    onClick={() => changeMeta('invite', () => panelCalls.remove(treeId, id), words.requestFailed)}
-                  >
-                    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M3 3l10 10M13 3L3 13" />
-                    </svg>
-                  </button>
-                )}
+          <h3 id="panel-collaborators" className="panel-section-title">
+            <UsersThree size={13} weight="light" aria-hidden="true" />
+            <span>{words.collaborators}</span>
+          </h3>
+          <SurfaceBezel variant="panel" className="w-full" innerClassName="space-y-3 p-3.5">
+            <ul className="panel-people">
+              <li data-account={meta.creator}>
+                <span className="panel-name">{nameOf(meta.creator)}</span>
+                {labOf(meta.creator) && <span className="panel-lab"> · {labOf(meta.creator)}</span>}{' '}
+                <span className="admin-row-login">({words.creator})</span>
               </li>
-            ))}
-          </ul>
-          {manages && (
-            <form className="panel-form" onSubmit={(event) => submitted(event, (id) => changeMeta('invite', () => panelCalls.invite(treeId, id), words.cannotInvite))}>
-              <AccountSelect name="invite" label={words.chooseAccount} accounts={invitable} disabled={busy} />
-              <button type="submit" className="admin-submit" disabled={busy || invitable.length === 0}>
-                {words.invite}
-              </button>
-            </form>
-          )}
-          {errorAt('invite')}
-          {role === 'creator' && (
-            <HandOver words={words} accounts={heirs} disabled={busy} onSubmit={(event) => submitted(event, (id) => changeMeta('handOver', () => panelCalls.handOver(treeId, id), words.cannotInvite))} />
-          )}
-          {errorAt('handOver')}
+              {meta.collaborators.map((id) => (
+                <li key={id} data-account={id}>
+                  <span className="panel-name">{nameOf(id)}</span>
+                  {labOf(id) && <span className="panel-lab"> · {labOf(id)}</span>}
+                  {manages && (
+                    <button
+                      type="button"
+                      className="panel-remove"
+                      aria-label={`${words.removeCollaborator} ${nameOf(id)}`}
+                      disabled={busy}
+                      onClick={() => changeMeta('invite', () => panelCalls.remove(treeId, id), words.requestFailed)}
+                    >
+                      <X size={12} weight="light" aria-hidden="true" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {manages && (
+              <form className="panel-form" onSubmit={(event) => submitted(event, (id) => changeMeta('invite', () => panelCalls.invite(treeId, id), words.cannotInvite))}>
+                <AccountSelect name="invite" label={words.chooseAccount} accounts={invitable} disabled={busy} />
+                <Button type="submit" variant="primary" size="sm" className="admin-submit" disabled={busy || invitable.length === 0}>
+                  {words.invite}
+                </Button>
+              </form>
+            )}
+            {errorAt('invite')}
+            {role === 'creator' && (
+              <HandOver words={words} accounts={heirs} disabled={busy} onSubmit={(event) => submitted(event, (id) => changeMeta('handOver', () => panelCalls.handOver(treeId, id), words.cannotInvite))} />
+            )}
+            {errorAt('handOver')}
+          </SurfaceBezel>
         </section>
 
         <section className="panel-section" aria-labelledby="panel-tree">
-          <h3 id="panel-tree">{words.thisTree}</h3>
-          {removing === null ? (
-            <LanguageTags
-              id="panel-languages"
-              languages={languages}
-              words={words}
-              removable={(index) => index > 0}
-              onAdd={(tag) => changeLanguages('add-language', tag)}
-              onRemove={setRemoving}
-              onMakeDefault={(tag) => changeLanguages('set-default-language', tag)}
-              error={error?.where === 'languages' ? error.text : undefined}
-              disabled={busy}
-            />
-          ) : (
-            <div className="panel-ask" data-removing={removing}>
-              <p>{words.confirmRemoveLanguage.replace('{language}', removing).replace('{count}', String(written[removing] ?? 0))}</p>
-              <div className="panel-actions">
-                <button type="button" className="admin-submit admin-submit--danger" disabled={busy} onClick={() => changeLanguages('remove-language', removing)}>
-                  {words.confirm}
-                </button>
-                <button type="button" className="admin-link" onClick={() => setRemoving(null)}>
-                  {words.cancel}
-                </button>
+          <h3 id="panel-tree" className="panel-section-title">
+            <SlidersHorizontal size={13} weight="light" aria-hidden="true" />
+            <span>{words.thisTree}</span>
+          </h3>
+          <SurfaceBezel variant="panel" className="w-full" innerClassName="space-y-3.5 p-3.5">
+            {removing === null ? (
+              <LanguageTags
+                id="panel-languages"
+                languages={languages}
+                words={words}
+                removable={(index) => index > 0}
+                onAdd={(tag) => changeLanguages('add-language', tag)}
+                onRemove={setRemoving}
+                onMakeDefault={(tag) => changeLanguages('set-default-language', tag)}
+                error={error?.where === 'languages' ? error.text : undefined}
+                disabled={busy}
+              />
+            ) : (
+              <div className="panel-ask" data-removing={removing}>
+                <p>{words.confirmRemoveLanguage.replace('{language}', removing).replace('{count}', String(written[removing] ?? 0))}</p>
+                <div className="panel-actions">
+                  <Button type="button" variant="danger" size="sm" className="admin-submit admin-submit--danger" disabled={busy} onClick={() => changeLanguages('remove-language', removing)}>
+                    {words.confirm}
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setRemoving(null)}>
+                    {words.cancel}
+                  </Button>
+                </div>
               </div>
-            </div>
-          )}
-          {tags}
-          <dl className="panel-facts">
-            <dt>{words.treeId}</dt>
-            <dd>
-              <code>{treeId}</code>
-            </dd>
-            {tree.published && (
-              <>
-                <dt>{words.publicLink}</dt>
-                <dd>
-                  <a href={effectivePublicHref} target="_blank" rel="noopener noreferrer">
-                    {effectivePublicHref}
-                  </a>
-                </dd>
-              </>
             )}
-          </dl>
-          {role === 'creator' && deleteControl}
+            {tags}
+            <dl className="panel-facts">
+              <dt>{words.treeId}</dt>
+              <dd>
+                <code>{treeId}</code>
+              </dd>
+              {tree.published && (
+                <>
+                  <dt>{words.publicLink}</dt>
+                  <dd>
+                    <a href={effectivePublicHref} target="_blank" rel="noopener noreferrer">
+                      {effectivePublicHref}
+                    </a>
+                  </dd>
+                </>
+              )}
+            </dl>
+            {role === 'creator' && deleteControl}
+          </SurfaceBezel>
           {panelLogo && panelLogoState ? (
             <PanelLogoSection
               treeId={treeId}
@@ -550,10 +511,15 @@ export function Panel({
 
         {role === 'administrator' && (
           <section className="panel-section" aria-labelledby="panel-administrator">
-            <h3 id="panel-administrator">{words.administrator}</h3>
-            <HandOver words={words} accounts={heirs} disabled={busy} onSubmit={(event) => submitted(event, (id) => changeMeta('admin', () => panelCalls.handOver(treeId, id), words.cannotInvite))} />
-            {errorAt('admin')}
-            {deleteControl}
+            <h3 id="panel-administrator" className="panel-section-title">
+              <ShieldCheck size={13} weight="light" aria-hidden="true" />
+              <span>{words.administrator}</span>
+            </h3>
+            <SurfaceBezel variant="panel" className="w-full" innerClassName="space-y-3 p-3.5">
+              <HandOver words={words} accounts={heirs} disabled={busy} onSubmit={(event) => submitted(event, (id) => changeMeta('admin', () => panelCalls.handOver(treeId, id), words.cannotInvite))} />
+              {errorAt('admin')}
+              {deleteControl}
+            </SurfaceBezel>
           </section>
         )}
       </div>
@@ -561,10 +527,6 @@ export function Panel({
   )
 }
 
-/**
- * A `<select>` of accounts by name (33.4). **[#196]** The name alone: no account's address, which
- * only its holder and the administrator see, and no two accounts share a name (38.5, 38.6).
- */
 function AccountSelect({ name, label, accounts, disabled }: { name: string; label: string; accounts: AccountAnswer[]; disabled: boolean }) {
   return (
     <select name="account" className="editor-select panel-select" aria-label={label} data-select={name} defaultValue="" disabled={disabled}>
@@ -580,7 +542,6 @@ function AccountSelect({ name, label, accounts, disabled }: { name: string; labe
   )
 }
 
-/** `handOver` with its select and button (33.4, 33.6): the creator's, and the administrator's. */
 function HandOver({
   words,
   accounts,
@@ -595,18 +556,13 @@ function HandOver({
   return (
     <form className="panel-form" onSubmit={onSubmit}>
       <AccountSelect name="hand-over" label={words.handOverTo} accounts={accounts} disabled={disabled} />
-      <button type="submit" className="admin-submit" disabled={disabled || accounts.length === 0}>
+      <Button type="submit" variant="primary" size="sm" className="admin-submit" disabled={disabled || accounts.length === 0}>
         {words.handOver}
-      </button>
+      </Button>
     </form>
   )
 }
 
-/**
- * **[#251]** `deleteTree` (33.5, 33.6): disabled with `unpublishFirst` while the Tree is published
- * (21.2's two steps), asking once in place (`confirmDeleteTree`), and a failure under it. The
- * creator's in "This Tree" and the administrator's in its section are this one control.
- */
 function DeleteTree({
   words,
   asking,
@@ -624,7 +580,6 @@ function DeleteTree({
   onAsk: () => void
   onCancel: () => void
   onConfirm: () => void
-  /** `requestFailed` after a refused or lost `DELETE`, drawn where the button stands. */
   error: ReactNode
 }) {
   return (
@@ -633,25 +588,27 @@ function DeleteTree({
         <div className="panel-ask">
           <p>{words.confirmDeleteTree}</p>
           <div className="panel-actions">
-            <button type="button" className="admin-submit admin-submit--danger" disabled={busy} onClick={onConfirm}>
+            <Button type="button" variant="danger" size="sm" className="admin-submit admin-submit--danger" disabled={busy} onClick={onConfirm}>
               {words.confirm}
-            </button>
-            <button type="button" className="admin-link" onClick={onCancel}>
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={onCancel}>
               {words.cancel}
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
         <div className="panel-actions">
-          <button
+          <Button
             type="button"
+            variant="danger"
+            size="sm"
             className="admin-submit admin-submit--danger"
             disabled={busy || published}
             aria-describedby={published ? 'panel-unpublish-first' : undefined}
             onClick={onAsk}
           >
             {words.deleteTree}
-          </button>
+          </Button>
           {published && (
             <span id="panel-unpublish-first" className="admin-row-login">
               {words.unpublishFirst}

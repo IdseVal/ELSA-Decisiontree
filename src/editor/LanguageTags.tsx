@@ -1,22 +1,9 @@
 'use client'
 
-/**
- * A Tree's languages as a row of tags with a field to add one (docs/specs/application.md
- * 27.1, 33.5; ADR-133-new-tree-form decision 1): the new-Tree form's, and **[#147]** the top
- * panel's "This Tree" section, which is "the same control". The first tag is the default
- * language (tree-format.md 3.3), marked `default`; every other tag offers `makeDefault`; a
- * cross removes a tag where the caller allows it. The tag grammar is checked here before a
- * tag is handed on; `en` and `nl`, the chrome's, are offered with one click. **[#181]** The
- * field is named, and says while it is empty, what it takes (`languageTag`): its button's word
- * named it before.
- *
- * The caller holds the list and decides what a click does: the form changes its own state,
- * the panel sends a write.
- */
+import { X } from '@phosphor-icons/react/dist/ssr/X'
 import { useState, type KeyboardEvent } from 'react'
 import { isLanguageTag } from '../tree/grammar.ts'
 
-/** The chrome words the control says. */
 export interface LanguageTagWords {
   languages: string
   addLanguage: string
@@ -27,7 +14,6 @@ export interface LanguageTagWords {
   languageTag: string
 }
 
-/** The two languages offered with one click: the chrome's (ADR-133-new-tree-form decision 1). */
 const OFFERED = ['en', 'nl']
 
 export function LanguageTags({
@@ -42,19 +28,14 @@ export function LanguageTags({
   error,
   disabled = false,
 }: {
-  /** The id of the group's label. */
   id: string
   languages: readonly string[]
   words: LanguageTagWords
-  /** Whether the tag at `index` has a remove cross. */
   removable: (index: number) => boolean
-  /** Called with a tag of the grammar that is not declared yet. */
   onAdd: (tag: string) => void
   onRemove: (tag: string) => void
   onMakeDefault: (tag: string) => void
-  /** The sentence under the control while nothing is refused. */
   note?: string
-  /** A refusal from the caller's request, shown in the note's place. */
   error?: string
   disabled?: boolean
 }) {
@@ -73,7 +54,6 @@ export function LanguageTags({
   }
 
   const addOnEnter = (event: KeyboardEvent<HTMLInputElement>): void => {
-    // Enter in the tag field adds the tag; it does not submit the form around it.
     if (event.key !== 'Enter') return
     event.preventDefault()
     add(tag)
@@ -100,12 +80,12 @@ export function LanguageTags({
             {removable(index) && (
               <button
                 type="button"
-                className="new-tree-remove"
+                className="new-tree-remove inline-flex items-center justify-center"
                 aria-label={`${words.removeLanguage} ${language}`}
                 disabled={disabled}
                 onClick={() => onRemove(language)}
               >
-                ×
+                <X size={13} weight="light" aria-hidden="true" />
               </button>
             )}
           </li>

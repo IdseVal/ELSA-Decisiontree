@@ -79,6 +79,7 @@ export function BubbleShape({
           aria-hidden="true"
           focusable="false"
         >
+          <path className="bubble-shape-halo" d={generated.path} vectorEffect="non-scaling-stroke" />
           <path className="bubble-shape-path" d={generated.path} vectorEffect="non-scaling-stroke" />
         </svg>
         {rim}
@@ -105,6 +106,7 @@ export function BubbleShape({
         aria-hidden="true"
         focusable="false"
       >
+        <path className="bubble-shape-halo" d={generated.path} vectorEffect="non-scaling-stroke" />
         <path className="bubble-shape-path" d={generated.path} vectorEffect="non-scaling-stroke" />
       </svg>
       {rim}
@@ -167,6 +169,7 @@ export function BubbleShapeMiniature({
           aria-hidden="true"
           focusable="false"
         >
+          <path className="bubble-shape-halo" d={generated.path} vectorEffect="non-scaling-stroke" />
           <path className="bubble-miniature-path" d={generated.path} vectorEffect="non-scaling-stroke" />
         </svg>
       ) : (

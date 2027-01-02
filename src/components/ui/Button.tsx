@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Slot } from 'radix-ui'
-import type { ComponentPropsWithoutRef, ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '../../lib/cn.ts'
 
 export const buttonVariants = cva(
@@ -36,7 +36,7 @@ export const buttonVariants = cva(
   },
 )
 
-export interface ButtonProps extends ComponentPropsWithoutRef<'button'>, VariantProps<typeof buttonVariants> {
+export interface ButtonProps extends ComponentProps<'button'>, VariantProps<typeof buttonVariants> {
   asChild?: boolean
   /** Optional nested circular icon island rendered flush at the trailing edge of the pill. */
   trailingIcon?: ReactNode
@@ -63,6 +63,7 @@ export function Button({
   return (
     <button
       type={type}
+      data-ui-button=""
       className={cn(buttonVariants({ variant, size }), trailingIcon ? 'pr-2' : undefined, className)}
       {...props}
     >

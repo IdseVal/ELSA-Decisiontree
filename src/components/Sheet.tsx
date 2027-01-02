@@ -19,6 +19,7 @@
  * focus to the control that opened it, a click outside closes it, and an Overlay moves the
  * focus to its cross when it opens (10.9).
  */
+import { X } from '@phosphor-icons/react/dist/ssr/X'
 import {
   useEffect,
   useImperativeHandle,
@@ -342,9 +343,7 @@ export function Sheet({
       <div ref={panelRef} className="sheet-panel spatial-hard-nowheel nodrag" data-editor-ui={editorUi ? '' : undefined}>
         {enhanced && cross && (
           <button type="button" className="sheet-close sheet-close--cross" onClick={close} aria-label={words.close}>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M3 3l10 10M13 3L3 13" />
-            </svg>
+            <X size={16} weight="light" aria-hidden="true" />
           </button>
         )}
         {items && (

@@ -11,6 +11,7 @@ import { LinkBreak } from '@phosphor-icons/react/dist/ssr/LinkBreak'
 import { MagnifyingGlass } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { PlusCircle } from '@phosphor-icons/react/dist/ssr/PlusCircle'
 import { User } from '@phosphor-icons/react/dist/ssr/User'
+import { WarningCircle } from '@phosphor-icons/react/dist/ssr/WarningCircle'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
@@ -880,7 +881,8 @@ export function RelationChooserSheet({
               ) : null}
 
               {error !== null ? (
-                <p className="admin-error structure-error" role="alert">
+                <p className="admin-error structure-error flex items-start gap-1.5 rounded-xl border border-elsa-danger/30 bg-elsa-wash-danger px-3 py-2 text-elsa-danger-read" role="alert">
+                  <WarningCircle size={14} weight="light" aria-hidden="true" className="mt-0.5 shrink-0" />
                   {error}
                 </p>
               ) : null}

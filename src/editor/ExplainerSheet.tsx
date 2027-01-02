@@ -1,19 +1,8 @@
 'use client'
 
-/**
- * The explainer Sheet (docs/specs/application.md 32.2, 32.4; ADR-133-explainers-in-the-editor
- * decisions 2 and 4): where one explainer's term and text are written, in every declared
- * language at once, because an explainer is one thing in every language. Titled by the term in
- * the page's language, or by the id while that is empty. One section per language in the
- * manifest's order, the page's first and open, each saying whether that language's description
- * marks the explainer (V-EXPLAINER); under them `unmark`.
- *
- * `unmark` takes the marks of this explainer out of the page's language's description and,
- * when no other language's description marks it either, removes the explainer and closes.
- *
- * Imports of `src/`: types, and nothing else (34.4).
- */
+import { BookOpen } from '@phosphor-icons/react/dist/ssr/BookOpen'
 import { useEffect, useRef } from 'react'
+import { Badge, Button } from '../components/ui/index.ts'
 import { useEditor } from './Editor.tsx'
 import { Field, type FieldWords } from './Field.tsx'
 import { marks, unmarked } from './Marker.tsx'
@@ -29,9 +18,7 @@ export function ExplainerSheet({
   onClose,
 }: {
   nodeId: string
-  /** The explainer's id: stable, so it names the explainer while its term changes (decision 5). */
   id: string
-  /** The draft's declared languages, in the manifest's order. */
   languages: readonly string[]
   onClose: () => void
 }) {
@@ -46,17 +33,11 @@ export function ExplainerSheet({
   const fieldWords: FieldWords = { characters: words.characters, lines: words.lines }
   const descriptionPath = `description.${lang}`
 
-  // The focus comes into the Sheet: to a field an operation named (the `text` of a term just
-  // marked, 32.1), else to the close button, so Escape and Tab start here. A term just marked
-  // opens the Sheet before the store answers add-explainer, and its field comes with the
-  // answer: until then the panel holds the focus, as the explanation typed at once would
-  // otherwise press `close` with its first space and be lost (#159).
   useEffect(() => {
     if (panel.current?.contains(document.activeElement)) return
     ;(explainer ? close.current : panel.current)?.focus()
   }, [])
 
-  // Escape closes the Sheet; an open explainer panel hears it first and takes the first one (10.8).
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onClose()
@@ -83,9 +64,12 @@ export function ExplainerSheet({
     <div className="editor-explainer">
       <div className="sheet-backdrop" onClick={onClose} />
       <div ref={panel} className="sheet-panel explainer-sheet" data-editor-ui="" tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="explainer-sheet-title">
-        <h2 id="explainer-sheet-title" lang={lang}>
-          {explainer?.term[lang]?.trim() || id}
-        </h2>
+        <div className="flex items-center gap-2.5 border-b border-elsa-rule-soft pb-2.5">
+          <BookOpen size={18} weight="light" aria-hidden="true" className="shrink-0 text-elsa-accent-secondary-read" />
+          <h2 id="explainer-sheet-title" lang={lang}>
+            {explainer?.term[lang]?.trim() || id}
+          </h2>
+        </div>
         {explainer &&
           order.map((language) => {
             const marked = marks(node!.description[language], id)
@@ -93,7 +77,9 @@ export function ExplainerSheet({
               <details key={language} className="explainer-language" open={language === lang || undefined} data-lang={language}>
                 <summary>
                   <span className="editor-tag">{language}</span>
-                  <span className={marked ? 'explainer-marked' : 'explainer-marked explainer-marked--not'}>{marked ? words.markedIn : words.notMarkedIn}</span>
+                  <Badge variant={marked ? 'secondary' : 'danger'} className={marked ? 'explainer-marked' : 'explainer-marked explainer-marked--not'}>
+                    {marked ? words.markedIn : words.notMarkedIn}
+                  </Badge>
                 </summary>
                 <label className="editor-row">
                   <span>{words.term}</span>
@@ -122,14 +108,19 @@ export function ExplainerSheet({
               </details>
             )
           })}
-        <div className="sheet-controls explainer-controls">
-          {/* A description write still on its way would be overwritten by an unmark read from the older text. */}
-          <button type="button" disabled={!explainer || api.readOnly || api.hasWrite(nodeId, descriptionPath)} onClick={unmark}>
+        <div className="sheet-controls explainer-controls pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!explainer || api.readOnly || api.hasWrite(nodeId, descriptionPath)}
+            onClick={unmark}
+          >
             {words.unmark}
-          </button>
-          <button ref={close} type="button" className="sheet-close" onClick={onClose}>
+          </Button>
+          <Button ref={close} type="button" variant="primary" size="sm" className="sheet-close" onClick={onClose}>
             {words.close}
-          </button>
+          </Button>
         </div>
       </div>
     </div>
