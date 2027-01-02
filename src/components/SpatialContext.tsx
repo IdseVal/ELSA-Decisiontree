@@ -4,6 +4,28 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 import { canonicalHref, type PageAddress } from '../url.ts'
 import type { CameraMode } from './spatial-wheel.ts'
 
+export interface CanvasViewportSize {
+  readonly width: number
+  readonly height: number
+  readonly windowHeight: number
+}
+
+export function measureSpatialStageViewport(): CanvasViewportSize | undefined {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return undefined
+  const mainRect = document.querySelector('main')?.getBoundingClientRect()
+  if (!mainRect || mainRect.width <= 0 || window.innerHeight <= 0) return undefined
+  const width = Math.round(mainRect.width)
+  const windowHeight = window.innerHeight
+  const headerH = document.querySelector('header')?.getBoundingClientRect().height ?? 0
+  const footerH = document.querySelector('footer')?.getBoundingClientRect().height ?? 0
+  const availableH = Math.round(windowHeight - headerH - footerH)
+  const height =
+    mainRect.height > 0 && mainRect.height <= windowHeight
+      ? Math.round(mainRect.height)
+      : Math.max(200, availableH > 0 ? availableH : windowHeight - 92)
+  return { width, height, windowHeight }
+}
+
 export interface SpatialNavigationValue {
   readonly address: PageAddress
   readonly canonicalHref: string

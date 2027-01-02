@@ -34,7 +34,12 @@ import {
 } from '../url.ts'
 import { verifyExternalTarget } from './cross-tree.ts'
 import { MinimumSizeNotice } from './minimum-size.tsx'
-import { SpatialNavigationProvider, useSpatialNavigation } from './SpatialContext.tsx'
+import {
+  measureSpatialStageViewport,
+  SpatialNavigationProvider,
+  useSpatialNavigation,
+  type CanvasViewportSize,
+} from './SpatialContext.tsx'
 import {
   SpatialTreeCanvas,
   type SpatialBackTarget,
@@ -235,6 +240,7 @@ export function SpatialNodeStage({
 }: SpatialNodeStageProps) {
   const nav = useSpatialNavigation()
   const [hydrated, setHydrated] = useState(false)
+  const [initialViewport, setInitialViewport] = useState<CanvasViewportSize | undefined>(undefined)
   const [address, setAddressState] = useState<PageAddress>(initialAddress)
   const [activePayload, setActivePayload] = useState<NodeDetailPayload>(initialNodePayload)
   const [openAside, setOpenAside] = useState<ExplanationNode | null>(initialOpenAside)
@@ -242,6 +248,7 @@ export function SpatialNodeStage({
   const [unavailableRefs, setUnavailableRefs] = useState<Set<string>>(() => new Set())
 
   useIsomorphicLayoutEffect(() => {
+    setInitialViewport(measureSpatialStageViewport())
     setHydrated(true)
   }, [])
 
@@ -459,6 +466,7 @@ export function SpatialNodeStage({
           lang={address.lang}
           activeNodeId={address.nodeId as NodeId}
           initialCameraMode={initialCameraMode}
+          initialViewport={initialViewport}
           editable={false}
           address={address}
           links={links}

@@ -317,4 +317,64 @@ describe('SpatialTreeCanvas', () => {
       mounted.cleanup()
     }
   })
+
+  test('centers focused initial node for non-1280 initialViewport on frame 0 (never hardcoded x=260)', () => {
+    const eightOptionNode: DraftNode = {
+      ...START_NODE,
+      options: Array.from({ length: 8 }, (_, idx) => ({
+        title: { en: `Option ${idx + 1}` },
+        target: `opt-${idx + 1}` as NodeId,
+      })),
+    }
+    const eightOptionTopology: GraphTopology = {
+      ...SAMPLE_TOPOLOGY,
+      nodes: SAMPLE_TOPOLOGY.nodes.map((node) =>
+        node.id === 'start'
+          ? {
+              ...node,
+              optionCount: 8,
+              options: eightOptionNode.options.map((opt, index) => ({
+                index,
+                target: opt.target,
+                title: opt.title,
+              })),
+            }
+          : node,
+      ),
+    }
+    const eightOptionPayload: NodeDetailPayload = {
+      ...SAMPLE_PAYLOAD,
+      node: eightOptionNode,
+    }
+
+    for (const { viewport, expectedX, expectedW } of [
+      { viewport: { width: 768, height: 920, windowHeight: 1024 }, expectedX: 12, expectedW: 744 },
+      { viewport: { width: 1000, height: 608, windowHeight: 700 }, expectedX: 120, expectedW: 760 },
+    ]) {
+      const mounted = mountCanvas(
+        <SpatialTreeCanvas
+          topology={eightOptionTopology}
+          initialNodePayload={eightOptionPayload}
+          lang="en"
+          activeNodeId={'start' as NodeId}
+          initialCameraMode="focused"
+          initialViewport={viewport}
+          address={SAMPLE_ADDRESS}
+          onActiveNodeChange={() => {}}
+          onExternalTargetSelect={async () => {}}
+        />,
+      )
+      try {
+        const flowNode = document.querySelector<HTMLElement>('.react-flow__node[data-id="start"]')!
+        expect(flowNode).not.toBeNull()
+        const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(flowNode.style.transform)
+        expect(match).not.toBeNull()
+        expect(Number(match![1])).toBe(expectedX)
+        const wrap = flowNode.querySelector<HTMLElement>('[data-focused-node="true"]')!
+        expect(wrap.style.width).toBe(`${expectedW}px`)
+      } finally {
+        mounted.cleanup()
+      }
+    }
+  })
 })

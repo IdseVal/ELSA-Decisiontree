@@ -27,6 +27,7 @@ import {
   useEdgesState,
   useInternalNode,
   useNodesState,
+  useOptionsStore,
   useReactFlow,
   type Edge,
   type EdgeProps,
@@ -100,6 +101,7 @@ import { Carousel } from './Carousel.tsx'
 import { externalThemeVars } from './cross-tree.ts'
 import { RelationTray, type RelationTrayItem } from './RelationTray.tsx'
 import { Sheet } from './Sheet.tsx'
+import type { CanvasViewportSize } from './SpatialContext.tsx'
 import {
   nextCameraMode,
   shouldScrollCaptureWheel,
@@ -123,6 +125,7 @@ export interface SpatialTreeCanvasProps {
   lang: string
   activeNodeId: NodeId
   initialCameraMode?: CameraMode
+  initialViewport?: CanvasViewportSize
   editable?: boolean
   deferLinkNavigation?: boolean
   address: PageAddress
@@ -302,7 +305,62 @@ function radialAnchorOnEllipse(
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
-const DEFAULT_INITIAL_VIEWPORT = { width: 1280, height: 548, windowHeight: 640 } as const
+const DEFAULT_INITIAL_VIEWPORT: CanvasViewportSize = { width: 1280, height: 548, windowHeight: 640 }
+
+function computeActiveNodeLayout(
+  viewport: CanvasViewportSize,
+  topology: GraphTopology,
+  nodePayload: NodeDetailPayload,
+  activeNodeId: NodeId,
+  lang: string,
+  editMode: EditMode | undefined,
+  startAgainTarget: { href: string; title: string } | null | undefined,
+) {
+  const activeNode = nodePayload.node.id === activeNodeId ? nodePayload.node : null
+  const optionCount = activeNode
+    ? activeNode.options.filter((option, index) => {
+        if (editMode !== undefined) return true
+        return shown(option.title, lang, `${activeNodeId}.options[${index}].title`, false).value !== ''
+      }).length
+    : (topology.nodes.find((n) => n.id === activeNodeId)?.optionCount ?? 0)
+  const sideAdd = activeNode ? (editMode?.slots.sideAdd?.(activeNode) ?? null) : null
+  const hasSideBubbles = optionCount > 0 || sideAdd !== null
+  const sideAddBelow =
+    viewport.width < 792 && viewport.windowHeight > 743 && optionCount === 0 && sideAdd !== null
+  const answerRows = (() => {
+    if (!activeNode) return 1
+    const has = linksOf(activeNode)
+    const structureCount = editMode?.slots.structure?.(activeNode).length ?? 0
+    const count =
+      has.terminal !== undefined
+        ? startAgainTarget
+          ? 1
+          : 0
+        : has.relations.length + structureCount
+    if (count <= 0) return 0
+    if (count <= 2) return 1
+    return 2
+  })()
+  const collapsedMode = optionsCollapsedMode(viewport.width, viewport.windowHeight, optionCount)
+  const focusedBox = computeFocusedBox(
+    viewport.width,
+    viewport.height,
+    viewport.windowHeight,
+    hasSideBubbles && collapsedMode === 'none',
+    collapsedMode === 'below',
+    sideAddBelow,
+    answerRows,
+  )
+  return {
+    optionCount,
+    sideAdd,
+    hasSideBubbles,
+    sideAddBelow,
+    answerRows,
+    collapsedMode,
+    focusedBox,
+  }
+}
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
@@ -1879,6 +1937,7 @@ function SpatialTreeCanvasInner({
   lang,
   activeNodeId,
   initialCameraMode = 'focused',
+  initialViewport,
   editable = false,
   deferLinkNavigation = false,
   address,
@@ -1906,6 +1965,7 @@ function SpatialTreeCanvasInner({
     SpatialFlowNode,
     SpatialRelationFlowEdge
   >()
+  const panZoom = useOptionsStore((state) => state.panZoom)
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const searchContainerRef = useRef<HTMLDivElement | null>(null)
@@ -1916,15 +1976,14 @@ function SpatialTreeCanvasInner({
   const cameraModeRef = useRef<CameraMode>(initialCameraMode)
   const programmaticCameraUntilRef = useRef(0)
 
-  const [viewportSize, setViewportSize] = useState<{
-    width: number
-    height: number
-    windowHeight: number
-  }>(() => ({
-    width: DEFAULT_INITIAL_VIEWPORT.width,
-    height: DEFAULT_INITIAL_VIEWPORT.height,
-    windowHeight: DEFAULT_INITIAL_VIEWPORT.windowHeight,
-  }))
+  const [viewportSize, setViewportSize] = useState<CanvasViewportSize>(() => {
+    const initial = initialViewport ?? DEFAULT_INITIAL_VIEWPORT
+    return {
+      width: initial.width,
+      height: initial.height,
+      windowHeight: initial.windowHeight,
+    }
+  })
   const [cameraMode, setCameraModeState] = useState<CameraMode>(initialCameraMode)
   const [canvasReady, setCanvasReady] = useState(true)
   const [hasEnteredOverview, setHasEnteredOverview] = useState(initialCameraMode === 'overview')
@@ -1997,75 +2056,23 @@ function SpatialTreeCanvasInner({
     }
   }, [])
 
-  const activeOptionCount = useMemo(() => {
-    const activeNode =
-      initialNodePayload.node.id === activeNodeId ? initialNodePayload.node : null
-    if (activeNode) {
-      return activeNode.options.filter((option, index) => {
-        if (editMode !== undefined) return true
-        return shown(option.title, lang, `${activeNodeId}.options[${index}].title`, false).value !== ''
-      }).length
-    }
-    const topoNode = topology.nodes.find((n) => n.id === activeNodeId)
-    return topoNode?.optionCount ?? 0
-  }, [initialNodePayload.node, activeNodeId, editMode, lang, topology.nodes])
-
-  const activeSideAdd = useMemo(() => {
-    const activeNode =
-      initialNodePayload.node.id === activeNodeId ? initialNodePayload.node : null
-    return activeNode ? (editMode?.slots.sideAdd?.(activeNode) ?? null) : null
-  }, [initialNodePayload.node, activeNodeId, editMode])
-
-  const activeHasSideBubbles = activeOptionCount > 0 || activeSideAdd !== null
-
-  const activeSideAddBelow =
-    viewportSize.width < 792 &&
-    viewportSize.windowHeight > 743 &&
-    activeOptionCount === 0 &&
-    activeSideAdd !== null
-
-  const activeAnswerRows = useMemo(() => {
-    const activeNode =
-      initialNodePayload.node.id === activeNodeId ? initialNodePayload.node : null
-    if (!activeNode) return 1
-    const has = linksOf(activeNode)
-    const structureCount = editMode?.slots.structure?.(activeNode).length ?? 0
-    const count =
-      has.terminal !== undefined
-        ? startAgainTarget
-          ? 1
-          : 0
-        : has.relations.length + structureCount
-    if (count <= 0) return 0
-    if (count <= 2) return 1
-    return 2
-  }, [initialNodePayload.node, activeNodeId, editMode, startAgainTarget])
-
-  const activeCollapsedMode = useMemo(
-    () => optionsCollapsedMode(viewportSize.width, viewportSize.windowHeight, activeOptionCount),
-    [viewportSize.width, viewportSize.windowHeight, activeOptionCount],
-  )
-
-  const focusedBox = useMemo(
+  const {
+    sideAdd: activeSideAdd,
+    sideAddBelow: activeSideAddBelow,
+    collapsedMode: activeCollapsedMode,
+    focusedBox,
+  } = useMemo(
     () =>
-      computeFocusedBox(
-        viewportSize.width,
-        viewportSize.height,
-        viewportSize.windowHeight,
-        activeHasSideBubbles && activeCollapsedMode === 'none',
-        activeCollapsedMode === 'below',
-        activeSideAddBelow,
-        activeAnswerRows,
+      computeActiveNodeLayout(
+        viewportSize,
+        topology,
+        initialNodePayload,
+        activeNodeId,
+        lang,
+        editMode,
+        startAgainTarget,
       ),
-    [
-      viewportSize.width,
-      viewportSize.height,
-      viewportSize.windowHeight,
-      activeHasSideBubbles,
-      activeCollapsedMode,
-      activeSideAddBelow,
-      activeAnswerRows,
-    ],
+    [viewportSize, topology, initialNodePayload, activeNodeId, lang, editMode, startAgainTarget],
   )
 
   const focusedZoom = 1
@@ -2568,27 +2575,67 @@ function SpatialTreeCanvasInner({
   activeNodeIdRef.current = activeNodeId
   const focusNodeCameraRef = useRef(focusNodeCamera)
   focusNodeCameraRef.current = focusNodeCamera
+  const fitOverviewCameraRef = useRef(fitOverviewCamera)
+  fitOverviewCameraRef.current = fitOverviewCamera
 
-  const prevResizeViewportRef = useRef({
-    width: viewportSize.width,
-    height: viewportSize.height,
-    windowHeight: viewportSize.windowHeight,
-  })
+  const lastSyncedViewportRef = useRef<CanvasViewportSize | null>(null)
 
-  const handleInit = useCallback(() => {
-    initializedRef.current = true
-    prevResizeViewportRef.current = {
+  useIsomorphicLayoutEffect(() => {
+    if (!panZoom) return
+    if (!initializedRef.current) {
+      initializedRef.current = true
+      lastSyncedViewportRef.current = {
+        width: viewportSize.width,
+        height: viewportSize.height,
+        windowHeight: viewportSize.windowHeight,
+      }
+      setCanvasReady(true)
+      if (initialCameraMode === 'overview') {
+        fitOverviewCameraRef.current(false)
+      } else {
+        focusNodeCameraRef.current(activeNodeIdRef.current, false)
+      }
+      return
+    }
+    const prev = lastSyncedViewportRef.current
+    if (
+      prev &&
+      prev.width === viewportSize.width &&
+      prev.height === viewportSize.height &&
+      prev.windowHeight === viewportSize.windowHeight
+    ) {
+      return
+    }
+    lastSyncedViewportRef.current = {
       width: viewportSize.width,
       height: viewportSize.height,
       windowHeight: viewportSize.windowHeight,
     }
-    setCanvasReady(true)
-    if (initialCameraMode === 'overview') {
-      fitOverviewCamera(false)
-    } else {
-      focusNodeCamera(activeNodeId, false)
+    if (cameraModeRef.current === 'focused') {
+      focusNodeCameraRef.current(activeNodeIdRef.current, false)
     }
-  }, [initialCameraMode, fitOverviewCamera, focusNodeCamera, activeNodeId, viewportSize.width, viewportSize.height, viewportSize.windowHeight])
+  }, [panZoom, initialCameraMode, viewportSize.width, viewportSize.height, viewportSize.windowHeight])
+
+  const handleInit = useCallback(() => {
+    if (!initializedRef.current) {
+      initializedRef.current = true
+      lastSyncedViewportRef.current = {
+        width: viewportSize.width,
+        height: viewportSize.height,
+        windowHeight: viewportSize.windowHeight,
+      }
+      setCanvasReady(true)
+      if (initialCameraMode === 'overview') {
+        fitOverviewCameraRef.current(false)
+      } else {
+        focusNodeCameraRef.current(activeNodeIdRef.current, false)
+      }
+      return
+    }
+    if (initialCameraMode === 'overview' && cameraModeRef.current === 'overview') {
+      fitOverviewCameraRef.current(false)
+    }
+  }, [initialCameraMode, viewportSize.width, viewportSize.height, viewportSize.windowHeight])
 
   useEffect(() => {
     if (!initializedRef.current) return
@@ -2596,26 +2643,6 @@ function SpatialTreeCanvasInner({
     prevActiveRef.current = activeNodeId
     focusNodeCamera(activeNodeId, true)
   }, [activeNodeId, focusNodeCamera])
-
-  useEffect(() => {
-    const prev = prevResizeViewportRef.current
-    if (
-      prev.width === viewportSize.width &&
-      prev.height === viewportSize.height &&
-      prev.windowHeight === viewportSize.windowHeight
-    ) {
-      return
-    }
-    prevResizeViewportRef.current = {
-      width: viewportSize.width,
-      height: viewportSize.height,
-      windowHeight: viewportSize.windowHeight,
-    }
-    if (!initializedRef.current) return
-    if (cameraModeRef.current === 'focused') {
-      focusNodeCameraRef.current(activeNodeIdRef.current, false)
-    }
-  }, [viewportSize.width, viewportSize.height, viewportSize.windowHeight])
 
   const handleMove: OnMove = useCallback(
     (_event, viewport) => {
@@ -3070,6 +3097,7 @@ function HudIconButton({
 }
 
 export function SpatialTreeCanvas(props: SpatialTreeCanvasProps) {
+  const initialViewport = props.initialViewport ?? DEFAULT_INITIAL_VIEWPORT
   const { seedNodes, originOffset } = useMemo<{
     seedNodes: SpatialFlowNode[]
     originOffset: Point2D
@@ -3088,16 +3116,19 @@ export function SpatialTreeCanvas(props: SpatialTreeCanvasProps) {
     const ui = chrome(props.lang)
     const uiLang = chromeLang(props.lang)
     const titleShown = shown(localNode.title, props.lang, `${localNode.id}.title`, Boolean(props.editable))
-    const box = computeFocusedBox(
-      DEFAULT_INITIAL_VIEWPORT.width,
-      DEFAULT_INITIAL_VIEWPORT.height,
-      DEFAULT_INITIAL_VIEWPORT.windowHeight,
-      localNode.optionCount > 0 || Boolean(props.editable),
+    const { focusedBox: box } = computeActiveNodeLayout(
+      initialViewport,
+      props.topology,
+      props.initialNodePayload,
+      props.activeNodeId,
+      props.lang,
+      props.editMode,
+      props.startAgainTarget,
     )
     const rawX = Math.round(activeItem.x * SPATIAL_WORLD_SCALE)
     const rawY = Math.round(activeItem.y * SPATIAL_WORLD_SCALE)
     const offset: Point2D = {
-      x: Math.round(DEFAULT_INITIAL_VIEWPORT.width / 2 - (rawX + box.width / 2)),
+      x: Math.round(initialViewport.width / 2 - (rawX + box.width / 2)),
       y: Math.round(box.topBand - rawY),
     }
     return {
@@ -3149,10 +3180,14 @@ export function SpatialTreeCanvas(props: SpatialTreeCanvasProps) {
   }, [
     props.initialCameraMode,
     props.topology,
+    props.initialNodePayload,
     props.activeNodeId,
     props.lang,
     props.editable,
+    props.editMode,
+    props.startAgainTarget,
     props.links,
+    initialViewport,
   ])
 
   const stableOriginOffsetRef = useRef<Point2D>(originOffset)
@@ -3160,8 +3195,8 @@ export function SpatialTreeCanvas(props: SpatialTreeCanvasProps) {
   return (
     <ReactFlowProvider
       initialNodes={seedNodes}
-      initialWidth={DEFAULT_INITIAL_VIEWPORT.width}
-      initialHeight={DEFAULT_INITIAL_VIEWPORT.height}
+      initialWidth={initialViewport.width}
+      initialHeight={initialViewport.height}
     >
       <SpatialTreeCanvasInner {...props} originOffset={stableOriginOffsetRef.current} />
     </ReactFlowProvider>

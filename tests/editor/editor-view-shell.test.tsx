@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorSpatialProvider, EditorSpatialStage } from '../../src/admin/EditorSpatialCanvas.tsx'
 import { editorWords } from '../../src/admin/slots.tsx'
@@ -259,5 +260,63 @@ describe('EditorSpatialStage (Unified Editor Spatial Canvas, autosave flush, and
       url: '/admin/api/trees/demo/nodes/step-2',
       body: { path: 'position', value: { x: 320, y: 180 } },
     })
+  })
+
+  test('renders SSR TreeView fallback before hydration and passes measured initialViewport to SpatialTreeCanvas on mount', async () => {
+    const initialAddress = {
+      treeId: 'demo',
+      trail: [],
+      nodeId: 'start',
+      lang: 'en',
+      defaultLang: 'en',
+    }
+    const element = (
+      <Editor
+        treeId="demo"
+        lang="en"
+        languages={['en']}
+        words={editorWords(ui)}
+        loginWords={loginWords}
+        adminHref="/admin"
+        nodes={{ start: startNode }}
+        violations={[]}
+        tree={{ advisory: 0, published: false, servable: false }}
+      >
+        <EditorSpatialProvider initialAddress={initialAddress} initialCameraMode="focused">
+          <EditorSpatialStage
+            initialTopology={sampleTopology}
+            initialNodePayload={initialPayload}
+            initialAddress={initialAddress}
+            initialCameraMode="focused"
+            initialSharedTargets={[]}
+          >
+            <div data-ssr-tree-fallback="">SSR Fallback</div>
+          </EditorSpatialStage>
+        </EditorSpatialProvider>
+      </Editor>
+    )
+
+    const ssrHtml = renderToStaticMarkup(element)
+    expect(ssrHtml).toContain('data-ssr-tree-fallback')
+    expect(ssrHtml).not.toContain('data-mock-spatial-canvas')
+
+    const main = document.createElement('main')
+    main.getBoundingClientRect = () =>
+      ({ width: 768, height: 920, top: 76, left: 0, right: 768, bottom: 996, x: 0, y: 76, toJSON: () => ({}) }) as DOMRect
+    document.body.appendChild(main)
+    Object.defineProperty(window, 'innerHeight', { value: 1024, configurable: true })
+
+    try {
+      await act(async () => {
+        root.render(element)
+      })
+      expect(latestCanvasProps.current?.initialViewport).toEqual({
+        width: 768,
+        height: 920,
+        windowHeight: 1024,
+      })
+    } finally {
+      main.remove()
+    }
   })
 })

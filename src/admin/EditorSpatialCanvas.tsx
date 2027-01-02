@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -10,7 +11,12 @@ import {
 } from 'react'
 import { verifyExternalTarget } from '../components/cross-tree.ts'
 import { MinimumSizeNotice } from '../components/minimum-size.tsx'
-import { SpatialNavigationProvider, useSpatialNavigation } from '../components/SpatialContext.tsx'
+import {
+  measureSpatialStageViewport,
+  SpatialNavigationProvider,
+  useSpatialNavigation,
+  type CanvasViewportSize,
+} from '../components/SpatialContext.tsx'
 import {
   SpatialTreeCanvas,
   type CanvasNodePeer,
@@ -84,6 +90,8 @@ function parseEditorLocation(
   }
 }
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
 export function EditorSpatialStage({
   initialTopology,
   initialNodePayload,
@@ -96,12 +104,19 @@ export function EditorSpatialStage({
 }: EditorSpatialStageProps) {
   const api = useEditor()
   const nav = useSpatialNavigation()
+  const [hydrated, setHydrated] = useState(false)
+  const [initialViewport, setInitialViewport] = useState<CanvasViewportSize | undefined>(undefined)
   const [topology, setTopology] = useState<GraphTopology>(initialTopology)
   const [address, setAddressState] = useState<PageAddress>(initialAddress)
   const [activePayload, setActivePayload] = useState<NodeDetailPayload>(initialNodePayload)
   const [openAside, setOpenAside] = useState<ExplanationNode | null>(initialOpenAside)
   const [openAsideUnbuttoned, setOpenAsideUnbuttoned] = useState<boolean>(initialOpenAsideUnbuttoned)
   const [unavailableRefs, setUnavailableRefs] = useState<Set<string>>(() => new Set())
+
+  useIsomorphicLayoutEffect(() => {
+    setInitialViewport(measureSpatialStageViewport())
+    setHydrated(true)
+  }, [])
 
   const switchingRef = useRef(false)
   const verifyingRef = useRef(false)
@@ -439,7 +454,7 @@ export function EditorSpatialStage({
     [address.lang, api],
   )
 
-  if (!nodeInTopology) {
+  if (!nodeInTopology || !hydrated) {
     return <>{children}</>
   }
 
@@ -457,6 +472,7 @@ export function EditorSpatialStage({
           lang={address.lang}
           activeNodeId={address.nodeId as NodeId}
           initialCameraMode={initialCameraMode}
+          initialViewport={initialViewport}
           editable={!api.readOnly}
           deferLinkNavigation={api.isRetrying}
           address={address}
