@@ -28,7 +28,9 @@
  * resize of the window does. The scroll that brings a focused term into view is not one
  * (`onBoxScroll`).
  */
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
+
+const emptySubscribe = () => () => {}
 
 /** The panel open in the document, of whichever text: opening another closes it. */
 let openPanel: HTMLElement | null = null
@@ -272,11 +274,10 @@ export function Explainer({
 }) {
   // Until the script runs the stylesheet opens the panels (section 14); once it does, the
   // attribute hands them to the handlers below and the CSS-only rules stand down.
-  const [enhanced, setEnhanced] = useState(false)
+  const enhanced = useSyncExternalStore(emptySubscribe, () => true, () => false)
+  const markup = useMemo(() => ({ __html: html }), [html])
   const element = useRef<HTMLDivElement>(null)
   const panels = usePanelTriggers('.term', element)
-
-  useEffect(() => setEnhanced(true), [])
 
   const termAt = (target: EventTarget): Element | null => (target instanceof Element ? target.closest('.term') : null)
 
@@ -318,7 +319,7 @@ export function Explainer({
       onKeyDown={onKeyDown}
       onFocus={panels.onFocus}
       onBlur={panels.onBlur}
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={markup}
     />
   )
 }

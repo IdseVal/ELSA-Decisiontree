@@ -61,6 +61,7 @@ import type { Change } from './writes.ts'
 /** The rim is 60 pixels wide, the outline included (10.1); the pill and the tags fit in it. */
 const RIM_WIDTH = 60
 const emptySubscribe = () => () => {}
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 /** The chrome words a field says; strings, because a client component takes no module. */
 export interface FieldWords {
@@ -192,7 +193,7 @@ export function Field({
 
   // A marked term asks for its Sheet with a DOM event from inside the rendered text (32.3).
   const { openExplainer } = api
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const element = root.current
     if (!termEvent || !element) return
     const onTerm = (event: Event): void => {
@@ -212,7 +213,7 @@ export function Field({
     lang === null ? [] : others.filter((other) => (valueAt(api.nodes[nodeId], path, other.lang) ?? '').trim() === '')
 
   // The rim follows the field: on focus, on every keystroke (a wrapped title grows) and on resize.
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!focused || limit === null) {
       setRim(null)
       return
@@ -300,13 +301,13 @@ export function Field({
 
   if (select) {
     return (
-      <span ref={root} className={state} data-field={key} onClick={onClick}>
+      <span ref={root} className={state} data-field={hydrated ? key : undefined} onClick={onClick}>
         <FieldPresenceBadge nodeId={nodeId} keyPath={keyPath} />
         <select
           className="editor-select"
           value={text}
           aria-label={label}
-          disabled={api.readOnly}
+          disabled={api.readOnly || !hydrated}
           onFocus={onFocus}
           onBlur={onBlur}
           onChange={(event: ChangeEvent<HTMLSelectElement>) => {
@@ -357,7 +358,7 @@ export function Field({
 
   return (
     <>
-      <span ref={root} className={state} data-field={key} data-over={over || undefined} onClick={onClick}>
+      <span ref={root} className={state} data-field={hydrated ? key : undefined} data-over={over || undefined} onClick={onClick}>
         <FieldPresenceBadge nodeId={nodeId} keyPath={keyPath} />
         {editing ? (
           // The grid and the mirror in `data-value` make the box taller than its lines (28.4) for a
@@ -394,7 +395,7 @@ export function Field({
             className="editor-rendered"
             data-description-box=""
             data-scroll-body="true"
-            tabIndex={api.readOnly ? -1 : 0}
+            tabIndex={api.readOnly || !hydrated ? -1 : 0}
             // A term inside takes the focus for its panel (10.8); only the region itself opens the source.
             onFocus={(event) => {
               if (event.target === event.currentTarget) setFocused(true)
@@ -586,11 +587,12 @@ export function Operation({
   focusPath?: string
 }) {
   const api = useEditor()
+  const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
   return (
     <button
       type="button"
       className={className}
-      disabled={api.readOnly}
+      disabled={api.readOnly || !hydrated}
       onClick={() => api.operate(nodeId, change, focusPath === undefined ? undefined : keyOf(nodeId, focusPath))}
     >
       {label}

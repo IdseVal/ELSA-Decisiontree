@@ -35,10 +35,13 @@ import {
 import { verifyExternalTarget } from './cross-tree.ts'
 import { MinimumSizeNotice } from './minimum-size.tsx'
 import {
+  captureHydrationFocus,
   measureSpatialStageViewport,
+  restoreHydrationFocus,
   SpatialNavigationProvider,
   useSpatialNavigation,
   type CanvasViewportSize,
+  type HydrationFocusTarget,
 } from './SpatialContext.tsx'
 import {
   SpatialTreeCanvas,
@@ -246,11 +249,27 @@ export function SpatialNodeStage({
   const [openAside, setOpenAside] = useState<ExplanationNode | null>(initialOpenAside)
   const [openAsideUnbuttoned, setOpenAsideUnbuttoned] = useState<boolean>(initialOpenAsideUnbuttoned)
   const [unavailableRefs, setUnavailableRefs] = useState<Set<string>>(() => new Set())
+  const hydrationFocusRef = useRef<HydrationFocusTarget | null>(null)
 
   useIsomorphicLayoutEffect(() => {
+    hydrationFocusRef.current = captureHydrationFocus()
     setInitialViewport(measureSpatialStageViewport())
     setHydrated(true)
   }, [])
+
+  useIsomorphicLayoutEffect(() => {
+    if (!hydrated || hydrationFocusRef.current === null) return
+    if (restoreHydrationFocus(hydrationFocusRef.current)) {
+      hydrationFocusRef.current = null
+    }
+  }, [hydrated])
+
+  useEffect(() => {
+    if (!hydrated || hydrationFocusRef.current === null) return
+    const target = hydrationFocusRef.current
+    hydrationFocusRef.current = null
+    restoreHydrationFocus(target)
+  }, [hydrated])
 
   const cacheRef = useRef<Map<string, NodeDetailPayload>>(
     new Map([[initialNodePayload.node.id, initialNodePayload]]),

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { createRoot } from 'react-dom/client'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { createRoot, hydrateRoot } from 'react-dom/client'
+import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorSpatialProvider, EditorSpatialStage } from '../../src/admin/EditorSpatialCanvas.tsx'
 import { editorWords } from '../../src/admin/slots.tsx'
@@ -20,10 +20,14 @@ vi.mock('../../src/components/SpatialTreeCanvas.tsx', () => ({
     latestCanvasProps.current = props
     return (
       <div
+        data-spatial-canvas=""
         data-mock-spatial-canvas=""
         data-editable={String(props.editable)}
         data-active-node={String(props.activeNodeId)}
       >
+        <span className="term" tabIndex={0} aria-describedby="e-provider">
+          provider
+        </span>
         <button
           type="button"
           data-mock-drag=""
@@ -316,6 +320,72 @@ describe('EditorSpatialStage (Unified Editor Spatial Canvas, autosave flush, and
         windowHeight: 1024,
       })
     } finally {
+      main.remove()
+    }
+  })
+
+  test('preserves focus on an interactive element across SSR TreeView fallback to SpatialTreeCanvas hydration', async () => {
+    const initialAddress = {
+      treeId: 'demo',
+      trail: [],
+      nodeId: 'start',
+      lang: 'en',
+      defaultLang: 'en',
+    }
+    const element = (
+      <Editor
+        treeId="demo"
+        lang="en"
+        languages={['en']}
+        words={editorWords(ui)}
+        loginWords={loginWords}
+        adminHref="/admin"
+        nodes={{ start: startNode }}
+        violations={[]}
+        tree={{ advisory: 0, published: false, servable: false }}
+      >
+        <EditorSpatialProvider initialAddress={initialAddress} initialCameraMode="focused">
+          <EditorSpatialStage
+            initialTopology={sampleTopology}
+            initialNodePayload={initialPayload}
+            initialAddress={initialAddress}
+            initialCameraMode="focused"
+            initialSharedTargets={[]}
+          >
+            <div className="tree-frame">
+              <article className="bubble" data-node="start">
+                <span className="term" tabIndex={0} aria-describedby="e-provider">
+                  provider
+                </span>
+              </article>
+            </div>
+          </EditorSpatialStage>
+        </EditorSpatialProvider>
+      </Editor>
+    )
+
+    const main = document.createElement('main')
+    main.getBoundingClientRect = () =>
+      ({ width: 1280, height: 548, top: 64, left: 0, right: 1280, bottom: 612, x: 0, y: 64, toJSON: () => ({}) }) as DOMRect
+    const host = document.createElement('div')
+    main.appendChild(host)
+    document.body.appendChild(main)
+    host.innerHTML = renderToString(element)
+    const ssrTerm = host.querySelector<HTMLElement>('.term')!
+    ssrTerm.focus()
+    expect(document.activeElement).toBe(ssrTerm)
+
+    let hydratedRoot: ReturnType<typeof hydrateRoot> | null = null
+    try {
+      await act(async () => {
+        hydratedRoot = hydrateRoot(host, element)
+      })
+      const canvasTerm = host.querySelector<HTMLElement>('[data-spatial-canvas] .term')
+      expect(canvasTerm).not.toBeNull()
+      expect(canvasTerm).not.toBe(ssrTerm)
+      expect(document.activeElement).toBe(canvasTerm)
+    } finally {
+      if (hydratedRoot) act(() => hydratedRoot!.unmount())
       main.remove()
     }
   })

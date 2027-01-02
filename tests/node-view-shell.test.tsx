@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, test, vi } from 'vitest'
 import { SpatialNodeProvider, SpatialNodeStage } from '../src/components/NodeViewShell.tsx'
 import type { DraftNode, GraphTopology, LanguageTag, NodeDetailPayload, NodeId, TreeId } from '../src/tree/types.ts'
 
 function setupShims(): void {
+  ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
   if (typeof globalThis.ResizeObserver === 'undefined') {
     Object.defineProperty(globalThis, 'ResizeObserver', {
       value: class ResizeObserver {
@@ -615,6 +617,78 @@ describe('SpatialNodeStage (Unified Spatial Canvas)', () => {
       }
     } finally {
       vi.unstubAllGlobals()
+      document.body.innerHTML = ''
+    }
+  })
+
+  test('preserves focus on an interactive element across SSR TreeView fallback to SpatialTreeCanvas hydration', async () => {
+    setupShims()
+    const main = document.createElement('main')
+    main.getBoundingClientRect = () =>
+      ({ width: 1280, height: 548, top: 64, left: 0, right: 1280, bottom: 612, x: 0, y: 64, toJSON: () => ({}) }) as DOMRect
+    document.body.appendChild(main)
+    const host = document.createElement('div')
+    main.appendChild(host)
+    window.history.replaceState(null, '', '/demo/start')
+
+    const startWithTerm: DraftNode = {
+      ...START_NODE,
+      description: { en: 'Check [provider](#provider) rules.', nl: 'Controleer regels.' },
+      explainers: [{ id: 'provider', term: { en: 'provider' }, text: { en: 'An AI provider.' } }],
+    }
+    const payloadWithTerm: NodeDetailPayload = {
+      ...INITIAL_PAYLOAD,
+      node: startWithTerm,
+    }
+    const initialAddress = {
+      treeId: 'demo',
+      trail: [],
+      nodeId: 'start',
+      lang: 'en',
+      defaultLang: 'en',
+    }
+    const tree = (
+      <SpatialNodeProvider initialAddress={initialAddress} initialCameraMode="focused">
+        <SpatialNodeStage
+          topology={MINI_TOPOLOGY}
+          initialNodePayload={payloadWithTerm}
+          initialAddress={initialAddress}
+          initialCameraMode="focused"
+        >
+          <div className="tree-frame">
+            <article className="bubble" data-node="start">
+              <div className="prose">
+                <p>
+                  <span className="term" tabIndex={0} aria-describedby="e-provider">
+                    provider
+                  </span>
+                </p>
+              </div>
+              <a className="answer answer--next" href="/demo/start/next">
+                Go next
+              </a>
+            </article>
+          </div>
+        </SpatialNodeStage>
+      </SpatialNodeProvider>
+    )
+
+    host.innerHTML = renderToString(tree)
+    const ssrTerm = host.querySelector<HTMLElement>('.term')!
+    ssrTerm.focus()
+    expect(document.activeElement).toBe(ssrTerm)
+
+    let hydratedRoot: ReturnType<typeof hydrateRoot> | null = null
+    try {
+      await act(async () => {
+        hydratedRoot = hydrateRoot(host, tree)
+      })
+      const canvasTerm = host.querySelector<HTMLElement>('[data-spatial-canvas] .term')
+      expect(canvasTerm).not.toBeNull()
+      expect(canvasTerm).not.toBe(ssrTerm)
+      expect(document.activeElement).toBe(canvasTerm)
+    } finally {
+      if (hydratedRoot) act(() => hydratedRoot!.unmount())
       document.body.innerHTML = ''
     }
   })
