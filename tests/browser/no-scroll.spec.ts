@@ -1276,6 +1276,7 @@ test('the full Node keeps the text area 10.5 budgets, a 760 Bubble down to 1200 
   for (const [width, height] of [[1280, 640], [1280, 632], [1279, 640], [1200, 640], [1200, 632]] as const) {
     await page.setViewportSize({ width, height })
     expect((await page.goto(`${origin}${FULL_NODE_URL}`))?.status()).toBe(200)
+    await expect(page.locator('[data-spatial-canvas][data-canvas-ready="true"]')).toBeVisible()
     // V2.1 ADR-306 raises desktop `--chrome-row` from 44px to 64px (+20px), shifting the
     // 640px/632px text-area budgets from 349/394 to 329/374 while preserving the 760px Bubble
     // and 20% main-image share.
