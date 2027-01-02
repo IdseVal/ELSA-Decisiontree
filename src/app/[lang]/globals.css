@@ -2147,7 +2147,7 @@ a.main-image:hover {
   font-weight: 600;
   box-shadow: var(--elevation-soft);
   cursor: pointer;
-  transition: transform 180ms var(--ease-elsa-tactile), opacity 180ms var(--ease-elsa-tactile);
+  transition: transform 180ms var(--ease-elsa-tactile);
 }
 
 .admin-submit:hover:not(:disabled) {
