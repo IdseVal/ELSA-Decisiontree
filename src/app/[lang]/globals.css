@@ -6413,6 +6413,16 @@ main:has(> [data-spatial-stage]) {
   padding: 0 10px 0 0;
 }
 
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item[data-compact-slot='true'] .sheet-open,
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item[data-compact-slot='true'] > .side-add {
+  font-size: 13px;
+  line-height: 15px;
+}
+
+.spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item[data-compact-slot='true'] .option-title .editor-field {
+  --field-lines: 3;
+}
+
 @media (max-width: 1279px) {
   .spatial-canvas[data-canvas-ready='true'] .spatial-options > li.spatial-option-item {
     width: 200px;
